@@ -9065,7 +9065,8 @@ function isLocalDevHost(host) {
 // compiler/utils/dev-markdown.ts
 import { readFile as readFile9 } from "node:fs/promises";
 async function devMarkdown(area, pathname, origin, signal) {
-  let path = pathname.replace(/\.md$/, "") || "/";
+  const twin = pathname.replace(/\.md$/, "") || "/";
+  const listing = twin.replace(/\/index$/, "") || "/";
   const upstreamSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(1e4)]) : AbortSignal.timeout(1e4);
   const metadata = await fetch(`http://127.0.0.1:${area.port}${joinMountPath(area.mount, "notra-pages.json")}`, { signal: upstreamSignal });
   if (!metadata.ok) {
@@ -9073,10 +9074,8 @@ async function devMarkdown(area, pathname, origin, signal) {
     throw new Error("Unable to load local page metadata");
   }
   const pages = await metadata.json();
-  const entry = pages.entries.find((item) => item.path === path);
-  if (!entry) {
-    path = path.replace(/\/index$/, "") || "/";
-  }
+  const entry = pages.entries.find((item) => item.path === twin) ?? pages.entries.find((item) => item.path === listing);
+  const path = entry?.path ?? listing;
   if (!entry && path !== pages.indexPath.replace(/\/$/, "") && path !== "/") {
     const asset = await fetch(`http://127.0.0.1:${area.port}${pathname}`, {
       signal: upstreamSignal

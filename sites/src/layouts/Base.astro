@@ -60,7 +60,7 @@ const customFooter = Boolean(chromeComponent("footer"));
 const languages = pageLanguages(page, canonicalPath);
 const alternates = params.noindex || noindex ? [] : languages.filter((entry) => entry.translated);
 const defaultAlternate = alternates.find((entry) => isSiteLanguage(entry.language));
-const agentSearch = builtIn("agent:endpoint") ? `${absoluteUrl(mountPath(params.mount, AGENT_SEARCH_PATH))}?q={query}` : null;
+const agentSearch = !import.meta.env.DEV && builtIn("agent:endpoint") ? `${absoluteUrl(mountPath(params.mount, AGENT_SEARCH_PATH))}?q={query}` : null;
 const pageContext: SitePageContext = { page, area: params.area, path: canonicalPath, language, languages };
 ---
 
