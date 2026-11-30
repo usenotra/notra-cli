@@ -29,7 +29,9 @@ export function assetUrl(path: string | undefined): string | undefined {
     return path;
   }
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  return publicFiles.has(normalized) ? href(normalized) : normalized;
+  return publicFiles.has(normalized)
+    ? mountPath(params.assetMount ?? params.mount, normalized)
+    : normalized;
 }
 
 export function areaTitle(area: BuildParams["area"]): string {

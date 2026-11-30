@@ -5,10 +5,13 @@ import { params } from "./lib/params";
 import { blogEntrySchema, changelogEntrySchema } from "./schemas/entries";
 import { entryId } from "./utils/paths";
 
+// A translation build reads its language's entries, written next to the originals.
+const entries = `${params.workDir}/entries${params.segment ? `/${params.segment}` : ""}`;
+
 const blog = defineCollection({
   loader: glob({
     pattern: "**/*.{md,mdx}",
-    base: `${params.workDir}/entries/blog`,
+    base: `${entries}/blog`,
     generateId: entryId,
   }),
   schema: blogEntrySchema,
@@ -17,7 +20,7 @@ const blog = defineCollection({
 const changelog = defineCollection({
   loader: glob({
     pattern: "**/*.{md,mdx}",
-    base: `${params.workDir}/entries/changelog`,
+    base: `${entries}/changelog`,
     generateId: entryId,
   }),
   schema: changelogEntrySchema,

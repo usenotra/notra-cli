@@ -1,12 +1,15 @@
 ---
+import type { FooterProps as Props } from "../types/translations";
 import Consent from "@notra/consent";
 import { footerColumns, footerFlatLinks, footerSocials } from "../lib/navigation";
 import { config, href, params } from "../lib/params";
+import LanguageSwitcher from "./LanguageSwitcher.astro";
 import LinkIcon from "./LinkIcon.astro";
 import PoweredByNotra from "./PoweredByNotra.astro";
 import ReportAbuseLink from "./ReportAbuseLink.astro";
 import ThemeToggle from "./ThemeToggle.astro";
 
+const { languages = [] } = Astro.props;
 const columns = footerColumns();
 const links = footerFlatLinks();
 const socials = footerSocials();
@@ -48,6 +51,7 @@ const year = new Date().getUTCFullYear();
       }
       <a href={href("feed.xml")} class="transition-colors hover:text-foreground">RSS</a>
       <Consent part="link" />
+      <LanguageSwitcher languages={languages} />
     </div>
     <div class="max-sm:order-last sm:justify-self-center">
       <ThemeToggle />

@@ -1,0 +1,14 @@
+---
+import { WEBMCP_CONFIG_ELEMENT_ID } from "../constants/webmcp";
+import { webMcpConfig, webMcpConfigJson } from "../lib/webmcp/config";
+
+const value = await webMcpConfig();
+---
+
+{value.areas.length > 0 && <script type="application/json" id={WEBMCP_CONFIG_ELEMENT_ID} set:html={webMcpConfigJson(value)} />}
+
+<script>
+  import { registerWebMcpTools } from "../lib/webmcp/register";
+
+  registerWebMcpTools();
+</script>

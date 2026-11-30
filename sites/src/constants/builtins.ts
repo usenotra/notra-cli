@@ -8,14 +8,22 @@ export const CARD_GROUP_GRID: Record<number, string> = {
 };
 
 export const CALLOUT_TONES: Record<CalloutVariant, CalloutTone> = {
-  note: { icon: "info", tone: "var(--muted-foreground)", label: "Note" },
-  info: { icon: "info", tone: "var(--info)", label: "Info" },
-  tip: { icon: "lightbulb", tone: "var(--success)", label: "Tip" },
-  check: { icon: "circle-check", tone: "var(--success)", label: "Done" },
-  warning: { icon: "triangle-alert", tone: "var(--warning)", label: "Warning" },
+  note: { icon: "info", tone: "var(--muted-foreground)", label: "calloutNote" },
+  info: { icon: "info", tone: "var(--info)", label: "calloutInfo" },
+  tip: { icon: "lightbulb", tone: "var(--success)", label: "calloutTip" },
+  check: {
+    icon: "circle-check",
+    tone: "var(--success)",
+    label: "calloutCheck",
+  },
+  warning: {
+    icon: "triangle-alert",
+    tone: "var(--warning)",
+    label: "calloutWarning",
+  },
   danger: {
     icon: "octagon-alert",
     tone: "var(--destructive)",
-    label: "Danger",
+    label: "calloutDanger",
   },
 };

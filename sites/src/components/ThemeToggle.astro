@@ -2,13 +2,14 @@
 import { THEME_MODES } from "../constants/theme";
 import { config } from "../lib/params";
 import Icon from "./Icon.astro";
+import { t } from "../lib/i18n";
 ---
 
 {
   !config.appearance.strict && (
-    <div role="radiogroup" aria-label="Theme" class="theme-switch" data-theme-switch>
+    <div role="radiogroup" aria-label={t("theme")} class="theme-switch" data-theme-switch>
       {THEME_MODES.map((mode) => (
-        <button type="button" role="radio" aria-checked="false" tabindex="-1" aria-label={mode.label} title={mode.label} data-theme-option={mode.value}>
+        <button type="button" role="radio" aria-checked="false" tabindex="-1" aria-label={t(mode.label)} title={t(mode.label)} data-theme-option={mode.value}>
           <Icon name={mode.icon} size={14} />
         </button>
       ))}

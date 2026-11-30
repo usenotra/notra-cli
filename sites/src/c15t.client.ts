@@ -58,6 +58,17 @@ export default {
           },
         ]
       : []),
+    ...(analytics.datafast
+      ? [
+          {
+            id: "datafast",
+            src: analytics.datafast.src,
+            category: "measurement",
+            async: true,
+            attributes: analytics.datafast.attributes,
+          },
+        ]
+      : []),
     ...(analytics.gtag
       ? [
           gtag({
@@ -83,6 +94,17 @@ export default {
           }),
         ]
       : []),
+    ...(analytics.onedollarstats
+      ? [
+          {
+            id: "onedollarstats",
+            src: analytics.onedollarstats.src,
+            category: "measurement",
+            async: true,
+            attributes: analytics.onedollarstats.attributes,
+          },
+        ]
+      : []),
     ...(analytics.plausible ? [plausibleAnalytics(analytics.plausible)] : []),
     ...(analytics.rybbit
       ? [
@@ -92,6 +114,17 @@ export default {
             category: "measurement",
             async: true,
             attributes: analytics.rybbit.attributes,
+          },
+        ]
+      : []),
+    ...(analytics.simpleAnalytics
+      ? [
+          {
+            id: "simple-analytics",
+            src: analytics.simpleAnalytics.src,
+            category: "measurement",
+            async: true,
+            attributes: analytics.simpleAnalytics.attributes,
           },
         ]
       : []),

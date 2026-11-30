@@ -26,11 +26,14 @@ function manifestImage(key: string): string | undefined {
     : undefined;
 }
 
+// Translations' images are keyed by their URL segment, like `de/blog/launch`.
+const prefix = params.segment ? `${params.segment}/` : "";
+
 export function generatedImage(slug: string): string | undefined {
-  return manifestImage(`${params.area}/${slug}`);
+  return manifestImage(`${prefix}${params.area}/${slug}`);
 }
 
 /** The generated share image of this section's index. */
 export function generatedAreaImage(): string | undefined {
-  return manifestImage(params.area);
+  return manifestImage(`${prefix}${params.area}`);
 }

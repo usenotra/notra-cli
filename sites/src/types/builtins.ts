@@ -1,4 +1,5 @@
 import type { IconName } from "./icons";
+import type { SiteStringKey } from "./site-strings";
 
 export type CalloutVariant =
   | "note"
@@ -11,7 +12,8 @@ export type CalloutVariant =
 export interface CalloutTone {
   icon: IconName;
   tone: string;
-  label: string;
+  /** The theme text naming the callout for screen readers. */
+  label: SiteStringKey;
 }
 
 export interface AccordionProps {

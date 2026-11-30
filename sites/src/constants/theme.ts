@@ -11,9 +11,9 @@ export const FONT_DEFAULT_BODY_WEIGHT = 400;
 export const FONT_DEFAULT_HEADING_WEIGHT = 500;
 
 export const THEME_MODES = [
-  { value: "light", label: "Light", icon: "sun" },
-  { value: "dark", label: "Dark", icon: "moon" },
-  { value: "system", label: "System", icon: "monitor" },
+  { value: "light", label: "themeLight", icon: "sun" },
+  { value: "dark", label: "themeDark", icon: "moon" },
+  { value: "system", label: "themeSystem", icon: "monitor" },
 ] as const;
 
 // Paper's dither, as on usenotra.com: a slow 4x4 wave in the site's primary color.

@@ -1,13 +1,14 @@
 ---
 import type { SiteAreasProps as Props } from "../types/navigation";
 import { navbarAreas } from "../lib/navigation";
+import { t } from "../lib/i18n";
 
 const sections = Astro.props.sections ?? await navbarAreas();
 ---
 
 {
   sections.length > 0 && (
-    <nav aria-label="Sections" class="flex min-w-0 items-center gap-0.5 overflow-x-auto text-sm">
+    <nav aria-label={t("sections")} data-site-areas class="flex min-w-0 items-center gap-0.5 overflow-x-auto text-sm">
       {sections.map((section) => (
         <a
           href={section.href}
@@ -23,3 +24,24 @@ const sections = Astro.props.sections ?? await navbarAreas();
     </nav>
   )
 }
+
+<script>
+  // Long area names overflow on phones: scroll the strip, never the page, so the current area shows.
+  const reveal = () => {
+    for (const nav of document.querySelectorAll<HTMLElement>("[data-site-areas]")) {
+      const current = nav.querySelector("[aria-current]");
+      if (current) {
+        const strip = nav.getBoundingClientRect();
+        const tab = current.getBoundingClientRect();
+        if (tab.left < strip.left) {
+          nav.scrollLeft += tab.left - strip.left;
+        } else if (tab.right > strip.right) {
+          nav.scrollLeft += tab.right - strip.right;
+        }
+      }
+    }
+  };
+  reveal();
+  // Custom fonts swap in later and change the tab widths: measure again once they have.
+  document.fonts?.ready.then(reveal);
+</script>

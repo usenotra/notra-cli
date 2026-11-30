@@ -4,11 +4,13 @@ import { render } from "astro:content";
 import { authorsOf } from "../lib/authors";
 import { getBlogEntries } from "../lib/entries";
 import { blogOptions } from "../lib/options";
-import { areaTitle, assetUrl, config, href, markdownHref, params } from "../lib/params";
+import { areaTitle, assetUrl, config, href, markdownHref } from "../lib/params";
 import { slotPost } from "../lib/slot-data";
 import { entryTags } from "../lib/tags";
 import { slotComponent } from "../lib/site-files";
 import { formatDate } from "../lib/dates";
+import { strings, t, tCount } from "../lib/i18n";
+import { splitString } from "../utils/site-language";
 import { isoDate } from "../utils/dates";
 import { readingMinutes } from "../utils/reading-time";
 import AuthorCard from "./AuthorCard.astro";
@@ -48,11 +50,13 @@ const tocSections = headings.reduce(
   0
 );
 const minutes = options.readingTime ? readingMinutes(entry.body) : undefined;
+const [updatedBefore, updatedAfter] = splitString(strings.updated, "date");
+const [lastEditedBefore, lastEditedAfter] = splitString(strings.lastEdited, "date");
 const metaItems = [
   { label: formatDate(entry.data.date), tone: "text-foreground", datetime: isoDate(entry.data.date) },
-  ...(updated ? [{ label: `Updated ${formatDate(updated)}`, tone: "", datetime: isoDate(updated) }] : []),
-  ...(minutes === undefined ? [] : [{ label: `${minutes} min read`, tone: "" }]),
-  ...(entry.data.draft ? [{ label: "Draft", tone: "text-warning" }] : []),
+  ...(updated ? [{ label: t("updated", { date: formatDate(updated) }), tone: "", datetime: isoDate(updated) }] : []),
+  ...(minutes === undefined ? [] : [{ label: t("minRead", { minutes }), tone: "" }]),
+  ...(entry.data.draft ? [{ label: t("draft"), tone: "text-warning" }] : []),
 ];
 ---
 
@@ -67,23 +71,23 @@ const metaItems = [
   ]}
 >
   <header id="header" class="min-w-0 lg:col-start-1 lg:row-start-1">
-    <BackLink href={href()} label={compact ? `Back to ${params.area}` : areaTitle("blog")} />
+    <BackLink href={href()} label={compact ? t("backToBlog") : areaTitle("blog")} />
     {
       compact ? (
         <div class="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div class="post-meta flex flex-wrap items-center gap-x-3 gap-y-1">
-            <time datetime={isoDate(entry.data.date)}>Published {formatDate(entry.data.date)}</time>
-            {updated && !lastEdited && <span>· Updated <time datetime={isoDate(updated)}>{formatDate(updated)}</time></span>}
-            {minutes !== undefined && <span class="whitespace-nowrap">· {minutes} min read</span>}
-            {entry.data.draft && <span class="text-warning">· Draft</span>}
-            {tags.length > 0 && <span class="flex items-center gap-x-3"><span aria-hidden="true">·</span><TagLinks tags={tags} /></span>}
+          <div class="post-meta flex flex-wrap items-center gap-x-4 gap-y-1">
+            <time datetime={isoDate(entry.data.date)}>{t("published", { date: formatDate(entry.data.date) })}</time>
+            {updated && !lastEdited && <span>{updatedBefore}<time datetime={isoDate(updated)}>{formatDate(updated)}</time>{updatedAfter}</span>}
+            {minutes !== undefined && <span class="whitespace-nowrap">{t("minRead", { minutes })}</span>}
+            {entry.data.draft && <span class="text-warning">{t("draft")}</span>}
+            {tags.length > 0 && <TagLinks tags={tags} />}
           </div>
-          <CopyArticle label="Copy article" markdownHref={markdownHref(href(entry.id))} pagePath={href(entry.id)} title={entry.data.title} />
+          <CopyArticle label={t("copyArticle")} markdownHref={markdownHref(href(entry.id))} pagePath={href(entry.id)} title={entry.data.title} />
         </div>
       ) : null
     }
     <h1 id="page-title" class:list={[
-      "font-heading text-[2.25rem] font-(--font-heading-weight) text-balance",
+      "font-heading text-[2.25rem] font-(--font-heading-weight) text-balance wrap-break-word hyphens-auto",
       compact ? "mt-6 max-w-3xl leading-[1.05] tracking-[-0.02em] sm:text-5xl" : "mt-8 leading-[1.08] tracking-[-0.045em] sm:text-5xl",
     ]}>{entry.data.title}</h1>
     {!compact && (
@@ -91,7 +95,7 @@ const metaItems = [
         {entry.data.description && <p class="mt-4 text-lg leading-8 text-pretty text-muted-foreground">{entry.data.description}</p>}
         {authors.length > 0 && <div class="mt-6"><AuthorList authors={authors} /></div>}
         <div class:list={["mt-6 flex flex-wrap items-center gap-x-4 gap-y-3", wide && "lg:hidden"]}>
-          <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground tabular-nums">{metaItems.map((item, index) => <>{index > 0 && <span aria-hidden="true">·</span>}{"datetime" in item ? <time datetime={item.datetime} class={item.tone}>{item.label}</time> : <span class={item.tone}>{item.label}</span>}</>)}{tags.length > 0 && <><span aria-hidden="true">·</span><TagLinks tags={tags} /></>}</div>
+          <div class="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground tabular-nums">{metaItems.map((item) => ("datetime" in item ? <time datetime={item.datetime} class={item.tone}>{item.label}</time> : <span class={item.tone}>{item.label}</span>))}{tags.length > 0 && <TagLinks tags={tags} />}</div>
           <CopyArticle markdownHref={markdownHref(href(entry.id))} pagePath={href(entry.id)} title={entry.data.title} />
         </div>
       </>
@@ -105,25 +109,28 @@ const metaItems = [
       {compact && <AuthorCard authors={authors} />}
       {lastEdited && (
         <p class:list={["post-last-edited text-xs text-muted-foreground", authors.length > 0 && "mt-4 lg:mt-6"]}>
-          Last edited <time datetime={isoDate(lastEdited)} class="text-foreground">{formatDate(lastEdited)}</time>
+          {lastEditedBefore}<time datetime={isoDate(lastEdited)} class="text-foreground">{formatDate(lastEdited)}</time>{lastEditedAfter}
         </p>
       )}
       {(options.toc || hasSidebarSlot) && (
         <div class:list={[
           "flex-col gap-8",
-          compact ? "sticky top-8" : "sticky top-24",
+          compact ? "sticky top-8 lg:max-h-[calc(100dvh-4rem)]" : "sticky top-24 lg:max-h-[calc(100dvh-7rem)]",
           compact && authors.length > 0 && "mt-8",
           hasSidebarSlot ? "flex" : "hidden lg:flex",
         ]}>
           {!compact && (
-            <div class="hidden flex-col items-start gap-2 text-sm text-muted-foreground tabular-nums lg:flex">
+            <div class="relative z-10 hidden shrink-0 flex-col items-start gap-2 text-sm text-muted-foreground tabular-nums lg:flex">
               {metaItems.map((item) => ("datetime" in item ? <time datetime={item.datetime} class={item.tone}>{item.label}</time> : <span class={item.tone}>{item.label}</span>))}
               <TagLinks tags={tags} />
               <div class="mt-1"><CopyArticle markdownHref={markdownHref(href(entry.id))} pagePath={href(entry.id)} title={entry.data.title} /></div>
             </div>
           )}
-          {options.toc && <div class="hidden lg:block"><Toc headings={headings} minItems={compact ? 1 : undefined} /></div>}
-          <SiteSlot name="sidebar" data={{ post }} />
+          {/* Only the TOC scrolls, so the page actions menu above can overflow the sidebar. */}
+          <div class="flex min-h-0 flex-col gap-8 lg:-mx-1.5 lg:overflow-y-auto lg:overscroll-contain lg:px-1.5" data-toc-scroller>
+            {options.toc && <div class="hidden lg:block"><Toc headings={headings} minItems={compact ? 1 : undefined} /></div>}
+            <SiteSlot name="sidebar" data={{ post }} />
+          </div>
         </div>
       )}
     </aside>
@@ -138,8 +145,8 @@ const metaItems = [
               <summary class="flex cursor-pointer list-none items-center gap-3 rounded-lg p-2 transition-colors hover:bg-muted/60 [&::-webkit-details-marker]:hidden">
                 <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-foreground"><Icon name="list" size={18} /></span>
                 <span class="flex flex-1 flex-col">
-                  <span class="text-sm font-medium text-foreground">On this page</span>
-                  <span class="text-xs text-muted-foreground">{tocSections} {tocSections === 1 ? "section" : "sections"}</span>
+                  <span class="text-sm font-medium text-foreground">{t("onThisPage")}</span>
+                  <span class="text-xs text-muted-foreground">{tCount("tocSections", tocSections)}</span>
                 </span>
                 <Icon name="chevron-down" size={16} class="text-muted-foreground transition-transform duration-200 ease-out group-open/toc:rotate-180" />
               </summary>
@@ -150,7 +157,7 @@ const metaItems = [
           )
         }
         <SiteSlot name="before-post" data={{ post }} class="mb-8" />
-        {image && <img src={image} alt={entry.data.imageAlt ?? ""} class="image-outline mb-10 aspect-[1200/630] w-full rounded-2xl object-cover" loading="eager" />}
+        {image && <img data-notra-image src={image} alt={entry.data.imageAlt ?? ""} class="image-outline mb-10 aspect-[1200/630] w-full rounded-2xl object-cover" loading="eager" fetchpriority="high" />}
         <div class="mdx-content prose prose-notra max-w-none" data-md-root>
           <Content />
         </div>

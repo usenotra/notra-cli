@@ -1,6 +1,7 @@
 import type { SITE_SLOT_NAMES } from "@notra/sites-core/constants/site-layout";
 
 import type { AuthorSocialKind } from "./authors";
+import type { PageLanguage } from "./translations";
 
 export type SlotName = (typeof SITE_SLOT_NAMES)[number];
 
@@ -61,6 +62,8 @@ export interface SlotChangelogEntry {
 export interface SlotCommonData {
   site: SlotSite;
   area: SlotArea;
+  /** The page's language tag, like `en` or, on a translation, `de`. */
+  language: string;
 }
 
 /** The kind of page being rendered, passed to header.mdx, footer.mdx and page-wide slots. */
@@ -70,6 +73,10 @@ export interface SitePageContext {
   page: SitePageKind;
   area: "blog" | "changelog";
   path: string;
+  /** The page's language tag, like `en` or, on a translation, `de`. */
+  language: string;
+  /** This page in each language of the site, empty without translations. */
+  languages: PageLanguage[];
 }
 
 export interface CustomChromeProps {

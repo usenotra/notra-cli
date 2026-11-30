@@ -1,5 +1,7 @@
 ---
 import { NOTRA_BADGE_URL } from "../constants/branding";
+import { strings } from "../lib/i18n";
+import { splitString } from "../utils/site-language";
 
 // The badge lives in a shadow root so site CSS can't restyle or hide its
 // contents, and the host's inline !important styles win over selectors.
@@ -23,6 +25,7 @@ const hostStyle = [
 ]
   .map((declaration) => declaration + "!important")
   .join(";");
+const [poweredBefore, poweredAfter] = splitString(strings.poweredBy, "name");
 ---
 
 <notra-badge data-notra-badge style={hostStyle}>
@@ -75,7 +78,7 @@ const hostStyle = [
           stroke-linecap="round"></path>
         <path d="M700 96.111c-162.712-4.237-510.508 111.356-600 607.627" stroke="currentColor" stroke-width="80" stroke-linecap="round"></path>
       </svg>
-      <span>Powered by <b>Notra</b></span>
+      <span>{poweredBefore}<b>Notra</b>{poweredAfter}</span>
     </a>
   </template>
 </notra-badge>

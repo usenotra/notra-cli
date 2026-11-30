@@ -5,7 +5,7 @@ import { randomBytes as randomBytes2 } from "node:crypto";
 import { renameSync, watch as watch2 } from "node:fs";
 import { mkdtemp as mkdtemp2, realpath, rm as rm6, writeFile as writeFile6 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join as join14, resolve as resolve4 } from "node:path";
+import { join as join15, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -24,6 +24,12 @@ var ANY_SCHEME_AUTHOR_LINK_FIELDS = [
   "linkedin",
   "github",
   "youtube"
+];
+var BYTE_ORDER_MARK_FILE = /\.(?:mdx?|jsx?|json)$/i;
+var RESERVED_ENTRY_SLUGS = [
+  { pattern: /^tags(?:\/[^/]+)?$/, page: "the section's tag pages" },
+  { pattern: /^author\/[^/]+$/, page: "author pages", areas: ["blog"] },
+  { pattern: /^404$/, page: "the page for missing addresses" }
 ];
 
 // ../../packages/sites-compiler/src/utils/diagnostics.ts
@@ -73,6 +79,11 @@ function collapseRepeatedWarnings(diagnostics) {
 var SITE_ENTRY_FILE = /^(blog|changelog)\/(.+)\.(mdx?)$/;
 var SITE_ENTRY_SLUG = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
 var SITE_ENTRY_INDEX_SUFFIX = "/index";
+var SITE_ENTRY_LANGUAGE_SUFFIX = /\.([a-z]{2,3}(?:-[a-z0-9]{1,8})*)$/i;
+var SITE_ENTRY_CALENDAR_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/;
+var SITE_ENTRY_DATE_TIME_WITHOUT_OFFSET = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[Tt ](\d{1,2}):(\d{2})(?::(\d{2})(\.\d+)?)?)?$/;
+var SITE_ENTRY_PADDED_DATE = /^\d{4}-\d{2}-\d{2}(?!\d)/;
+var SITE_ENTRY_DATE_EXAMPLE = "2026-11-01";
 
 // ../../packages/sites-core/src/constants/site-layout.ts
 var SITE_NAVBAR_LINK_TYPES = [
@@ -219,6 +230,10 @@ var SITE_AUTHOR_PAGE_LAYOUTS = ["inline", "stacked"];
 var SITE_AREAS = ["blog", "changelog"];
 var SITE_CONFIG_FILENAME = "blog.json";
 var SITE_ASSETS_DIR = "_notra/assets";
+var SITE_PREVIEW_HOST_SEPARATOR = "--";
+var SITE_SLUG_MIN_LENGTH = 3;
+var SITE_SLUG_MAX_LENGTH = 40;
+var DNS_HOSTNAME_MAX_LENGTH = 253;
 var SITE_RESERVED_SLUGS = new Set([
   "www",
   "app",
@@ -311,6 +326,7 @@ var POST_PREVIEW_LIFETIMES = {
   "3d": 60 * 60 * 24 * 3,
   "7d": 60 * 60 * 24 * 7
 };
+var SITE_PREVIEW_REVIEW_MAX_BODY_BYTES = 96 * 1024;
 var SITE_PREVIEW_PASSWORD_ALGORITHM = "PBKDF2-SHA256";
 var SITE_BUILD_LIMITS = {
   buildTimeoutSeconds: 10 * 60,
@@ -390,6 +406,7 @@ var SITE_SUSPENSION_CATEGORIES = [
 ];
 var SITE_FAVICON_DIR = "_notra/favicon";
 var SITE_FAVICON_HOST = /^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+var SITE_FAVICON_MAX_HOSTS = 2;
 var SITE_FAVICON_MAX_BYTES = 256 * 1024;
 var SITE_FAVICON_FALLBACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`;
 var SITE_ENGAGEMENT_MAX_VISIBLE_MS = 30 * 60 * 1000;
@@ -397,8 +414,10 @@ var SITE_ENGAGEMENT_MAX_VISIBLE_MS = 30 * 60 * 1000;
 // ../../packages/sites-core/src/constants/source.ts
 var SITE_IGNORE_FILENAME = ".notraignore";
 var SITE_IGNORE_MAX_BYTES = 512 * 1024;
+var SITE_GIT_ATTRIBUTES_MAX_BYTES = 64 * 1024;
 var SITE_SOURCE_ALLOWED_EXTENSIONS = new Set(SITE_SOURCE_EXTENSIONS);
 var SITE_SOURCE_SAFE_SEGMENT = /^[A-Za-z0-9._@()+ -]+$/;
+var SITE_SOURCE_BYTE_ORDER_MARK = "\uFEFF";
 
 // ../../packages/sites-core/src/constants/site-config.ts
 var SITE_HEX_COLOR = /^#(?:[0-9a-fA-F]{3}){1,2}$/;
@@ -415,6 +434,8 @@ var SITE_APPEARANCE_STORAGE_KEY = /^[A-Za-z0-9._-]{1,64}$/;
 var SITE_DEFAULT_APPEARANCE_STORAGE_KEY = "notra-theme";
 var SITE_FONT_WEIGHT_RANGE = /^(?:[1-8]\d\d|900) (?:[1-8]\d\d|900)$/;
 var SITE_FONT_FACES_MAX = 12;
+var SITE_COOKIE_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
+var SITE_LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 
 // ../../packages/sites-core/src/constants/integrations.ts
 var UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
@@ -452,6 +473,37 @@ var RYBBIT_MAX_SELECTOR_LENGTH = 500;
 var RYBBIT_MAX_DELAY_MS = 60000;
 var RYBBIT_MIN_REPLAY_BATCH_INTERVAL_MS = 1000;
 var RYBBIT_MAX_REPLAY_BATCH_SIZE = 1000;
+var DATAFAST_SCRIPT_URL = "https://datafa.st/js/script.js";
+var DATAFAST_API_URL = "https://datafa.st/api/events";
+var DATAFAST_WEBSITE_ID = /^dfid_[A-Za-z0-9_-]{6,64}$/;
+var DATAFAST_WEBSITE_ID_MESSAGE = "Copy the website ID (dfid_…) from your DataFast tracking code";
+var DATAFAST_MAX_ALLOWED_HOSTNAMES = 50;
+var ONEDOLLARSTATS_SCRIPT_URL = "https://assets.onedollarstats.com/stonks.js";
+var ONEDOLLARSTATS_COLLECTOR_URL = "https://collector.onedollarstats.com/events";
+var ONEDOLLARSTATS_HOSTNAME_MESSAGE = "Use the domain as added in OneDollarStats, e.g. acme.com";
+var ONEDOLLARSTATS_PROP_NAME = /^[^\s;=]{1,64}$/;
+var ONEDOLLARSTATS_PROP_VALUE = /^[^;=]{1,200}$/;
+var SIMPLE_ANALYTICS_SCRIPT_URL = "https://scripts.simpleanalyticscdn.com/latest.js";
+var SIMPLE_ANALYTICS_QUEUE_ORIGIN = "https://queue.simpleanalyticscdn.com";
+var SIMPLE_ANALYTICS_HOSTNAME_MESSAGE = "Use the domain as added in Simple Analytics, e.g. acme.com";
+var SIMPLE_ANALYTICS_PAGE_PATTERN = /^\/?[^\s"'<>,]{1,200}$/;
+var SIMPLE_ANALYTICS_PARAM = /^[A-Za-z0-9_.~-]{1,100}$/;
+var SIMPLE_ANALYTICS_GLOBAL = /^[A-Za-z_$][\w$]{0,63}$/;
+var SIMPLE_ANALYTICS_METRICS = [
+  "referrer",
+  "utm",
+  "country",
+  "session",
+  "timeonpage",
+  "scrolled",
+  "useragent",
+  "screensize",
+  "viewportsize",
+  "language",
+  "querykeys"
+];
+var SIMPLE_ANALYTICS_MAX_ITEMS = 50;
+var SIMPLE_ANALYTICS_MAX_PING_SECONDS = 86400;
 var PLAUSIBLE_SCRIPT_URL = "https://plausible.io/js/script.js";
 var POSTHOG_DEFAULT_API_HOST = "https://us.i.posthog.com";
 var POSTHOG_CSP_ORIGIN = "https://*.posthog.com";
@@ -463,6 +515,7 @@ var HOSTNAME_WITH_PORT = new RegExp(`^${HOST}${PORT}$`);
 var HTTPS_BASE_URL = new RegExp(String.raw`^https:\/\/${HOST}${PORT}(?:\/[A-Za-z0-9._~-]+)*\/*$`);
 var HTTPS_SCRIPT_URL = new RegExp(String.raw`^https:\/\/${HOST}${PORT}(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)+$`);
 var RYBBIT_SCRIPT_URL_PATTERN = new RegExp(String.raw`^https:\/\/${HOST}${PORT}(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*\/script\.js$`);
+var SIMPLE_ANALYTICS_SCRIPT_URL_PATTERN = new RegExp(String.raw`^https:\/\/${HOST}${PORT}(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*\/[A-Za-z0-9._~-]+\.js$`);
 var CSP_ORIGIN = new RegExp(String.raw`^(?:https|wss):\/\/(?:\*\.)?${HOST}${PORT}$`);
 var POSTHOG_API_KEY = /^phc_[A-Za-z0-9]{20,64}$/;
 var C15T_ANALYTICS_CATEGORY = "measurement";
@@ -565,6 +618,16 @@ var caplessSchema = z.strictObject({
     error: "Copy the public key (cs_…) from your Capless tracking code"
   }).trim().regex(CAPLESS_KEY, "Copy the public key (cs_…) from your Capless tracking code").describe("Public Capless ingest key (cs_…) from your tracking code (data-key). It can only write events, so it is safe in HTML.")
 });
+var datafastSchema = z.strictObject({
+  websiteId: z.string({ error: DATAFAST_WEBSITE_ID_MESSAGE }).trim().regex(DATAFAST_WEBSITE_ID, DATAFAST_WEBSITE_ID_MESSAGE).describe("Public DataFast website ID (dfid_…) from your tracking code (data-website-id). No API key is needed."),
+  domain: z.string({ error: "Use the domain as added in DataFast, e.g. acme.com" }).trim().toLowerCase().regex(HOSTNAME, "Use the domain as added in DataFast, e.g. acme.com").describe("Root domain registered in DataFast, without https:// (e.g. acme.com). DataFast sets its visitor cookies on this domain so subdomains share one visitor."),
+  allowedHostnames: z.array(z.string().trim().toLowerCase().regex(HOSTNAME, "Use a hostname without https://, e.g. app.acme.io")).max(DATAFAST_MAX_ALLOWED_HOSTNAMES).optional().describe('Up to 50 other domains for cross-domain tracking, e.g. ["app.acme.io"]. Links to them carry the visitor and session IDs so a visit counts as one journey.'),
+  apiUrl: z.string().trim().regex(HTTPS_SCRIPT_URL, "Use the full https:// URL of your events proxy, e.g. https://stats.acme.com/api/events").optional().describe("Full HTTPS URL that receives events instead of https://datafa.st/api/events, such as a proxy on your own domain."),
+  disablePayments: optionalBooleanSchema.describe("Stop detecting Stripe, Polar and Lemon Squeezy checkout IDs in the page URL as payments (default: false)."),
+  disableConsole: optionalBooleanSchema.describe("Silence the tracker's console messages (default: false)."),
+  debug: optionalBooleanSchema.describe("Also track when the site is shown inside an iframe (default: false)."),
+  allowLocalhost: optionalBooleanSchema.describe("Also track on localhost and *.localhost hostnames, which DataFast skips by default (default: false).")
+});
 var rybbitPathPatternsSchema = z.array(z.string().trim().regex(RYBBIT_PATH_PATTERN, "Use a path glob starting with /, e.g. /drafts/**, or a regex starting with re:")).max(RYBBIT_MAX_PATTERNS).optional();
 var rybbitCssClassSchema = z.string().trim().regex(RYBBIT_CSS_CLASS, "Use a single CSS class name without the dot").optional();
 var rybbitSelectorSchema = z.string().trim().min(1).max(RYBBIT_MAX_SELECTOR_LENGTH).optional();
@@ -645,6 +708,34 @@ var rybbitSchema = z.strictObject({
   namespace: z.string().trim().regex(RYBBIT_NAMESPACE, "Use a JavaScript identifier, e.g. analytics").optional().describe('Global name of the tracker API (window.<namespace>) and of its opt-out key disable-<namespace> (default: "rybbit").'),
   replay: rybbitReplaySchema
 });
+var oneDollarStatsSchema = z.strictObject({
+  hostname: z.string({ error: ONEDOLLARSTATS_HOSTNAME_MESSAGE }).trim().toLowerCase().regex(HOSTNAME, ONEDOLLARSTATS_HOSTNAME_MESSAGE).describe("Domain as added in OneDollarStats, without https:// (data-hostname). Every page view is reported under this domain, so visits on your custom domain and your Notra subdomain land in the same OneDollarStats site."),
+  scriptUrl: httpsScriptUrlSchema.describe("Tracker script URL. Defaults to https://assets.onedollarstats.com/stonks.js; set it when you proxy the script through your own domain."),
+  collectorUrl: httpsBaseUrlSchema.describe("Endpoint the script sends events to (data-url). Defaults to https://collector.onedollarstats.com/events; set it when you proxy events through your own domain."),
+  autocollect: optionalBooleanSchema.describe("Report a page view on every page load and client-side navigation (default: true). Set false to send only the events you trigger with window.stonks."),
+  hashRouting: optionalBooleanSchema.describe("Treat the URL hash as the page path, e.g. /#/pricing is reported as /pricing (default: false)."),
+  props: z.record(z.string().regex(ONEDOLLARSTATS_PROP_NAME, "Use a property name without spaces, ; or ="), z.string().trim().regex(ONEDOLLARSTATS_PROP_VALUE, "Use a value without ; or =")).optional().describe('Custom properties added to every page view (data-props), e.g. {"section": "blog"}. Names have no spaces, and neither names nor values may contain ; or =.')
+});
+var simpleAnalyticsGlobalSchema = z.string().trim().regex(SIMPLE_ANALYTICS_GLOBAL, "Use a JavaScript identifier, e.g. sa").optional();
+var simpleAnalyticsSchema = z.strictObject({
+  hostname: z.string({ error: SIMPLE_ANALYTICS_HOSTNAME_MESSAGE }).trim().toLowerCase().regex(HOSTNAME, SIMPLE_ANALYTICS_HOSTNAME_MESSAGE).describe("Website domain as added in Simple Analytics, without https:// (e.g. blog.acme.com). Page views from every domain your Site is served on are counted for this website."),
+  scriptUrl: z.string().trim().regex(SIMPLE_ANALYTICS_SCRIPT_URL_PATTERN, "Use the https:// URL of the script on your custom domain, e.g. https://api.acme.com/latest.js").optional().describe("Tracker script URL. Defaults to https://scripts.simpleanalyticscdn.com/latest.js; set it to the latest.js on your ad-blocker bypass subdomain, e.g. https://api.acme.com/latest.js. Events go to the same host."),
+  mode: z.enum(["hash"]).optional().describe('Set to "hash" to count every #hash change as its own page view (default: hashes are ignored).'),
+  collectDnt: optionalBooleanSchema.describe("Count visitors who enabled Do Not Track in their browser (default: false)."),
+  autoCollect: optionalBooleanSchema.describe("Count page views automatically. Set to false to send them yourself through the sa_pageview function (default: true)."),
+  ignorePages: z.array(z.string().trim().regex(SIMPLE_ANALYTICS_PAGE_PATTERN, "Use a path like /drafts/* without commas or spaces")).max(SIMPLE_ANALYTICS_MAX_ITEMS).optional().describe('Up to 50 paths that are never tracked, where * matches any characters, e.g. ["/drafts/*", "/search"].'),
+  allowParams: z.array(z.string().trim().regex(SIMPLE_ANALYTICS_PARAM, "Use a query parameter name, e.g. page")).max(SIMPLE_ANALYTICS_MAX_ITEMS).optional().describe('Up to 50 query parameters whose values are collected next to the UTM parameters, e.g. ["page", "category"].'),
+  nonUniqueHostnames: z.array(z.string().trim().toLowerCase().regex(HOSTNAME, "Use a domain without https://, e.g. app.acme.com")).max(SIMPLE_ANALYTICS_MAX_ITEMS).optional().describe('Up to 50 referrer domains whose visitors are not counted as unique, e.g. ["app.acme.com"] when people arrive from your own app.'),
+  ignoreMetrics: z.array(z.enum(SIMPLE_ANALYTICS_METRICS)).max(SIMPLE_ANALYTICS_METRICS.length).optional().describe('Metrics the script never collects, e.g. ["useragent", "timeonpage"] (default: every metric is collected).'),
+  strictUtm: optionalBooleanSchema.describe("Only collect utm_-prefixed campaign parameters, so source, medium and similar plain parameters are ignored (default: false)."),
+  pings: z.array(z.number().int().min(1).max(SIMPLE_ANALYTICS_MAX_PING_SECONDS)).max(SIMPLE_ANALYTICS_MAX_ITEMS).optional().describe("Seconds of visible time after which the time on page is sent even when no leave event fires, e.g. [5, 60] (default: no pings)."),
+  detect404: optionalBooleanSchema.describe("Send a page_404 event when a page that mentions 404 really returns a 404 status (default: false)."),
+  referrer: z.string().trim().min(1).max(500).optional().describe("Referrer reported for every page view instead of the browser's referrer. Usually left empty."),
+  namespace: simpleAnalyticsGlobalSchema.describe('Prefix of the global functions the script defines, such as sa_event and sa_pageview (default: "sa").'),
+  saGlobal: simpleAnalyticsGlobalSchema.describe('Global name of the event function (default: "<namespace>_event").'),
+  pathOverwriter: simpleAnalyticsGlobalSchema.describe("Name of a window function that receives { path } and returns the path to report, e.g. from a custom script."),
+  metadataCollector: simpleAnalyticsGlobalSchema.describe("Name of a window function that returns metadata to attach to every page view and event.")
+});
 var ga4Schema = z.strictObject({
   measurementId: z.string({ error: "Use the measurement ID (G-…)" }).trim().regex(GA4_MEASUREMENT_ID, "Use the measurement ID (G-…)").describe("Google Analytics 4 web stream Measurement ID (G-…). Find it in Admin > Data streams > your web stream.")
 });
@@ -707,7 +798,7 @@ var c15tSchema = z.strictObject({
     cookiePolicy: c15tLegalLinkSchema.optional(),
     termsOfService: c15tLegalLinkSchema.optional()
   }).optional().describe("Legal pages linked from the banner and the dialog."),
-  locale: z.enum(C15T_LOCALES).optional().describe("Force the banner language. Omit to follow the visitor's browser language."),
+  locale: z.enum(C15T_LOCALES).optional().describe("Force the banner language. Omit to use the site's language when the banner has it, or else the visitor's browser language."),
   crossSubdomain: z.boolean().optional().describe("Share the consent cookie with every subdomain of the site's domain (default: false)."),
   expiryDays: z.number().int().min(1).max(C15T_STORAGE_MAX_EXPIRY_DAYS).optional().describe("Days until the stored choice expires (default: 365)."),
   disableAnimation: z.boolean().optional().describe("Show the banner and dialog without animations."),
@@ -761,7 +852,15 @@ var siteIntegrationUpdateSchema = z.discriminatedUnion("provider", [
     provider: z.literal("databuddy"),
     settings: databuddySchema.nullable()
   }),
+  z.object({
+    provider: z.literal("datafast"),
+    settings: datafastSchema.nullable()
+  }),
   z.object({ provider: z.literal("ga4"), settings: ga4Schema.nullable() }),
+  z.object({
+    provider: z.literal("onedollarstats"),
+    settings: oneDollarStatsSchema.nullable()
+  }),
   z.object({
     provider: z.literal("umami"),
     settings: umamiSchema.nullable()
@@ -777,15 +876,22 @@ var siteIntegrationUpdateSchema = z.discriminatedUnion("provider", [
   z.object({
     provider: z.literal("rybbit"),
     settings: rybbitSchema.nullable()
+  }),
+  z.object({
+    provider: z.literal("simpleAnalytics"),
+    settings: simpleAnalyticsSchema.nullable()
   })
 ]);
 var siteIntegrationsSchema = z.strictObject({
   capless: caplessSchema.optional(),
   databuddy: databuddySchema.optional(),
+  datafast: datafastSchema.optional(),
   ga4: ga4Schema.optional(),
+  onedollarstats: oneDollarStatsSchema.optional(),
   plausible: plausibleSchema.optional(),
   posthog: posthogSchema.optional(),
   rybbit: rybbitSchema.optional(),
+  simpleAnalytics: simpleAnalyticsSchema.optional(),
   umami: umamiSchema.optional(),
   c15t: c15tSchema.optional(),
   indexnow: z.boolean().optional().describe("Submit new and changed pages to IndexNow search engines such as Bing after each production deployment. It is on by default, and false turns it off.")
@@ -842,21 +948,23 @@ var blogNavbarAreaSchema = siteNavbarAreaSchema.extend({
 var changelogNavbarAreaSchema = siteNavbarAreaSchema.extend({
   area: z2.literal("changelog")
 });
+var navbarAreasSchema = z2.union([
+  z2.tuple([]),
+  z2.tuple([siteNavbarAreaSchema]),
+  z2.tuple([blogNavbarAreaSchema, changelogNavbarAreaSchema]),
+  z2.tuple([changelogNavbarAreaSchema, blogNavbarAreaSchema])
+]);
+var navbarLinksSchema = z2.array(z2.union([
+  siteNavbarLinkSchema,
+  z2.strictObject({
+    label: z2.string().trim().min(1).max(60),
+    icon: icon.optional(),
+    items: z2.array(siteNavbarLinkSchema).min(1).max(8)
+  })
+])).max(8);
 var siteNavbarSchema = z2.object({
-  areas: z2.union([
-    z2.tuple([]),
-    z2.tuple([siteNavbarAreaSchema]),
-    z2.tuple([blogNavbarAreaSchema, changelogNavbarAreaSchema]),
-    z2.tuple([changelogNavbarAreaSchema, blogNavbarAreaSchema])
-  ]).optional(),
-  links: z2.array(z2.union([
-    siteNavbarLinkSchema,
-    z2.strictObject({
-      label: z2.string().trim().min(1).max(60),
-      icon: icon.optional(),
-      items: z2.array(siteNavbarLinkSchema).min(1).max(8)
-    })
-  ])).max(8).default([]),
+  areas: navbarAreasSchema.optional(),
+  links: navbarLinksSchema.default([]),
   cta: siteLinkSchema.optional(),
   primary: z2.discriminatedUnion("type", [
     z2.object({
@@ -878,13 +986,22 @@ var footerColumnSchema = z2.object({
   header: z2.string().trim().min(1).max(60).optional(),
   items: z2.array(siteLinkSchema).min(1).max(12)
 });
+var footerLinksSchema = z2.union([
+  z2.array(siteLinkSchema).max(16),
+  z2.array(footerColumnSchema).max(6)
+]);
 var siteFooterSchema = z2.object({
-  links: z2.union([
-    z2.array(siteLinkSchema).max(16),
-    z2.array(footerColumnSchema).max(6)
-  ]).default([]),
+  links: footerLinksSchema.default([]),
   socials: z2.partialRecord(z2.enum(SITE_SOCIAL_PLATFORMS), platformHref).default({})
 }).default({ links: [], socials: {} });
+var siteLocalizedNavbarSchema = z2.strictObject({
+  areas: navbarAreasSchema.optional(),
+  links: navbarLinksSchema.optional(),
+  cta: siteLinkSchema.optional()
+});
+var siteLocalizedFooterSchema = z2.strictObject({
+  links: footerLinksSchema.optional()
+});
 var siteBannerSchema = z2.object({
   content: z2.string().trim().min(1).max(300),
   dismissible: z2.boolean().default(false),
@@ -1010,249 +1127,6 @@ var siteMetadataSchema = z2.object({
   dateFormat: z2.enum(["short", "long"]).default("short")
 }).default({ timestamp: true, dateFormat: "short" });
 
-// ../../packages/sites-core/src/utils/redirect-patterns.ts
-function redirectDestinationParts(destination) {
-  const origin = SITE_REDIRECT_DESTINATION_ORIGIN.exec(destination)?.[0] ?? "";
-  const parts = destination.slice(origin.length).split(SITE_REDIRECT_PLACEHOLDER_IN_TEXT);
-  parts[0] = `${origin}${parts[0]}`;
-  return parts;
-}
-function redirectPatternIssues(source, destination) {
-  const issues = [];
-  const defined = new Set;
-  for (const segment of source.split("/")) {
-    if (!segment.startsWith(":")) {
-      continue;
-    }
-    if (!SITE_REDIRECT_PLACEHOLDER.test(segment)) {
-      issues.push({
-        path: "source",
-        severity: "warning",
-        message: `"${segment}" is matched literally because it isn't a valid placeholder. Placeholders start with a letter or underscore and use letters, digits and underscores, like :slug`
-      });
-      continue;
-    }
-    const name = segment.slice(1);
-    if (defined.has(name)) {
-      issues.push({
-        path: "source",
-        severity: "error",
-        message: `:${name} is used more than once. Give each placeholder its own name`
-      });
-    }
-    defined.add(name);
-  }
-  const undefinedNames = new Set(redirectDestinationParts(destination).filter((part, index) => index % 2 === 1 && !defined.has(part)));
-  for (const name of undefinedNames) {
-    issues.push({
-      path: "destination",
-      severity: "warning",
-      message: `:${name} is kept as written because source doesn't define it. To insert a segment, add :${name} to source as a whole segment, like /blog/:${name}`
-    });
-  }
-  return issues;
-}
-
-// ../../packages/sites-core/src/schemas/site-config.ts
-import { z as z3 } from "zod";
-var redirectSchema = z3.object({
-  source: z3.string().trim().startsWith("/").describe("Full path on your domain. A segment like :slug matches any one segment, and a trailing /* matches everything below the path."),
-  destination: z3.string().trim().regex(SITE_LINK_HREF, "Use an absolute https:// URL or a path").describe("A path or https:// URL. :slug inserts the segment that the same placeholder matched in source, and a trailing /* keeps the rest of the path."),
-  permanent: z3.boolean().default(true)
-}).superRefine((rule, ctx) => {
-  for (const issue of redirectPatternIssues(rule.source, rule.destination)) {
-    if (issue.severity !== "error") {
-      continue;
-    }
-    ctx.addIssue({
-      code: "custom",
-      path: [issue.path],
-      message: issue.message
-    });
-  }
-});
-var webLinkSchema = z3.url({
-  protocol: /^https?$/,
-  error: "Use a full http(s):// URL"
-});
-var siteAuthorSchema = z3.strictObject({
-  name: z3.string().trim().min(1).max(80),
-  title: z3.string().trim().max(80).optional(),
-  avatar: z3.string().trim().regex(SITE_AUTHOR_AVATAR, "Use a path like /images/jan.jpg or an https:// URL").optional(),
-  bio: z3.string().trim().max(300).optional(),
-  url: z3.url().optional(),
-  x: z3.url().optional(),
-  linkedin: z3.url().optional(),
-  github: z3.url().optional(),
-  youtube: z3.url().optional(),
-  bluesky: webLinkSchema.optional(),
-  mastodon: webLinkSchema.optional(),
-  threads: webLinkSchema.optional(),
-  instagram: webLinkSchema.optional()
-});
-var imageByModeSchema = z3.object({
-  light: sitePathSchema,
-  dark: sitePathSchema
-});
-var fontWeightSchema = z3.number().int().min(100).max(900);
-var fontFormatSchema = z3.enum(["woff", "woff2"]);
-var fontFileSchema = z3.strictObject({
-  source: z3.string().trim().min(1),
-  weight: z3.union([
-    fontWeightSchema,
-    z3.string().regex(SITE_FONT_WEIGHT_RANGE, 'Use a weight like 500 or a range like "100 900"')
-  ]).optional().describe('The weight in this file, or a range like "100 900" for a variable font. Defaults to the full range.'),
-  style: z3.enum(["normal", "italic"]).optional(),
-  format: fontFormatSchema.optional()
-});
-var fontSpecSchema = z3.object({
-  family: z3.string().trim().min(1).max(80),
-  weight: fontWeightSchema.optional(),
-  source: z3.string().trim().min(1).optional(),
-  format: fontFormatSchema.optional(),
-  faces: z3.array(fontFileSchema).min(1).max(SITE_FONT_FACES_MAX).optional().describe("More files of the same family, such as other weights or italics.")
-});
-var appearanceSchema = z3.union([
-  z3.enum(["light", "dark", "system"]),
-  z3.object({
-    default: z3.enum(["light", "dark", "system"]).default("system"),
-    strict: z3.boolean().default(false),
-    storageKey: z3.string().trim().regex(SITE_APPEARANCE_STORAGE_KEY, "Use letters, digits, dashes, underscores or dots").default(SITE_DEFAULT_APPEARANCE_STORAGE_KEY)
-  })
-]).default("system").transform((value) => typeof value === "string" ? {
-  default: value,
-  strict: false,
-  storageKey: SITE_DEFAULT_APPEARANCE_STORAGE_KEY
-} : value);
-var shikiThemeName = z3.string().trim().regex(/^[a-z0-9-]+$/);
-var siteConfigSchema = z3.object({
-  $schema: z3.string().optional(),
-  theme: z3.enum(["notra"]).default("notra"),
-  name: z3.string().trim().min(1).max(80),
-  description: z3.string().trim().max(300).optional(),
-  logo: z3.union([
-    sitePathSchema,
-    imageByModeSchema.extend({
-      href: z3.string().trim().regex(SITE_LINK_HREF).optional()
-    })
-  ]).optional(),
-  favicon: z3.union([sitePathSchema, imageByModeSchema]).optional(),
-  colors: z3.object({
-    primary: z3.string().regex(SITE_HEX_COLOR).default(SITE_DEFAULT_PRIMARY_COLOR),
-    light: z3.string().regex(SITE_HEX_COLOR).optional(),
-    dark: z3.string().regex(SITE_HEX_COLOR).optional()
-  }).default({ primary: SITE_DEFAULT_PRIMARY_COLOR }),
-  appearance: appearanceSchema,
-  fonts: fontSpecSchema.partial({ family: true }).extend({
-    heading: fontSpecSchema.optional(),
-    body: fontSpecSchema.optional()
-  }).optional(),
-  background: z3.object({
-    decoration: z3.enum(["none", "grid", "dots", "gradient"]).default("none"),
-    image: z3.union([sitePathSchema, imageByModeSchema]).optional(),
-    color: z3.object({
-      light: z3.string().regex(SITE_HEX_COLOR).optional(),
-      dark: z3.string().regex(SITE_HEX_COLOR).optional()
-    }).optional()
-  }).default({ decoration: "none" }),
-  styling: z3.object({
-    codeblocks: z3.union([
-      z3.enum(["system", "dark"]),
-      shikiThemeName,
-      z3.object({ light: shikiThemeName, dark: shikiThemeName })
-    ]).default("system"),
-    smartQuotes: z3.boolean().default(true).describe("Turn straight quotes, apostrophes, dashes and ellipses into typographic ones. Set false to keep the characters exactly as written.")
-  }).default({ codeblocks: "system", smartQuotes: true }),
-  layout: siteLayoutSchema,
-  banner: siteBannerSchema.optional(),
-  navbar: siteNavbarSchema,
-  footer: siteFooterSchema,
-  authors: z3.record(z3.string().regex(SITE_AUTHOR_ID, "Use lowercase letters, digits and dashes for author ids"), siteAuthorSchema).default({}),
-  blog: siteBlogSchema.optional(),
-  changelog: siteChangelogSchema.optional(),
-  contextual: siteContextualSchema,
-  seo: siteSeoSchema,
-  errors: siteErrorsSchema,
-  thumbnails: siteThumbnailsSchema,
-  metadata: siteMetadataSchema,
-  markdown: siteMarkdownSchema,
-  variables: siteVariablesSchema,
-  redirects: z3.array(redirectSchema).max(500).default([]),
-  integrations: siteIntegrationsSchema,
-  security: siteSecuritySchema
-});
-var frontmatterAuthorSchema = z3.object({
-  id: z3.string().trim().regex(SITE_AUTHOR_ID, "Use lowercase letters, digits and dashes for author ids").optional(),
-  name: z3.string().trim().min(1),
-  title: z3.string().trim().optional(),
-  bio: z3.string().trim().optional(),
-  avatar: z3.string().trim().regex(SITE_AUTHOR_AVATAR, "Use a path like /images/jan.jpg or an https:// URL").optional(),
-  url: webLinkSchema.optional(),
-  x: webLinkSchema.optional(),
-  linkedin: webLinkSchema.optional(),
-  github: webLinkSchema.optional(),
-  youtube: webLinkSchema.optional(),
-  bluesky: webLinkSchema.optional(),
-  mastodon: webLinkSchema.optional(),
-  threads: webLinkSchema.optional(),
-  instagram: webLinkSchema.optional()
-});
-var frontmatterDate = z3.coerce.date({
-  error: "Use a date in YYYY-MM-DD format, like 2026-11-01"
-});
-var frontmatterAuthorRefSchema = z3.union([
-  z3.string(),
-  frontmatterAuthorSchema
-]);
-var blogFrontmatterSchema = z3.object({
-  title: z3.string().trim().min(1),
-  description: z3.string().trim().optional(),
-  date: frontmatterDate,
-  updated: frontmatterDate.optional(),
-  author: z3.union([frontmatterAuthorRefSchema, z3.array(frontmatterAuthorRefSchema)]).optional(),
-  image: z3.string().optional(),
-  imageAlt: z3.string().trim().optional(),
-  tags: z3.array(z3.string()).default([]),
-  featured: z3.boolean().default(false),
-  draft: z3.boolean().default(false),
-  hidden: z3.boolean().default(false),
-  noindex: z3.boolean().default(false)
-});
-var changelogFrontmatterSchema = z3.object({
-  title: z3.string().trim().min(1),
-  description: z3.string().trim().optional(),
-  date: frontmatterDate,
-  version: z3.string().trim().optional(),
-  tags: z3.array(z3.string()).default([]),
-  image: z3.string().optional(),
-  imageAlt: z3.string().trim().optional(),
-  draft: z3.boolean().default(false),
-  hidden: z3.boolean().default(false)
-});
-
-// ../../packages/sites-core/src/utils/custom-scripts.ts
-function isCustomScriptPath(path) {
-  if (!/\.js$/i.test(path)) {
-    return false;
-  }
-  const root = path.split("/")[0] ?? "";
-  return path === SITE_CUSTOM_SCRIPT_FILENAME || root === SITE_CUSTOM_SCRIPTS_DIR || !SITE_SOURCE_ROOTS.has(root);
-}
-function sortCustomScriptPaths(paths) {
-  return [...paths].filter(isCustomScriptPath).sort((a, b) => {
-    if (a === SITE_CUSTOM_SCRIPT_FILENAME) {
-      return -1;
-    }
-    if (b === SITE_CUSTOM_SCRIPT_FILENAME) {
-      return 1;
-    }
-    if (a < b) {
-      return -1;
-    }
-    return a > b ? 1 : 0;
-  });
-}
-
 // ../../packages/sites-core/src/constants/mounts.ts
 var MOUNT_SEGMENT = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 
@@ -1338,6 +1212,369 @@ function pathCollidesWithOtherMount(mounts, area, urlPath) {
   return owner !== null && owner.area !== area;
 }
 
+// ../../packages/sites-core/src/schemas/site-sections.ts
+import { z as z3 } from "zod";
+var sectionPathSchema = z3.string().trim().startsWith("/", "Start the path with /, like /changelog").max(200);
+var siteSectionsSchema = z3.strictObject({
+  blog: sectionPathSchema.optional().describe("Path the blog is served at, like /blog. Leave out to turn the blog off."),
+  changelog: sectionPathSchema.optional().describe("Path the changelog is served at, like /changelog. Leave out to turn the changelog off.")
+}).superRefine((sections, ctx) => {
+  try {
+    normalizeSiteMounts(sections);
+  } catch (error) {
+    ctx.addIssue({
+      code: "custom",
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
+}).describe("Turns the blog and changelog on and sets their paths. When set, these replace the Sections setting in the dashboard and apply when a production build goes live.");
+
+// ../../packages/sites-core/src/utils/entry-dates.ts
+var FORMAT_HINT = `Use a date in YYYY-MM-DD format, like ${SITE_ENTRY_DATE_EXAMPLE}`;
+function pad(value) {
+  return value.padStart(2, "0");
+}
+function parseEntryDate(value) {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? { error: FORMAT_HINT } : { date: value };
+  }
+  if (typeof value === "number") {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? { error: FORMAT_HINT } : { date };
+  }
+  if (typeof value !== "string" || !value.trim()) {
+    return { error: `The date is empty. ${FORMAT_HINT}` };
+  }
+  const text = value.trim();
+  const calendar = SITE_ENTRY_CALENDAR_DATE.exec(text);
+  if (calendar) {
+    const [, year = "", month = "", day = ""] = calendar;
+    const utc = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (utc.getUTCFullYear() !== Number(year) || utc.getUTCMonth() !== Number(month) - 1 || utc.getUTCDate() !== Number(day)) {
+      return {
+        error: `${year}-${pad(month)}-${pad(day)} is not a day in the calendar. Check the month and the day.`
+      };
+    }
+  }
+  const local = SITE_ENTRY_DATE_TIME_WITHOUT_OFFSET.exec(text);
+  const date = local ? new Date(`${local[1]}-${pad(local[2] ?? "")}-${pad(local[3] ?? "")}T${pad(local[4] ?? "")}:${local[5] ?? "00"}:${local[6] ?? "00"}${local[7] ?? ""}Z`) : new Date(text);
+  return Number.isNaN(date.getTime()) ? { error: FORMAT_HINT } : { date };
+}
+function isCalendarEntryDate(value) {
+  if (value instanceof Date) {
+    return true;
+  }
+  if (typeof value !== "string") {
+    return false;
+  }
+  const text = value.trim();
+  return SITE_ENTRY_DATE_TIME_WITHOUT_OFFSET.test(text) || SITE_ENTRY_PADDED_DATE.test(text);
+}
+
+// ../../packages/sites-core/src/utils/redirect-patterns.ts
+function redirectDestinationParts(destination) {
+  const origin = SITE_REDIRECT_DESTINATION_ORIGIN.exec(destination)?.[0] ?? "";
+  const parts = destination.slice(origin.length).split(SITE_REDIRECT_PLACEHOLDER_IN_TEXT);
+  parts[0] = `${origin}${parts[0]}`;
+  return parts;
+}
+function redirectPatternIssues(source, destination) {
+  const issues = [];
+  const defined = new Set;
+  for (const segment of source.split("/")) {
+    if (!segment.startsWith(":")) {
+      continue;
+    }
+    if (!SITE_REDIRECT_PLACEHOLDER.test(segment)) {
+      issues.push({
+        path: "source",
+        severity: "warning",
+        message: `"${segment}" is matched literally because it isn't a valid placeholder. Placeholders start with a letter or underscore and use letters, digits and underscores, like :slug`
+      });
+      continue;
+    }
+    const name = segment.slice(1);
+    if (defined.has(name)) {
+      issues.push({
+        path: "source",
+        severity: "error",
+        message: `:${name} is used more than once. Give each placeholder its own name`
+      });
+    }
+    defined.add(name);
+  }
+  const undefinedNames = new Set(redirectDestinationParts(destination).filter((part, index) => index % 2 === 1 && !defined.has(part)));
+  for (const name of undefinedNames) {
+    issues.push({
+      path: "destination",
+      severity: "warning",
+      message: `:${name} is kept as written because source doesn't define it. To insert a segment, add :${name} to source as a whole segment, like /blog/:${name}`
+    });
+  }
+  return issues;
+}
+
+// ../../packages/sites-core/src/schemas/site-config.ts
+import { z as z4 } from "zod";
+var redirectSchema = z4.object({
+  source: z4.string().trim().startsWith("/").describe("Full path on your domain. A segment like :slug matches any one segment, and a trailing /* matches everything below the path."),
+  destination: z4.string().trim().regex(SITE_LINK_HREF, "Use an absolute https:// URL or a path").describe("A path or https:// URL. :slug inserts the segment that the same placeholder matched in source, and a trailing /* keeps the rest of the path."),
+  permanent: z4.boolean().default(true)
+}).superRefine((rule, ctx) => {
+  for (const issue of redirectPatternIssues(rule.source, rule.destination)) {
+    if (issue.severity !== "error") {
+      continue;
+    }
+    ctx.addIssue({
+      code: "custom",
+      path: [issue.path],
+      message: issue.message
+    });
+  }
+});
+var webLinkSchema = z4.url({
+  protocol: /^https?$/,
+  error: "Use a full http(s):// URL"
+});
+var siteAuthorSchema = z4.strictObject({
+  name: z4.string().trim().min(1).max(80),
+  title: z4.string().trim().max(80).optional(),
+  avatar: z4.string().trim().regex(SITE_AUTHOR_AVATAR, "Use a path like /images/jan.jpg or an https:// URL").optional(),
+  bio: z4.string().trim().max(300).optional(),
+  url: z4.url().optional(),
+  x: z4.url().optional(),
+  linkedin: z4.url().optional(),
+  github: z4.url().optional(),
+  youtube: z4.url().optional(),
+  bluesky: webLinkSchema.optional(),
+  mastodon: webLinkSchema.optional(),
+  threads: webLinkSchema.optional(),
+  instagram: webLinkSchema.optional()
+});
+var imageByModeSchema = z4.object({
+  light: sitePathSchema,
+  dark: sitePathSchema
+});
+var fontWeightSchema = z4.number().int().min(100).max(900);
+var fontFormatSchema = z4.enum(["woff", "woff2"]);
+var fontFileSchema = z4.strictObject({
+  source: z4.string().trim().min(1),
+  weight: z4.union([
+    fontWeightSchema,
+    z4.string().regex(SITE_FONT_WEIGHT_RANGE, 'Use a weight like 500 or a range like "100 900"')
+  ]).optional().describe('The weight in this file, or a range like "100 900" for a variable font. Defaults to the full range.'),
+  style: z4.enum(["normal", "italic"]).optional(),
+  format: fontFormatSchema.optional()
+});
+var fontSpecSchema = z4.object({
+  family: z4.string().trim().min(1).max(80),
+  weight: fontWeightSchema.optional(),
+  source: z4.string().trim().min(1).optional(),
+  format: fontFormatSchema.optional(),
+  faces: z4.array(fontFileSchema).min(1).max(SITE_FONT_FACES_MAX).optional().describe("More files of the same family, such as other weights or italics.")
+});
+var appearanceSchema = z4.union([
+  z4.enum(["light", "dark", "system"]),
+  z4.object({
+    default: z4.enum(["light", "dark", "system"]).default("system"),
+    strict: z4.boolean().default(false),
+    storageKey: z4.string().trim().regex(SITE_APPEARANCE_STORAGE_KEY, "Use letters, digits, dashes, underscores or dots").default(SITE_DEFAULT_APPEARANCE_STORAGE_KEY)
+  })
+]).default("system").transform((value) => typeof value === "string" ? {
+  default: value,
+  strict: false,
+  storageKey: SITE_DEFAULT_APPEARANCE_STORAGE_KEY
+} : value);
+var languageSchema = z4.string().trim().regex(SITE_LANGUAGE_TAG, "Use a language tag like en, de or pt-BR").transform((value, ctx) => {
+  try {
+    return Intl.getCanonicalLocales(value)[0] ?? value;
+  } catch {
+    ctx.addIssue({
+      code: "custom",
+      message: "Use a language tag like en, de or pt-BR"
+    });
+    return z4.NEVER;
+  }
+});
+var localizedSectionSchema = z4.strictObject({
+  title: z4.string().trim().min(1).max(120).optional(),
+  description: z4.string().trim().max(400).optional(),
+  hero: z4.strictObject({ eyebrow: z4.string().trim().max(60).optional() }).optional()
+});
+var localizedAuthorSchema = z4.strictObject({
+  name: z4.string().trim().min(1).max(80).optional(),
+  title: z4.string().trim().max(80).optional(),
+  bio: z4.string().trim().max(300).optional()
+});
+var siteLocalizedSchema = z4.strictObject({
+  description: z4.string().trim().max(300).optional(),
+  blog: localizedSectionSchema.optional(),
+  changelog: localizedSectionSchema.optional(),
+  navbar: siteLocalizedNavbarSchema.optional(),
+  footer: siteLocalizedFooterSchema.optional(),
+  authors: z4.record(z4.string().regex(SITE_AUTHOR_ID, "Use lowercase letters, digits and dashes for author ids"), localizedAuthorSchema).optional(),
+  tags: z4.record(z4.string().trim().min(1).max(100), z4.string().trim().min(1).max(100)).optional().describe('The name each tag shows, keyed by the tag as the posts write it, like { "Product": "Produkt" }. Tag pages keep their URLs.'),
+  thumbnails: z4.strictObject({ label: z4.string().trim().min(1).max(40).optional() }).optional(),
+  banner: z4.strictObject({ content: z4.string().trim().min(1).max(300).optional() }).optional(),
+  errors: z4.strictObject({
+    "404": z4.strictObject({
+      title: z4.string().trim().max(120).optional(),
+      description: z4.string().trim().max(300).optional()
+    }).optional()
+  }).optional()
+});
+var shikiThemeName = z4.string().trim().regex(/^[a-z0-9-]+$/);
+var siteConfigSchema = z4.object({
+  $schema: z4.string().optional(),
+  theme: z4.enum(["notra"]).default("notra"),
+  name: z4.string().trim().min(1).max(80),
+  description: z4.string().trim().max(300).optional(),
+  language: languageSchema.optional().describe(`The language your posts are written in, as a language tag like de or pt-BR. Sets the page language for browsers and search engines, the date format and the theme's own text, like "Written by". Defaults to English.`),
+  translations: z4.array(languageSchema).max(20).superRefine((languages, ctx) => {
+    const seen = new Set;
+    for (const [index, language] of languages.entries()) {
+      const segment = language.toLowerCase();
+      if (seen.has(segment)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index],
+          message: `${language} is listed twice`
+        });
+      }
+      seen.add(segment);
+    }
+  }).default([]).meta({ uniqueItems: true }).describe("Languages your posts can be translated into, as language tags like de or fr. A file like blog/launch.de.mdx then translates blog/launch.mdx and is published at /blog/de/launch."),
+  languageCookie: z4.string().trim().regex(SITE_COOKIE_NAME, "Use a cookie name like site_language").optional().describe("A cookie your website sets to the reader's language, like de. A reader with it opens the translation of an original page, and the language switcher sets it. Search engines don't send cookies, so they always get the original."),
+  localized: z4.record(languageSchema, siteLocalizedSchema).optional().describe('Text for each translation, keyed by a language in translations, like { "de": { "blog": { "title": "Der Acme Blog" } } }. Covers description, blog and changelog title, description and hero.eyebrow, navbar labels and links, footer links, author names, titles and bios, tag names, banner.content, errors.404 and thumbnails.label. Anything left out uses the setting itself.'),
+  sections: siteSectionsSchema.optional(),
+  logo: z4.union([
+    sitePathSchema,
+    imageByModeSchema.extend({
+      href: z4.string().trim().regex(SITE_LINK_HREF).optional()
+    })
+  ]).optional(),
+  favicon: z4.union([sitePathSchema, imageByModeSchema]).optional(),
+  colors: z4.object({
+    primary: z4.string().regex(SITE_HEX_COLOR).default(SITE_DEFAULT_PRIMARY_COLOR),
+    light: z4.string().regex(SITE_HEX_COLOR).optional(),
+    dark: z4.string().regex(SITE_HEX_COLOR).optional()
+  }).default({ primary: SITE_DEFAULT_PRIMARY_COLOR }),
+  appearance: appearanceSchema,
+  fonts: fontSpecSchema.partial({ family: true }).extend({
+    heading: fontSpecSchema.optional(),
+    body: fontSpecSchema.optional()
+  }).optional(),
+  background: z4.object({
+    decoration: z4.enum(["none", "grid", "dots", "gradient"]).default("none"),
+    image: z4.union([sitePathSchema, imageByModeSchema]).optional(),
+    color: z4.object({
+      light: z4.string().regex(SITE_HEX_COLOR).optional(),
+      dark: z4.string().regex(SITE_HEX_COLOR).optional()
+    }).optional()
+  }).default({ decoration: "none" }),
+  styling: z4.object({
+    codeblocks: z4.union([
+      z4.enum(["system", "dark"]),
+      shikiThemeName,
+      z4.object({ light: shikiThemeName, dark: shikiThemeName })
+    ]).default("system"),
+    smartQuotes: z4.boolean().default(true).describe("Turn straight quotes, apostrophes, dashes and ellipses into typographic ones. Set false to keep the characters exactly as written.")
+  }).default({ codeblocks: "system", smartQuotes: true }),
+  layout: siteLayoutSchema,
+  banner: siteBannerSchema.optional(),
+  navbar: siteNavbarSchema,
+  footer: siteFooterSchema,
+  authors: z4.record(z4.string().regex(SITE_AUTHOR_ID, "Use lowercase letters, digits and dashes for author ids"), siteAuthorSchema).default({}),
+  blog: siteBlogSchema.optional(),
+  changelog: siteChangelogSchema.optional(),
+  contextual: siteContextualSchema,
+  seo: siteSeoSchema,
+  errors: siteErrorsSchema,
+  thumbnails: siteThumbnailsSchema,
+  metadata: siteMetadataSchema,
+  markdown: siteMarkdownSchema,
+  variables: siteVariablesSchema,
+  redirects: z4.array(redirectSchema).max(500).default([]),
+  integrations: siteIntegrationsSchema,
+  security: siteSecuritySchema
+});
+var frontmatterAuthorSchema = z4.object({
+  id: z4.string().trim().regex(SITE_AUTHOR_ID, "Use lowercase letters, digits and dashes for author ids").optional(),
+  name: z4.string().trim().min(1),
+  title: z4.string().trim().optional(),
+  bio: z4.string().trim().optional(),
+  avatar: z4.string().trim().regex(SITE_AUTHOR_AVATAR, "Use a path like /images/jan.jpg or an https:// URL").optional(),
+  url: webLinkSchema.optional(),
+  x: webLinkSchema.optional(),
+  linkedin: webLinkSchema.optional(),
+  github: webLinkSchema.optional(),
+  youtube: webLinkSchema.optional(),
+  bluesky: webLinkSchema.optional(),
+  mastodon: webLinkSchema.optional(),
+  threads: webLinkSchema.optional(),
+  instagram: webLinkSchema.optional()
+});
+var frontmatterDate = z4.preprocess((value, context) => {
+  const parsed = parseEntryDate(value);
+  if ("error" in parsed) {
+    context.addIssue({ code: "custom", message: parsed.error });
+    return value;
+  }
+  return parsed.date;
+}, z4.date({ error: "Use a date in YYYY-MM-DD format, like 2026-11-01" }));
+var frontmatterAuthorRefSchema = z4.union([
+  z4.string(),
+  frontmatterAuthorSchema
+]);
+var blogFrontmatterSchema = z4.object({
+  title: z4.string().trim().min(1),
+  description: z4.string().trim().optional(),
+  date: frontmatterDate,
+  updated: frontmatterDate.optional(),
+  author: z4.union([frontmatterAuthorRefSchema, z4.array(frontmatterAuthorRefSchema)]).optional(),
+  image: z4.string().optional(),
+  imageAlt: z4.string().trim().optional(),
+  tags: z4.array(z4.string()).default([]),
+  featured: z4.boolean().default(false),
+  draft: z4.boolean().default(false),
+  hidden: z4.boolean().default(false),
+  noindex: z4.boolean().default(false)
+});
+var changelogFrontmatterSchema = z4.object({
+  title: z4.string().trim().min(1),
+  description: z4.string().trim().optional(),
+  date: frontmatterDate,
+  version: z4.string().trim().optional(),
+  tags: z4.array(z4.string()).default([]),
+  image: z4.string().optional(),
+  imageAlt: z4.string().trim().optional(),
+  draft: z4.boolean().default(false),
+  hidden: z4.boolean().default(false)
+});
+
+// ../../packages/sites-core/src/utils/custom-scripts.ts
+function isCustomScriptPath(path) {
+  if (!/\.js$/i.test(path)) {
+    return false;
+  }
+  const root = path.split("/")[0] ?? "";
+  return path === SITE_CUSTOM_SCRIPT_FILENAME || root === SITE_CUSTOM_SCRIPTS_DIR || !SITE_SOURCE_ROOTS.has(root);
+}
+function sortCustomScriptPaths(paths) {
+  return [...paths].filter(isCustomScriptPath).sort((a, b) => {
+    if (a === SITE_CUSTOM_SCRIPT_FILENAME) {
+      return -1;
+    }
+    if (b === SITE_CUSTOM_SCRIPT_FILENAME) {
+      return 1;
+    }
+    if (a < b) {
+      return -1;
+    }
+    return a > b ? 1 : 0;
+  });
+}
+
 // ../../packages/sites-core/src/utils/entries.ts
 function parseSiteEntryFile(path) {
   const match = SITE_ENTRY_FILE.exec(path);
@@ -1351,11 +1588,14 @@ function parseSiteEntryFile(path) {
   if (rest.split("/").some((segment) => segment.startsWith("_"))) {
     return null;
   }
-  const slug = rest.endsWith(SITE_ENTRY_INDEX_SUFFIX) ? rest.slice(0, -SITE_ENTRY_INDEX_SUFFIX.length) : rest;
+  const language = SITE_ENTRY_LANGUAGE_SUFFIX.exec(rest)?.[1]?.toLowerCase();
+  const page = language ? rest.slice(0, -(language.length + 1)) : rest;
+  const slug = page.endsWith(SITE_ENTRY_INDEX_SUFFIX) ? page.slice(0, -SITE_ENTRY_INDEX_SUFFIX.length) : page;
   return {
     area,
     slug,
-    format
+    format,
+    ...language ? { language } : {}
   };
 }
 
@@ -1370,6 +1610,29 @@ function filterSiteFiles(files) {
   return new Map([...files].filter(([path]) => path !== SITE_IGNORE_FILENAME && !isIgnored(path)));
 }
 
+// ../../packages/sites-core/src/utils/source-files.ts
+function isSiteContentPath(path) {
+  return SITE_SOURCE_ROOTS.has(path.split("/")[0] ?? "");
+}
+function isSiteStylesheet(path) {
+  return path.toLowerCase().endsWith(".css");
+}
+function isSiteSourcePath(path) {
+  return path === SITE_IGNORE_FILENAME || isSiteContentPath(path) || isSiteStylesheet(path) || isCustomScriptPath(path);
+}
+function isCollectedSiteSourcePath(path) {
+  const segments = path.split("/");
+  if (segments.some((segment) => !segment || segment.startsWith(".") || segment === "node_modules" || !SITE_SOURCE_SAFE_SEGMENT.test(segment))) {
+    return false;
+  }
+  const name = segments.at(-1) ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 && SITE_SOURCE_ALLOWED_EXTENSIONS.has(name.slice(dot).toLowerCase()) && isSiteSourcePath(path);
+}
+function withoutByteOrderMark(text) {
+  return text.startsWith(SITE_SOURCE_BYTE_ORDER_MARK) ? text.slice(SITE_SOURCE_BYTE_ORDER_MARK.length) : text;
+}
+
 // ../../packages/sites-core/src/utils/tags.ts
 function tagSlug(tag) {
   return tag.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().replace(NON_WORD_RUN, "-").replace(EDGE_DASHES, "");
@@ -1378,6 +1641,18 @@ function tagSlug(tag) {
 // ../../packages/sites-compiler/src/validate.ts
 import { Parser as Parser2 } from "acorn";
 import { fromMarkdown as fromMarkdown3 } from "mdast-util-from-markdown";
+
+// ../../packages/sites-compiler/src/constants/frontmatter.ts
+var FRONTMATTER_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+var TRANSLATED_FRONTMATTER_KEYS = {
+  blog: ["title", "description", "image", "imageAlt", "updated", "draft"],
+  changelog: ["title", "description", "image", "imageAlt", "draft"]
+};
+var YAML_KEY = /^(["']?)(.+?)\1\s*:(?:\s|$)/;
+var FRONTMATTER_EXAMPLES = {
+  title: "title: Launch week recap",
+  date: "date: 2026-11-01"
+};
 
 // ../../packages/sites-compiler/src/constants/links.ts
 var LINK_ATTRIBUTE = "href";
@@ -1416,15 +1691,7 @@ var SLOT_PAGES = {
 };
 
 // ../../packages/sites-compiler/src/frontmatter.ts
-import { parse as parseYaml } from "yaml";
-
-// ../../packages/sites-compiler/src/constants/frontmatter.ts
-var FRONTMATTER_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-var YAML_KEY = /^(["']?)(.+?)\1\s*:(?:\s|$)/;
-var FRONTMATTER_EXAMPLES = {
-  title: "title: Launch week recap",
-  date: "date: 2026-11-01"
-};
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 // ../../packages/sites-compiler/src/utils/closest-name.ts
 function editDistance(a, b) {
@@ -1480,6 +1747,69 @@ function keyLine(yaml, key) {
   const index = yaml.split(/\r?\n/).findIndex((line) => YAML_KEY.exec(line)?.[2] === key);
   return index === -1 ? 1 : index + 2;
 }
+function frontmatterYamlError(path, source) {
+  const yaml = FRONTMATTER_BLOCK.exec(source)?.[1];
+  if (yaml === undefined) {
+    return null;
+  }
+  try {
+    parseYaml(yaml);
+    return null;
+  } catch (error) {
+    return frontmatterError(path, "frontmatter_yaml", `Frontmatter is not valid YAML: ${errorSummary(error)}`);
+  }
+}
+function readFrontmatterFields(source) {
+  const yaml = FRONTMATTER_BLOCK.exec(source)?.[1];
+  if (yaml === undefined) {
+    return null;
+  }
+  try {
+    const raw = parseYaml(yaml) ?? {};
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+function withFrontmatterFields(source, fields) {
+  const yaml = stringifyYaml(fields, {
+    customTags: ["timestamp"],
+    defaultStringType: "QUOTE_DOUBLE",
+    defaultKeyType: "PLAIN"
+  });
+  const block = `---
+${yaml.trimEnd()}
+---
+`;
+  return FRONTMATTER_BLOCK.test(source) ? source.replace(FRONTMATTER_BLOCK, () => block) : `${block}${source}`;
+}
+function dateFormatWarnings(path, yaml, fields) {
+  return ["date", "updated"].flatMap((key) => {
+    const value = fields[key];
+    if (value === undefined || isCalendarEntryDate(value)) {
+      return [];
+    }
+    const parsed = parseEntryDate(value);
+    if (!("date" in parsed)) {
+      return [];
+    }
+    const { date } = parsed;
+    const day = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+    return [
+      {
+        severity: "warning",
+        file: path,
+        line: keyLine(yaml, key),
+        code: "date_format",
+        message: `${key}: ${JSON.stringify(value)} is read in the time zone of the machine that builds the site, so it can show a different day. Write it as YYYY-MM-DD, like ${day}.`
+      }
+    ];
+  });
+}
 function frontmatterKeyLine(source, key) {
   return keyLine(FRONTMATTER_BLOCK.exec(source)?.[1] ?? "", key);
 }
@@ -1519,7 +1849,10 @@ function parseEntryFrontmatter(path, area, source) {
   });
   const parsed = schema.safeParse(raw);
   if (parsed.success) {
-    return { data: parsed.data, diagnostics: warnings };
+    return {
+      data: parsed.data,
+      diagnostics: [...warnings, ...dateFormatWarnings(path, yaml, fields)]
+    };
   }
   return {
     data: null,
@@ -2158,8 +2491,10 @@ function contentLinks(tree) {
   const links = [];
   visit(tree, (node) => {
     const offset = node.position?.start.offset ?? 0;
-    if (node.type === "link" || node.type === "image") {
-      links.push({ url: node.url, kind: node.type, offset });
+    if (node.type === "link") {
+      links.push({ url: node.url, kind: "link", offset });
+    } else if (node.type === "image") {
+      links.push({ url: node.url, kind: "image", offset, inlineImage: true });
     } else if (node.type === "linkReference" || node.type === "imageReference") {
       const url = definitions.get(node.identifier);
       if (url !== undefined) {
@@ -2607,6 +2942,22 @@ function categoryWarnings(config, blogTags) {
     message: `blog.categories: no post is tagged "${name}". It is skipped.`
   }));
 }
+function localizedAuthorWarnings(config) {
+  return Object.entries(config.localized ?? {}).flatMap(([language, text]) => Object.keys(text.authors ?? {}).filter((id) => !(id in config.authors)).map((id) => ({
+    severity: "warning",
+    file: SITE_CONFIG_FILENAME,
+    code: "localized_author_unknown",
+    message: `localized.${language}.authors.${id}: there's no "${id}" in authors. Translate authors listed there, or fix the id.`
+  })));
+}
+function localizedTagWarnings(config, tags) {
+  return Object.entries(config.localized ?? {}).flatMap(([language, text]) => Object.keys(text.tags ?? {}).filter((name) => !tags.has(tagSlug(name))).map((name) => ({
+    severity: "warning",
+    file: SITE_CONFIG_FILENAME,
+    code: "localized_tag_unknown",
+    message: `localized.${language}.tags: no post is tagged "${name}". Use the tag as the original posts write it.`
+  })));
+}
 function redirectPatternWarnings(config) {
   return config.redirects.flatMap((rule, index) => redirectPatternIssues(rule.source, rule.destination).filter((issue) => issue.severity === "warning").map((issue) => ({
     severity: "warning",
@@ -2681,6 +3032,15 @@ function importCycleDiagnostics(paths, importsOf) {
   return diagnostics;
 }
 
+// ../../packages/sites-compiler/src/utils/language-code.ts
+function isLanguageCode(code) {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language", fallback: "none" }).of(code) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 // ../../packages/sites-compiler/src/utils/link-pages.ts
 var CONTENT_IMPORT = /\.mdx?$/i;
 function chromePages(path, entryPages) {
@@ -2752,6 +3112,121 @@ function blockedMarkdownHtml(path, source, tree) {
       }
     }
   });
+  return diagnostics;
+}
+
+// ../../packages/sites-compiler/src/utils/relative-images.ts
+import { posix as posix2 } from "node:path";
+function decoded(url) {
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
+}
+function isEntryRelativeImage(link) {
+  if (!link.inlineImage) {
+    return false;
+  }
+  const url = decoded(link.url.trim());
+  return url !== "" && !URL.canParse(url) && !url.startsWith("/");
+}
+function imageTarget(url) {
+  const [raw = ""] = url.split(/[?#]/, 1);
+  return { path: decoded(raw), suffix: url.slice(raw.length) };
+}
+function destination(rootPath, suffix) {
+  return `${encodeURI(rootPath)}${suffix}`;
+}
+function relativeImageDiagnostic(entry, url, location, files) {
+  const written = url.trim();
+  const { path, suffix } = imageTarget(written);
+  const rootPath = posix2.normalize(posix2.join("/", posix2.dirname(entry.slug), path));
+  const write = destination(rootPath, suffix);
+  const beside = posix2.normalize(posix2.join(posix2.dirname(entry.path), path));
+  let fix;
+  if (files.has(`public${rootPath}`)) {
+    fix = `Write ${write}, the path of public${rootPath} from the site root.`;
+  } else if (files.has(beside) && !beside.startsWith("..")) {
+    fix = `Move ${beside} to public${rootPath} and write ${write}.`;
+  } else {
+    fix = `Put the image in public/ and write its path from the site root, like ${write} for public${rootPath}.`;
+  }
+  return {
+    severity: "error",
+    file: entry.path,
+    ...location,
+    code: "image_relative",
+    message: `Image ${written} is relative to the post, and Notra only publishes images from public/. ${fix}`
+  };
+}
+function sharedRelativeImageDiagnostic(file, url, location, files) {
+  const written = url.trim();
+  const { path, suffix } = imageTarget(written);
+  const beside = posix2.normalize(posix2.join(posix2.dirname(file), path));
+  if (files.has(beside)) {
+    return null;
+  }
+  const rootPath = posix2.normalize(posix2.join("/", path));
+  const fromRoot = `write its path from the site root, like ${destination(rootPath, suffix)} for public${rootPath}`;
+  const fix = file.startsWith(`${SITE_SLOTS_DIR}/`) ? `Put the image in public/ and ${fromRoot}.` : `Add the image there, or put it in public/ and ${fromRoot}.`;
+  return {
+    severity: "error",
+    file,
+    ...location,
+    code: "image_relative",
+    message: `Image ${written} is relative to ${file}, and ${beside} doesn't exist. ${fix}`
+  };
+}
+
+// ../../packages/sites-compiler/src/utils/tag-checks.ts
+function spelling(tag) {
+  return tag.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().trim().replace(/\s+/g, " ");
+}
+function quotedList(names) {
+  const quoted = names.map((name) => `"${name}"`);
+  return quoted.length > 1 ? `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}` : quoted[0] ?? "";
+}
+function tagSlugWarnings(uses) {
+  const diagnostics = [];
+  const bySlug = new Map;
+  for (const use of uses) {
+    const slug = tagSlug(use.tag);
+    if (!slug) {
+      if (use.tag.trim()) {
+        diagnostics.push({
+          severity: "warning",
+          file: use.file,
+          line: use.line,
+          code: "tag_without_page",
+          message: `Tag "${use.tag}" has no letters or digits, so it gets no tag page. Add a word to it, like "${use.tag.trim()} launch".`
+        });
+      }
+      continue;
+    }
+    const key = `${use.area}:${slug}`;
+    const spellings = bySlug.get(key) ?? new Map;
+    const name = spelling(use.tag);
+    if (!spellings.has(name)) {
+      spellings.set(name, use);
+    }
+    bySlug.set(key, spellings);
+  }
+  for (const [key, spellings] of bySlug) {
+    if (spellings.size < 2) {
+      continue;
+    }
+    const slug = key.slice(key.indexOf(":") + 1);
+    const tags = [...spellings.values()];
+    const [, second] = tags;
+    diagnostics.push({
+      severity: "warning",
+      file: second?.file ?? null,
+      ...second ? { line: second.line } : {},
+      code: "tag_page_shared",
+      message: `Tags ${quotedList(tags.map((use) => use.tag.trim()))} share the tag page tags/${slug}, so their posts are listed together. Rename one of them if each should have its own page.`
+    });
+  }
   return diagnostics;
 }
 
@@ -2985,7 +3460,30 @@ function substituteSettingVariables(config) {
         ...config.changelog,
         title: fill(config.changelog.title, "changelog.title"),
         description: fill(config.changelog.description, "changelog.description")
-      } : undefined
+      } : undefined,
+      localized: config.localized ? Object.fromEntries(Object.entries(config.localized).map(([language, text]) => {
+        const at = `localized.${language}`;
+        return [
+          language,
+          {
+            ...text,
+            description: fill(text.description, `${at}.description`),
+            blog: text.blog && {
+              ...text.blog,
+              title: fill(text.blog.title, `${at}.blog.title`),
+              description: fill(text.blog.description, `${at}.blog.description`)
+            },
+            changelog: text.changelog && {
+              ...text.changelog,
+              title: fill(text.changelog.title, `${at}.changelog.title`),
+              description: fill(text.changelog.description, `${at}.changelog.description`)
+            },
+            banner: text.banner && {
+              content: fill(text.banner.content, `${at}.banner.content`)
+            }
+          }
+        ];
+      })) : undefined
     },
     diagnostics
   };
@@ -3083,6 +3581,7 @@ function validateSite(input) {
       ok: false,
       config: null,
       entries: [],
+      translations: [],
       links: [],
       outputs: new Map,
       diagnostics: [
@@ -3097,6 +3596,15 @@ function validateSite(input) {
   }
   const files = filterSiteFiles(input.files);
   const outputs = new Map;
+  for (const [path, content] of files) {
+    if (content !== null && BYTE_ORDER_MARK_FILE.test(path) && !path.startsWith("public/") && !isCustomScriptPath(path)) {
+      const text = withoutByteOrderMark(content);
+      if (text !== content) {
+        files.set(path, text);
+        outputs.set(path, text);
+      }
+    }
+  }
   const paths = new Set([...files.keys()].filter((path) => !isCustomScriptPath(path)));
   const usesDefaultConfig = !files.has(SITE_CONFIG_FILENAME) && input.defaultConfig !== undefined;
   const { config, diagnostics } = parseSiteConfig(usesDefaultConfig ? JSON.stringify(input.defaultConfig) : files.get(SITE_CONFIG_FILENAME));
@@ -3153,11 +3661,59 @@ function validateSite(input) {
     }
   }
   const entries = [];
+  const translations = [];
+  const pendingTranslations = [];
   const links = [];
   const entryPages = new Map;
   const seenSlugs = new Map;
   let unreadEntries = 0;
+  const unreadOriginals = new Set;
   const blogTags = new Set;
+  const entryTags = new Set;
+  const tagUses = [];
+  const translationLanguages = new Map((config?.translations ?? []).map((language) => [
+    language.toLowerCase(),
+    language
+  ]));
+  const siteLanguage = (config?.language ?? "en").toLowerCase();
+  if (translationLanguages.has(siteLanguage)) {
+    diagnostics.push({
+      severity: "error",
+      file: SITE_CONFIG_FILENAME,
+      code: "translation_language_default",
+      message: `"${translationLanguages.get(siteLanguage)}" is the site's own language. List only the other languages in "translations".`
+    });
+    translationLanguages.delete(siteLanguage);
+  }
+  if (config?.languageCookie && translationLanguages.size === 0) {
+    diagnostics.push({
+      severity: "warning",
+      file: SITE_CONFIG_FILENAME,
+      code: "language_cookie_unused",
+      message: `languageCookie only sends readers to translations, and "translations" is empty, so it has no effect.`
+    });
+  }
+  for (const language of Object.keys(config?.localized ?? {})) {
+    if (!translationLanguages.has(language.toLowerCase())) {
+      diagnostics.push({
+        severity: "error",
+        file: SITE_CONFIG_FILENAME,
+        code: "localized_language_unknown",
+        message: `localized.${language}: "${language}" isn't in "translations". Add it there, or remove its text.`
+      });
+    }
+  }
+  const bodyLinksOf = (path, format, content, substituted) => {
+    if (format !== "md") {
+      return analyses.get(path)?.links ?? [];
+    }
+    const tree = fromMarkdown3(blankFrontmatter(substituted).text);
+    diagnostics.push(...blockedMarkdownHtml(path, substituted, tree));
+    if (substituted !== content) {
+      outputs.set(path, substituted);
+    }
+    return contentLinks(tree);
+  };
   for (const [path, content] of files) {
     const candidate = parseSiteEntryFile(path);
     if (!candidate || importedPaths.has(path)) {
@@ -3165,6 +3721,9 @@ function validateSite(input) {
     }
     if (content === null) {
       unreadEntries += 1;
+      if (!candidate.language) {
+        unreadOriginals.add(`${candidate.area}:${candidate.slug}`);
+      }
       continue;
     }
     if (!SITE_ENTRY_SLUG.test(candidate.slug)) {
@@ -3172,7 +3731,42 @@ function validateSite(input) {
         severity: "error",
         file: path,
         code: "slug_invalid",
-        message: `The URL "${candidate.slug}" comes from the file name. Use lowercase letters, digits and dashes.`
+        message: `The URL "${candidate.slug}" comes from the file name. Use lowercase letters a to z without accents, digits and dashes.`
+      });
+      continue;
+    }
+    if (candidate.language) {
+      const language = translationLanguages.get(candidate.language);
+      if (config && !language && !isLanguageCode(candidate.language)) {
+        diagnostics.push({
+          severity: "error",
+          file: path,
+          code: "slug_invalid",
+          message: `The URL "${candidate.slug}.${candidate.language}" comes from the file name. Use lowercase letters a to z without accents, digits and dashes.`
+        });
+        continue;
+      }
+      if (config && !language) {
+        const listed = [...translationLanguages.values()];
+        const suggestion = [...translationLanguages.keys()].find((segment) => editDistance(segment, candidate.language ?? "") === 1);
+        diagnostics.push({
+          severity: "error",
+          file: path,
+          code: "translation_language_unknown",
+          message: listed.length === 0 ? `"${candidate.language}" in the file name marks a translation. Add "translations": ["${candidate.language}"] to blog.json to publish it at /${candidate.area}/${candidate.language}/${candidate.slug}, or rename the file without the dot.` : `"${candidate.language}" in the file name marks a translation, but blog.json's "translations" only lists ${listed.join(", ")}.${suggestion ? ` Did you mean ${path.replace(`.${candidate.language}.`, `.${suggestion}.`)}?` : ` Add "${candidate.language}" to "translations", or rename the file without the dot.`}`
+        });
+        continue;
+      }
+      pendingTranslations.push({
+        path,
+        content,
+        language: language ?? candidate.language,
+        entry: {
+          area: candidate.area,
+          slug: candidate.slug,
+          path,
+          format: candidate.format
+        }
       });
       continue;
     }
@@ -3188,26 +3782,30 @@ function validateSite(input) {
       continue;
     }
     seenSlugs.set(key, path);
+    const reserved = RESERVED_ENTRY_SLUGS.find(({ pattern, areas }) => pattern.test(candidate.slug) && (!areas || areas.includes(candidate.area)));
+    if (reserved) {
+      diagnostics.push({
+        severity: "error",
+        file: path,
+        code: "slug_reserved",
+        message: `The URL "${candidate.slug}" comes from the file name, and Notra builds ${reserved.page} there, which would replace this post. Rename the file or move it to another folder.`
+      });
+    }
     const substituted = sources.get(path) ?? content;
     const frontmatter = parseEntryFrontmatter(path, candidate.area, substituted);
     diagnostics.push(...frontmatter.diagnostics);
-    if (candidate.area === "blog") {
-      for (const tag of frontmatter.data?.tags ?? []) {
-        const slug = tagSlug(tag);
-        if (slug) {
+    const tagsLine = frontmatterKeyLine(substituted, "tags");
+    for (const tag of frontmatter.data?.tags ?? []) {
+      tagUses.push({ area: candidate.area, tag, file: path, line: tagsLine });
+      const slug = tagSlug(tag);
+      if (slug) {
+        entryTags.add(slug);
+        if (candidate.area === "blog") {
           blogTags.add(slug);
         }
       }
     }
-    let bodyLinks = analyses.get(path)?.links ?? [];
-    if (candidate.format === "md") {
-      const tree = fromMarkdown3(substituted);
-      diagnostics.push(...blockedMarkdownHtml(path, substituted, tree));
-      bodyLinks = contentLinks(tree);
-      if (substituted !== content) {
-        outputs.set(path, substituted);
-      }
-    }
+    const bodyLinks = bodyLinksOf(path, candidate.format, content, substituted);
     const page = {
       area: candidate.area,
       slug: candidate.slug,
@@ -3216,12 +3814,12 @@ function validateSite(input) {
     entryPages.set(path, page);
     const linkOf = { file: path, pages: [page], shared: false };
     for (const link of bodyLinks) {
-      links.push({
-        ...linkOf,
-        url: link.url,
-        kind: link.kind,
-        ...offsetToLineColumn(substituted, link.offset)
-      });
+      const location = offsetToLineColumn(substituted, link.offset);
+      if (isEntryRelativeImage(link)) {
+        diagnostics.push(relativeImageDiagnostic({ path, slug: candidate.slug }, link.url, location, paths));
+        continue;
+      }
+      links.push({ ...linkOf, url: link.url, kind: link.kind, ...location });
     }
     const image = frontmatter.data?.image;
     if (image) {
@@ -3239,17 +3837,150 @@ function validateSite(input) {
       format: candidate.format
     });
   }
+  const originals = new Map(entries.map((entry) => [`${entry.area}:${entry.slug}`, entry]));
+  for (const entry of entries) {
+    const [first = ""] = entry.slug.split("/");
+    const language = translationLanguages.get(first);
+    if (language) {
+      diagnostics.push({
+        severity: "error",
+        file: entry.path,
+        code: "translation_path_conflict",
+        message: `/${entry.area}/${first}/ is where the ${language} translations are published. Rename the "${first}" folder or file.`
+      });
+    }
+  }
+  const seenTranslations = new Map;
+  for (const { path, content, entry, language } of pendingTranslations) {
+    const segment = language.toLowerCase();
+    const original = originals.get(`${entry.area}:${entry.slug}`);
+    if (!original && unreadOriginals.has(`${entry.area}:${entry.slug}`)) {
+      continue;
+    }
+    if (!original) {
+      diagnostics.push({
+        severity: "error",
+        file: path,
+        code: "translation_original_missing",
+        message: `${path} translates ${entry.area}/${entry.slug}.${entry.format === "md" ? "md" : "mdx"}, which doesn't exist. Add the original in the site's language first.`
+      });
+      continue;
+    }
+    const key = `${entry.area}:${segment}:${entry.slug}`;
+    const existing = seenTranslations.get(key);
+    if (existing) {
+      diagnostics.push({
+        severity: "error",
+        file: path,
+        code: "slug_duplicate",
+        message: `Same URL as ${existing}`
+      });
+      continue;
+    }
+    seenTranslations.set(key, path);
+    const substituted = sources.get(path) ?? content;
+    const yamlError = frontmatterYamlError(path, substituted);
+    if (yamlError) {
+      diagnostics.push(yamlError);
+      continue;
+    }
+    const translatedKeys = TRANSLATED_FRONTMATTER_KEYS[entry.area];
+    const fields = readFrontmatterFields(substituted);
+    if (!(fields && typeof fields.title === "string" && fields.title.trim())) {
+      diagnostics.push({
+        severity: "error",
+        file: path,
+        line: 1,
+        code: "translation_title_missing",
+        message: `Translations need their own title. Start ${path} with ---, a line like title: "…" and ---.`
+      });
+      continue;
+    }
+    const originalFields = readFrontmatterFields(sources.get(original.path) ?? "") ?? {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (!translatedKeys.includes(key) && JSON.stringify(value) !== JSON.stringify(originalFields[key])) {
+        diagnostics.push({
+          severity: "warning",
+          file: path,
+          line: frontmatterKeyLine(substituted, key),
+          code: "translation_key_inherited",
+          message: `"${key}" differs from ${original.path}, which every language shares, so this value is ignored. Change it in the original, or remove it here. Translations can set ${translatedKeys.join(", ")}.`
+        });
+      }
+    }
+    const translated = Object.fromEntries(Object.entries(fields).filter(([key]) => translatedKeys.includes(key)));
+    const draft = originalFields.draft === true || fields.draft === true;
+    const merged = withFrontmatterFields(outputs.get(path) ?? substituted, {
+      ...originalFields,
+      ...translated,
+      ...draft ? { draft } : {}
+    });
+    const schema = entry.area === "blog" ? blogFrontmatterSchema : changelogFrontmatterSchema;
+    const checked = schema.partial().safeParse(translated);
+    for (const issue of checked.success ? [] : checked.error.issues) {
+      diagnostics.push({
+        severity: "error",
+        file: path,
+        line: frontmatterKeyLine(substituted, String(issue.path[0] ?? "")),
+        code: "frontmatter_invalid",
+        message: `Frontmatter ${issue.path.join(".") || "value"}: ${issue.message}`
+      });
+    }
+    const bodyLinks = bodyLinksOf(path, entry.format, content, substituted);
+    outputs.set(path, merged);
+    const page = {
+      area: entry.area,
+      slug: `${segment}/${entry.slug}`,
+      draft
+    };
+    entryPages.set(path, page);
+    for (const link of bodyLinks) {
+      const location = offsetToLineColumn(substituted, link.offset);
+      if (isEntryRelativeImage(link)) {
+        diagnostics.push(relativeImageDiagnostic({ path, slug: entry.slug }, link.url, location, paths));
+        continue;
+      }
+      links.push({
+        file: path,
+        pages: [page],
+        shared: false,
+        url: link.url,
+        kind: link.kind,
+        ...location
+      });
+    }
+    const image = typeof translated.image === "string" ? translated.image : "";
+    if (image) {
+      links.push({
+        file: path,
+        pages: [page],
+        shared: false,
+        url: URL_SCHEME.test(image) || image.startsWith("/") ? image : `/${image}`,
+        kind: "image",
+        line: frontmatterKeyLine(substituted, "image")
+      });
+    }
+    translations.push({ ...entry, language, segment });
+  }
   for (const [path, pages] of sharedFilePages(files.keys(), entryPages, (path) => analyses.get(path)?.imports ?? [])) {
     const source = sources.get(path) ?? "";
-    const fileLinks = analyses.get(path)?.links ?? (path.endsWith(".md") ? contentLinks(fromMarkdown3(source)) : []);
+    const fileLinks = analyses.get(path)?.links ?? (path.endsWith(".md") ? contentLinks(fromMarkdown3(blankFrontmatter(source).text)) : []);
     for (const link of fileLinks) {
+      const location = offsetToLineColumn(source, link.offset);
+      if (isEntryRelativeImage(link)) {
+        const diagnostic = sharedRelativeImageDiagnostic(path, link.url, location, paths);
+        if (diagnostic) {
+          diagnostics.push(diagnostic);
+          continue;
+        }
+      }
       links.push({
         file: path,
         pages,
         shared: true,
         url: link.url,
         kind: link.kind,
-        ...offsetToLineColumn(source, link.offset)
+        ...location
       });
     }
   }
@@ -3264,12 +3995,16 @@ function validateSite(input) {
     }
     diagnostics.push(...featuredSlugWarnings(config, entries));
     diagnostics.push(...categoryWarnings(config, blogTags));
+    diagnostics.push(...tagSlugWarnings(tagUses));
+    diagnostics.push(...localizedAuthorWarnings(config), ...unreadEntries === 0 ? localizedTagWarnings(config, entryTags) : []);
   }
   entries.sort((a, b) => a.path.localeCompare(b.path));
+  translations.sort((a, b) => a.path.localeCompare(b.path));
   return {
     diagnostics: collapseRepeatedWarnings(diagnostics),
     config,
     entries,
+    translations,
     links,
     outputs,
     ok: !hasErrors(diagnostics)
@@ -3351,9 +4086,9 @@ function destinationFor(rule, path) {
 
 // compiler/build.ts
 import { spawn } from "node:child_process";
-import { cp as cp3, mkdir as mkdir7, readFile as readFile7, rm as rm4, stat as stat3, writeFile as writeFile5 } from "node:fs/promises";
+import { cp as cp3, mkdir as mkdir7, readFile as readFile8, rm as rm4, stat as stat3, writeFile as writeFile5 } from "node:fs/promises";
 import { createRequire as createRequire2 } from "node:module";
-import { dirname as dirname6, join as join10, relative as relative2, resolve as resolve2 } from "node:path";
+import { dirname as dirname6, join as join11, relative as relative2, resolve as resolve2 } from "node:path";
 
 // ../../packages/sites-core/src/constants/request-paths.ts
 var LLMS_LINKS = [
@@ -3468,6 +4203,15 @@ function hint(name, candidates, prefix = "") {
 function checksFragment(target) {
   return target.fragment !== null && Boolean(target.rawFragment) && target.fragment.toLowerCase() !== "top";
 }
+function untranslatedOriginal(context, path) {
+  const area = resolveAreaForPath(context.mounts, path);
+  if (!(area && context.translatedSections)) {
+    return null;
+  }
+  const rest = area.mount === "/" ? path : path.slice(area.mount.length);
+  const [segment = "", ...page] = rest.split("/").filter(Boolean);
+  return page.length > 0 && context.translatedSections.has(`${area.area}:${segment}`) ? joinMountPath(area.mount, page.join("/")) : null;
+}
 function diagnose(links, context, site) {
   const origin = new URL(context.publicOrigin);
   const redirects = siteRedirectRules(context.redirects);
@@ -3520,6 +4264,10 @@ function diagnose(links, context, site) {
           message: `Broken link to ${shown}: ${target.path} has no heading or other element with id "${target.fragment}".${hint(target.fragment, ids, "#")}`
         });
       }
+      continue;
+    }
+    const original = untranslatedOriginal(context, target.path);
+    if (original && site.serves(original)) {
       continue;
     }
     const owner = resolveAreaForPath(context.mounts, target.path);
@@ -3588,7 +4336,8 @@ function sourceLinkDiagnostics(links, context) {
       const rest = !area || area.mount === "/" ? path : path.slice(area.mount.length);
       const segments = rest.split("/").filter(Boolean);
       const [first = "", last = ""] = [segments[0], segments.at(-1)];
-      if (BUILT_ROUTE_SEGMENTS.has(first)) {
+      const routeSegment = context.translatedSections?.has(`${area?.area}:${first}`) ? segments[1] ?? "" : first;
+      if (BUILT_ROUTE_SEGMENTS.has(routeSegment)) {
         return null;
       }
       if (!area || segments.length === 0) {
@@ -3608,147 +4357,159 @@ function sourceLinkDiagnostics(links, context) {
 }
 
 // ../../packages/sites-core/src/schemas/deployment.ts
-import { z as z4 } from "zod";
-var siteAreaSchema = z4.enum(SITE_AREAS);
-var siteMountsSchema = z4.object({
-  blog: z4.string().optional(),
-  changelog: z4.string().optional()
+import { z as z5 } from "zod";
+var siteAreaSchema = z5.enum(SITE_AREAS);
+var siteMountsSchema = z5.object({
+  blog: z5.string().optional(),
+  changelog: z5.string().optional()
 }).refine((mounts) => Boolean(mounts.blog ?? mounts.changelog), {
   message: "At least one area needs a mount"
 });
-var siteBuildTargetSchema = z4.object({
-  publicOrigin: z4.url(),
+var siteBuildTargetSchema = z5.object({
+  publicOrigin: z5.url(),
   mounts: siteMountsSchema,
-  noindex: z4.boolean(),
-  branding: z4.boolean().default(true),
+  noindex: z5.boolean(),
+  branding: z5.boolean().default(true),
   defaultConfig: siteConfigSchema.optional()
 });
-var siteManifestFileSchema = z4.object({
-  path: z4.string().startsWith("/"),
-  size: z4.number().int().nonnegative(),
-  sha256: z4.string().length(64),
-  contentType: z4.string(),
-  immutable: z4.boolean().optional()
+var siteManifestFileSchema = z5.object({
+  path: z5.string().startsWith("/"),
+  size: z5.number().int().nonnegative(),
+  sha256: z5.string().length(64),
+  contentType: z5.string(),
+  immutable: z5.boolean().optional()
 });
-var siteRedirectRuleSchema = z4.object({
-  source: z4.string().startsWith("/"),
-  destination: z4.string(),
-  status: z4.union([
-    z4.literal(301),
-    z4.literal(302),
-    z4.literal(307),
-    z4.literal(308)
+var siteRedirectRuleSchema = z5.object({
+  source: z5.string().startsWith("/"),
+  destination: z5.string(),
+  status: z5.union([
+    z5.literal(301),
+    z5.literal(302),
+    z5.literal(307),
+    z5.literal(308)
   ])
 });
-var siteContentSecurityPolicySchema = z4.string().min(1).max(SITE_CSP_MAX_LENGTH).regex(/^[\u0020-\u007E]+$/);
-var siteManifestSchema = z4.object({
-  version: z4.literal(1),
-  siteId: z4.string(),
-  deploymentId: z4.string(),
-  commitSha: z4.string(),
-  toolchainVersion: z4.string(),
+var siteContentSecurityPolicySchema = z5.string().min(1).max(SITE_CSP_MAX_LENGTH).regex(/^[\u0020-\u007E]+$/);
+var siteNoindexMarkdownSchema = z5.array(z5.string().startsWith("/")).max(SITE_BUILD_LIMITS.maxOutputFiles);
+var siteManifestSchema = z5.object({
+  version: z5.literal(1),
+  siteId: z5.string(),
+  deploymentId: z5.string(),
+  commitSha: z5.string(),
+  toolchainVersion: z5.string(),
   target: siteBuildTargetSchema,
-  configHash: z4.string(),
-  createdAt: z4.string(),
-  totalBytes: z4.number().int().nonnegative(),
-  files: z4.array(siteManifestFileSchema),
-  redirects: z4.array(siteRedirectRuleSchema),
+  configHash: z5.string(),
+  createdAt: z5.string(),
+  totalBytes: z5.number().int().nonnegative(),
+  files: z5.array(siteManifestFileSchema),
+  redirects: z5.array(siteRedirectRuleSchema),
   contentSecurityPolicy: siteContentSecurityPolicySchema.optional(),
-  analyticsConsent: z4.boolean().optional(),
-  indexNow: z4.literal(false).optional(),
-  consentStorageKey: z4.literal(C15T_HOST_STORAGE_KEY).optional(),
-  faviconHost: z4.string().regex(SITE_FAVICON_HOST).optional()
+  analyticsConsent: z5.boolean().optional(),
+  indexNow: z5.literal(false).optional(),
+  consentStorageKey: z5.literal(C15T_HOST_STORAGE_KEY).optional(),
+  faviconHosts: z5.array(z5.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
+  faviconHost: z5.string().regex(SITE_FAVICON_HOST).optional(),
+  languageCookie: z5.string().regex(SITE_COOKIE_NAME).optional(),
+  noindexMarkdown: siteNoindexMarkdownSchema.optional()
 });
-var siteServingPointerSchema = z4.object({
-  deploymentId: z4.string(),
-  generation: z4.number().int().nonnegative(),
-  buildGeneration: z4.number().int().nonnegative().optional(),
-  activatedAt: z4.string()
+var siteServingPointerSchema = z5.object({
+  deploymentId: z5.string(),
+  generation: z5.number().int().nonnegative(),
+  buildGeneration: z5.number().int().nonnegative().optional(),
+  activatedAt: z5.string()
 });
-var sitePreviewPasswordSchema = z4.object({
-  algorithm: z4.literal(SITE_PREVIEW_PASSWORD_ALGORITHM),
-  iterations: z4.number().int().positive(),
-  salt: z4.string().min(1),
-  hash: z4.string().min(1),
-  version: z4.string().min(1),
-  updatedAt: z4.string()
+var sitePreviewPasswordSchema = z5.object({
+  algorithm: z5.literal(SITE_PREVIEW_PASSWORD_ALGORITHM),
+  iterations: z5.number().int().positive(),
+  salt: z5.string().min(1),
+  hash: z5.string().min(1),
+  version: z5.string().min(1),
+  updatedAt: z5.string()
 });
-var sitePreviewPointerSchema = z4.object({
-  deploymentId: z4.string(),
-  visibility: z4.enum(SITE_PREVIEW_VISIBILITIES),
-  sequence: z4.number().int().nonnegative(),
-  activatedAt: z4.string(),
-  expiresAt: z4.string().nullable(),
-  access: z4.object({ password: sitePreviewPasswordSchema.nullable() }).optional()
+var sitePreviewPointerSchema = z5.object({
+  deploymentId: z5.string(),
+  visibility: z5.enum(SITE_PREVIEW_VISIBILITIES),
+  sequence: z5.number().int().nonnegative(),
+  activatedAt: z5.string(),
+  expiresAt: z5.string().nullable(),
+  access: z5.object({ password: sitePreviewPasswordSchema.nullable() }).optional(),
+  post: z5.object({
+    revision: z5.number().int().nonnegative(),
+    pagePath: z5.string()
+  }).optional()
 });
-var siteServingStateSchema = z4.object({
-  version: z4.literal(1),
-  siteId: z4.string(),
-  slug: z4.string(),
-  status: z4.enum(SITE_STATUSES),
-  suspension: z4.object({ category: z4.enum(SITE_SUSPENSION_CATEGORIES) }).nullable().default(null),
+var siteServingStateSchema = z5.object({
+  version: z5.literal(1),
+  siteId: z5.string(),
+  slug: z5.string(),
+  status: z5.enum(SITE_STATUSES),
+  suspension: z5.object({ category: z5.enum(SITE_SUSPENSION_CATEGORIES) }).nullable().default(null),
   production: siteServingPointerSchema.nullable(),
-  productionRollback: z4.boolean().default(false),
-  previews: z4.record(z4.string(), sitePreviewPointerSchema),
-  removedPreviews: z4.record(z4.string(), z4.number().int().nonnegative()).default({}),
+  productionRollback: z5.boolean().default(false),
+  previews: z5.record(z5.string(), sitePreviewPointerSchema),
+  removedPreviews: z5.record(z5.string(), z5.number().int().nonnegative()).default({}),
   previewPassword: sitePreviewPasswordSchema.nullable().default(null),
-  trafficToken: z4.string().nullable().default(null),
-  revokedSessions: z4.record(z4.string(), z4.object({
-    sessions: z4.number().int().nonnegative().optional(),
-    shareLinks: z4.number().int().nonnegative().optional()
+  trafficToken: z5.string().nullable().default(null),
+  revokedSessions: z5.record(z5.string(), z5.object({
+    sessions: z5.number().int().nonnegative().optional(),
+    shareLinks: z5.number().int().nonnegative().optional()
   })).default({}),
-  updatedAt: z4.string()
+  updatedAt: z5.string()
 });
-var siteHostRecordSchema = z4.object({
-  version: z4.literal(1),
-  siteId: z4.string(),
-  kind: z4.enum(["alias", "custom"])
+var siteHostRecordSchema = z5.object({
+  version: z5.literal(1),
+  siteId: z5.string(),
+  kind: z5.enum(["alias", "custom"])
 });
 
 // ../../packages/sites-core/src/schemas/build.ts
-import { z as z5 } from "zod";
-var siteDiagnosticSchema = z5.object({
-  severity: z5.enum(["error", "warning"]),
-  file: z5.string().nullable(),
-  line: z5.number().int().positive().optional(),
-  column: z5.number().int().positive().optional(),
-  code: z5.string(),
-  message: z5.string()
+import { z as z6 } from "zod";
+var siteDiagnosticSchema = z6.object({
+  severity: z6.enum(["error", "warning"]),
+  file: z6.string().nullable(),
+  line: z6.number().int().positive().optional(),
+  column: z6.number().int().positive().optional(),
+  code: z6.string(),
+  message: z6.string()
 });
-var siteBuildRequestSchema = z5.object({
-  siteId: z5.string().min(1),
-  deploymentId: z5.string().min(1),
-  commitSha: z5.string().default(""),
-  publicOrigin: z5.url(),
+var siteBuildRequestSchema = z6.object({
+  siteId: z6.string().min(1),
+  deploymentId: z6.string().min(1),
+  commitSha: z6.string().default(""),
+  publicOrigin: z6.url(),
   mounts: siteMountsSchema,
-  noindex: z5.boolean().default(false),
-  includeDrafts: z5.boolean().default(false),
-  analytics: z5.boolean().default(false),
-  branding: z5.boolean().default(true),
+  noindex: z6.boolean().default(false),
+  includeDrafts: z6.boolean().default(false),
+  analytics: z6.boolean().default(false),
+  branding: z6.boolean().default(true),
   defaultConfig: siteConfigSchema.optional(),
-  hostingDomain: z5.string().regex(/^[a-z0-9.-]+$/).optional()
+  hostingDomain: z6.string().regex(/^[a-z0-9.-]+$/).optional(),
+  websiteHost: z6.string().regex(SITE_FAVICON_HOST).optional()
 });
-var siteBuildRedirectSchema = z5.object({
-  source: z5.string().startsWith("/").max(500),
-  destination: z5.string().max(2000).regex(/^(?:\/(?!\/)|https?:\/\/)/),
-  permanent: z5.boolean().default(true)
+var siteBuildRedirectSchema = z6.object({
+  source: z6.string().startsWith("/").max(500),
+  destination: z6.string().max(2000).regex(/^(?:\/(?!\/)|https?:\/\/)/),
+  permanent: z6.boolean().default(true)
 });
-var siteBuildResultSchema = z5.object({
-  ok: z5.boolean(),
-  diagnostics: z5.array(siteDiagnosticSchema).max(1000),
-  areas: z5.array(z5.object({
+var siteBuildResultSchema = z6.object({
+  ok: z6.boolean(),
+  diagnostics: z6.array(siteDiagnosticSchema).max(1000),
+  areas: z6.array(z6.object({
     area: siteAreaSchema,
-    mount: z5.string(),
-    durationMs: z5.number()
+    mount: z6.string(),
+    durationMs: z6.number()
   })),
-  fileCount: z5.number().int().nonnegative(),
-  totalBytes: z5.number().int().nonnegative(),
-  redirects: z5.array(siteBuildRedirectSchema).max(500),
+  fileCount: z6.number().int().nonnegative(),
+  totalBytes: z6.number().int().nonnegative(),
+  redirects: z6.array(siteBuildRedirectSchema).max(500),
   contentSecurityPolicy: siteContentSecurityPolicySchema.nullable().default(null),
-  analyticsConsent: z5.boolean().optional(),
-  indexNow: z5.boolean().optional(),
-  consentStorageKey: z5.literal(C15T_HOST_STORAGE_KEY).optional(),
-  faviconHost: z5.string().regex(SITE_FAVICON_HOST).optional()
+  analyticsConsent: z6.boolean().optional(),
+  indexNow: z6.boolean().optional(),
+  consentStorageKey: z6.literal(C15T_HOST_STORAGE_KEY).optional(),
+  faviconHosts: z6.array(z6.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
+  faviconHost: z6.string().regex(SITE_FAVICON_HOST).optional(),
+  languageCookie: z6.string().regex(SITE_COOKIE_NAME).optional(),
+  noindexMarkdown: siteNoindexMarkdownSchema.optional()
 });
 
 // ../../packages/sites-core/src/utils/data-attributes.ts
@@ -3765,6 +4526,15 @@ function dataAttributes(options) {
 }
 
 // ../../packages/sites-core/src/utils/integrations.ts
+function datafastScript({ allowedHostnames, ...options }) {
+  return {
+    src: DATAFAST_SCRIPT_URL,
+    attributes: dataAttributes({
+      ...options,
+      allowedHostnames: allowedHostnames?.join(",")
+    })
+  };
+}
 function rybbitScript({
   siteId,
   scriptUrl,
@@ -3782,13 +4552,55 @@ function rybbitScript({
     attributes: dataAttributes({ ...options, ...replayOptions })
   };
 }
+function oneDollarStatsScript({
+  scriptUrl,
+  collectorUrl,
+  hashRouting,
+  props,
+  ...options
+}) {
+  return {
+    src: scriptUrl ?? ONEDOLLARSTATS_SCRIPT_URL,
+    attributes: {
+      ...dataAttributes({
+        ...options,
+        url: collectorUrl,
+        props: props && Object.entries(props).map(([name, value]) => `${name}=${value}`).join(";")
+      }),
+      ...hashRouting ? { "data-hash-routing": "" } : {}
+    }
+  };
+}
+function simpleAnalyticsScript({
+  scriptUrl,
+  ...options
+}) {
+  return {
+    src: scriptUrl ?? SIMPLE_ANALYTICS_SCRIPT_URL,
+    attributes: dataAttributes(Object.fromEntries(Object.entries(options).map(([key, value]) => [
+      key,
+      Array.isArray(value) ? value.join(",") : value
+    ])))
+  };
+}
 function inlineScriptLiteral(value) {
   return JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
 function integrationHeadScripts(integrations, hostingDomain) {
   const scripts = [];
   const onHostingDomain = hostingDomain && `("."+location.hostname).endsWith(${inlineScriptLiteral(`.${hostingDomain}`)})`;
-  const { capless, databuddy, ga4, plausible, posthog, rybbit, umami } = integrations;
+  const {
+    capless,
+    databuddy,
+    datafast,
+    ga4,
+    onedollarstats,
+    plausible,
+    posthog,
+    rybbit,
+    simpleAnalytics,
+    umami
+  } = integrations;
   if (capless) {
     scripts.push({
       kind: "external",
@@ -3835,6 +4647,14 @@ function integrationHeadScripts(integrations, hostingDomain) {
       code: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config",${inlineScriptLiteral(ga4.measurementId)}${onHostingDomain ? `,${onHostingDomain}?{cookie_domain:"none"}:{}` : ""});`
     });
   }
+  if (onedollarstats) {
+    const { src, attributes } = oneDollarStatsScript(onedollarstats);
+    scripts.push({
+      kind: "external",
+      src,
+      attributes: { ...attributes, defer: true }
+    });
+  }
   if (plausible) {
     scripts.push({
       kind: "external",
@@ -3852,12 +4672,28 @@ function integrationHeadScripts(integrations, hostingDomain) {
       code: `${POSTHOG_LOADER}posthog.init(${inlineScriptLiteral(posthog.apiKey)},${onHostingDomain ? `Object.assign(${inlineScriptLiteral(options)},${onHostingDomain}?{cross_subdomain_cookie:false}:{})` : inlineScriptLiteral(options)});`
     });
   }
+  if (datafast) {
+    const { src, attributes } = datafastScript(datafast);
+    scripts.push({
+      kind: "external",
+      src,
+      attributes: { ...attributes, defer: true }
+    });
+  }
   if (rybbit) {
     const { src, attributes } = rybbitScript(rybbit);
     scripts.push({
       kind: "external",
       src,
       attributes: { ...attributes, defer: true }
+    });
+  }
+  if (simpleAnalytics) {
+    const { src, attributes } = simpleAnalyticsScript(simpleAnalytics);
+    scripts.push({
+      kind: "external",
+      src,
+      attributes: { ...attributes, async: true }
     });
   }
   if (umami) {
@@ -3879,7 +4715,19 @@ function analyticsGatedByConsent(integrations) {
 function integrationCspSources(integrations) {
   const scriptSrc = [];
   const connectSrc = [];
-  const { c15t, capless, databuddy, ga4, plausible, posthog, rybbit, umami } = integrations;
+  const {
+    c15t,
+    capless,
+    databuddy,
+    datafast,
+    ga4,
+    onedollarstats,
+    plausible,
+    posthog,
+    rybbit,
+    simpleAnalytics,
+    umami
+  } = integrations;
   if (c15t) {
     connectSrc.push(new URL(c15t.backendURL).origin);
   }
@@ -3900,6 +4748,10 @@ function integrationCspSources(integrations) {
     scriptSrc.push(GOOGLE_TAG_ORIGIN);
     connectSrc.push(...GOOGLE_ANALYTICS_CONNECT_ORIGINS);
   }
+  if (onedollarstats) {
+    scriptSrc.push(new URL(onedollarstats.scriptUrl ?? ONEDOLLARSTATS_SCRIPT_URL).origin);
+    connectSrc.push(new URL(onedollarstats.collectorUrl ?? ONEDOLLARSTATS_COLLECTOR_URL).origin);
+  }
   if (plausible) {
     const origin = plausible.server ? `https://${plausible.server}` : new URL(PLAUSIBLE_SCRIPT_URL).origin;
     scriptSrc.push(origin);
@@ -3914,10 +4766,20 @@ function integrationCspSources(integrations) {
       connectSrc.push(origin);
     }
   }
+  if (datafast) {
+    scriptSrc.push(new URL(DATAFAST_SCRIPT_URL).origin);
+    connectSrc.push(new URL(datafast.apiUrl ?? DATAFAST_API_URL).origin);
+  }
   if (rybbit) {
     const origin = new URL(rybbit.scriptUrl ?? RYBBIT_SCRIPT_URL).origin;
     scriptSrc.push(origin);
     connectSrc.push(origin);
+  }
+  if (simpleAnalytics) {
+    const defaultOrigin = new URL(SIMPLE_ANALYTICS_SCRIPT_URL).origin;
+    const origin = new URL(simpleAnalytics.scriptUrl ?? defaultOrigin).origin;
+    scriptSrc.push(origin);
+    connectSrc.push(origin === defaultOrigin ? SIMPLE_ANALYTICS_QUEUE_ORIGIN : origin);
   }
   if (umami) {
     const scriptOrigin = new URL(umami.scriptUrl ?? UMAMI_SCRIPT_URL).origin;
@@ -3967,6 +4829,46 @@ function buildSiteContentSecurityPolicy(params) {
   ].join("; ");
 }
 
+// ../../packages/sites-core/src/utils/localized-config.ts
+function localizedText(config, language) {
+  const key = Object.keys(config.localized ?? {}).find((tag) => tag.toLowerCase() === language.toLowerCase());
+  return key ? config.localized?.[key] : undefined;
+}
+function localizedTagNames(config, tags) {
+  const names = new Map(Object.entries(localizedText(config, config.language ?? "")?.tags ?? {}).map(([tag, name]) => [tagSlug(tag), name]));
+  return tags.map((tag) => names.get(tagSlug(tag)) ?? tag);
+}
+function localizedSection(section, text) {
+  const { hero, ...rest } = text;
+  return { ...section, ...rest, hero: { ...section.hero, ...hero } };
+}
+function localizeSiteConfig(config, language) {
+  const text = localizedText(config, language);
+  if (!text) {
+    return { ...config, language };
+  }
+  const notFound = config.errors[404];
+  return {
+    ...config,
+    language,
+    description: text.description ?? config.description,
+    blog: text.blog ? localizedSection(config.blog ?? siteBlogSchema.parse({}), text.blog) : config.blog,
+    changelog: text.changelog ? localizedSection(config.changelog ?? siteChangelogSchema.parse({}), text.changelog) : config.changelog,
+    navbar: { ...config.navbar, ...text.navbar },
+    footer: { ...config.footer, ...text.footer },
+    authors: Object.fromEntries(Object.entries(config.authors).map(([id, author]) => [
+      id,
+      { ...author, ...text.authors?.[id] }
+    ])),
+    banner: config.banner && {
+      ...config.banner,
+      content: text.banner?.content ?? config.banner.content
+    },
+    errors: { ...config.errors, 404: { ...notFound, ...text.errors?.["404"] } },
+    thumbnails: { ...config.thumbnails, ...text.thumbnails }
+  };
+}
+
 // src/constants/favicons.ts
 var FAVICON_HOST = /^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
@@ -3982,10 +4884,29 @@ function footerFaviconHost(config) {
   const website = config.footer.socials.website;
   return website && faviconHost(website) || undefined;
 }
+function withoutWww(host) {
+  return host.replace(/^www\./, "");
+}
+function fallbackFaviconHost(config, target) {
+  if (config.favicon) {
+    return;
+  }
+  const ownsRoot = Object.values(target.mounts).includes("/");
+  const own = ownsRoot && URL.canParse(target.publicOrigin) ? withoutWww(new URL(target.publicOrigin).hostname) : null;
+  const website = config.footer.socials.website;
+  const logoHref = typeof config.logo === "object" ? config.logo.href : undefined;
+  const candidates = [
+    target.websiteHost && FAVICON_HOST.test(target.websiteHost) ? target.websiteHost : null,
+    website ? faviconHost(website) : null,
+    logoHref ? faviconHost(logoHref) : null
+  ];
+  return candidates.find((host) => host !== null && withoutWww(host) !== own) ?? undefined;
+}
 
 // src/constants/public-assets.ts
 var URL_ATTRIBUTE = /\b(src|href|poster|content|data-src)=(["'])(\/[^"']*)\2/g;
 var SRCSET_ATTRIBUTE = /\b(srcset)=(?:"([^"]*)"|'([^']*)')/gi;
+var URL_START = /["'`(,=\s]/;
 
 // src/utils/srcset.ts
 var isSpace2 = (char) => char === " " || char === "\t" || char === `
@@ -4056,19 +4977,679 @@ function rewritePublicAssetUrls(html, mount, publicFiles) {
     return `${name}=${quote}${value}${quote}`;
   });
 }
+function retargetPublicUrls(text, from, to, publicFiles) {
+  if (from === to || from === "/" || publicFiles.size === 0) {
+    return text;
+  }
+  const target = to === "/" ? "" : to;
+  return text.replaceAll(from, (whole, offset) => {
+    if (offset > 0 && !URL_START.test(text[offset - 1] ?? "")) {
+      return whole;
+    }
+    const rest = /^\/[^"'()\s?#,`\\]+/.exec(text.slice(offset + from.length));
+    if (!rest) {
+      return whole;
+    }
+    let decoded = rest[0];
+    try {
+      decoded = decodeURI(rest[0]);
+    } catch {
+      decoded = rest[0];
+    }
+    return publicFiles.has(decoded) ? target : whole;
+  });
+}
 
 // compiler/agent-files.ts
 import { join as join2 } from "node:path";
 
-// src/constants/areas.ts
-var AREA_DEFAULT_TITLES = {
+// ../../packages/sites-core/src/constants/agent-search.ts
+var AGENT_SEARCH_PATH = "/.well-known/search";
+var AGENT_SEARCH_INDEX_FILE = "_notra/search.json";
+var AGENT_SEARCH_TEXT_MAX_CHARS = 20000;
+
+// ../../packages/sites-core/src/utils/agent-search.ts
+function agentSearchPath(mount) {
+  return joinMountPath(mount, AGENT_SEARCH_PATH);
+}
+function agentSearchIndexPath(mount) {
+  return joinMountPath(mount, AGENT_SEARCH_INDEX_FILE);
+}
+
+// src/constants/site-strings/de.ts
+var DE_STRINGS = {
   blog: "Blog",
-  changelog: "Changelog"
+  changelog: "Changelog",
+  skipToContent: "Zum Inhalt springen",
+  sections: "Bereiche",
+  mainNavigation: "Hauptnavigation",
+  menu: "Menü",
+  language: "Sprache",
+  theme: "Farbschema",
+  themeLight: "Hell",
+  themeDark: "Dunkel",
+  themeSystem: "System",
+  dismissAnnouncement: "Ankündigung schließen",
+  privacySettings: "Datenschutzeinstellungen",
+  reportAbuse: "Missbrauch melden",
+  poweredBy: "Erstellt mit {name}",
+  rssFeed: "RSS-Feed",
+  tags: "Tags",
+  categories: "Kategorien",
+  allCategories: "Alle",
+  searchPosts: "Beiträge durchsuchen",
+  searchPlaceholder: "Suchen…",
+  noPostsInCategory: "In dieser Kategorie gibt es noch keine Beiträge.",
+  noPostsMatchSearch: "Keine Beiträge gefunden.",
+  postsFound: {
+    one: "{count} Beitrag gefunden",
+    other: "{count} Beiträge gefunden"
+  },
+  noPostsYet: "Noch keine Beiträge",
+  followRss: "Per RSS folgen",
+  firstPostSoon: "Der erste Beitrag von {site} ist in Arbeit. Über den Feed erfährst du, sobald er erscheint.",
+  nothingShipped: "Noch keine Einträge. Lege eine .mdx-Datei in changelog/ an und pushe sie.",
+  featured: "Empfohlen",
+  draft: "Entwurf",
+  published: "Veröffentlicht am {date}",
+  updated: "Aktualisiert am {date}",
+  lastEdited: "Zuletzt bearbeitet am {date}",
+  minRead: "{minutes} Min. Lesezeit",
+  onThisPage: "Auf dieser Seite",
+  tocSections: { one: "{count} Abschnitt", other: "{count} Abschnitte" },
+  listAnd: " und ",
+  authorsAndMore: {
+    one: "{first}, {second} und {count} weitere Person",
+    other: "{first}, {second} und {count} weitere Personen"
+  },
+  writtenBy: "Geschrieben von",
+  copyPage: "Seite kopieren",
+  copyArticle: "Artikel kopieren",
+  copied: "Kopiert",
+  copiedAsMarkdown: "Seite als Markdown kopiert.",
+  copyFailed: "Kopieren fehlgeschlagen. Versuche es erneut, oder öffne die Markdown-Version und kopiere sie von Hand.",
+  copyCode: "Code kopieren",
+  copyCodeFailed: "Kopieren fehlgeschlagen",
+  pageActions: "Seitenaktionen",
+  morePageActions: "Weitere Seitenaktionen",
+  openIn: "Öffnen in",
+  openInAssistant: "In {name} öffnen",
+  viewAsMarkdown: "Als Markdown ansehen",
+  assistantPrompt: "Lies den Artikel „{title}“ unter {url} und hilf mir bei meinen Fragen dazu.",
+  backTo: "Zurück zu {section}",
+  backToBlog: "Zurück zum Blog",
+  morePosts: "Weitere Beiträge",
+  previous: "Zurück",
+  next: "Weiter",
+  previousEntry: "Vorheriger Eintrag",
+  nextEntry: "Nächster Eintrag",
+  changelogEntries: "Changelog-Einträge",
+  allTags: "Alle Tags",
+  everyTag: "Alle Tags in {section}.",
+  taggedWith: "{entries} mit dem Tag {tag}.",
+  posts: { one: "{count} Beitrag", other: "{count} Beiträge" },
+  updates: { one: "{count} Update", other: "{count} Updates" },
+  postsBy: "Beiträge von {name}.",
+  pageNotFound: "Seite nicht gefunden",
+  pageMissing: "Diese Seite gibt es nicht",
+  pageMissingHint: "Vielleicht wurde sie verschoben, oder der Link ist falsch.",
+  calloutNote: "Hinweis",
+  calloutInfo: "Info",
+  calloutTip: "Tipp",
+  calloutCheck: "Erledigt",
+  calloutWarning: "Warnung",
+  calloutDanger: "Gefahr"
 };
 
+// src/constants/site-strings/en.ts
+var EN_STRINGS = {
+  blog: "Blog",
+  changelog: "Changelog",
+  skipToContent: "Skip to content",
+  sections: "Sections",
+  mainNavigation: "Main",
+  menu: "Menu",
+  language: "Language",
+  theme: "Theme",
+  themeLight: "Light",
+  themeDark: "Dark",
+  themeSystem: "System",
+  dismissAnnouncement: "Dismiss announcement",
+  privacySettings: "Privacy settings",
+  reportAbuse: "Report abuse",
+  poweredBy: "Powered by {name}",
+  rssFeed: "RSS feed",
+  tags: "Tags",
+  categories: "Categories",
+  allCategories: "All",
+  searchPosts: "Search posts",
+  searchPlaceholder: "Search…",
+  noPostsInCategory: "No posts in this category yet.",
+  noPostsMatchSearch: "No posts match your search.",
+  postsFound: { one: "{count} post found", other: "{count} posts found" },
+  noPostsYet: "No posts yet",
+  followRss: "Follow via RSS",
+  firstPostSoon: "The first post from {site} is on its way. Follow the feed to read it when it's out.",
+  nothingShipped: "Nothing shipped yet. Add an .mdx file to changelog/ and push.",
+  featured: "Featured",
+  draft: "Draft",
+  published: "Published {date}",
+  updated: "Updated {date}",
+  lastEdited: "Last edited {date}",
+  minRead: "{minutes} min read",
+  onThisPage: "On this page",
+  tocSections: { one: "{count} section", other: "{count} sections" },
+  listAnd: " and ",
+  authorsAndMore: {
+    one: "{first}, {second}, and {count} more",
+    other: "{first}, {second}, and {count} more"
+  },
+  writtenBy: "Written by",
+  copyPage: "Copy page",
+  copyArticle: "Copy article",
+  copied: "Copied",
+  copiedAsMarkdown: "Page copied as Markdown.",
+  copyFailed: "Unable to copy. Try again, or open the Markdown version and copy it manually.",
+  copyCode: "Copy code",
+  copyCodeFailed: "Couldn't copy",
+  pageActions: "Page actions",
+  morePageActions: "More page actions",
+  openIn: "Open in",
+  openInAssistant: "Open in {name}",
+  viewAsMarkdown: "View as Markdown",
+  assistantPrompt: 'Read the article "{title}" at {url} and help me with any questions I have about it.',
+  backTo: "Back to {section}",
+  backToBlog: "Back to blog",
+  morePosts: "More posts",
+  previous: "Previous",
+  next: "Next",
+  previousEntry: "Previous entry",
+  nextEntry: "Next entry",
+  changelogEntries: "Changelog entries",
+  allTags: "All tags",
+  everyTag: "Every tag on {section}.",
+  taggedWith: "{entries} tagged {tag}.",
+  posts: { one: "{count} post", other: "{count} posts" },
+  updates: { one: "{count} update", other: "{count} updates" },
+  postsBy: "Posts by {name}.",
+  pageNotFound: "Page not found",
+  pageMissing: "This page doesn't exist",
+  pageMissingHint: "It may have moved, or the link is wrong.",
+  calloutNote: "Note",
+  calloutInfo: "Info",
+  calloutTip: "Tip",
+  calloutCheck: "Done",
+  calloutWarning: "Warning",
+  calloutDanger: "Danger"
+};
+
+// src/constants/site-strings/es.ts
+var ES_STRINGS = {
+  blog: "Blog",
+  changelog: "Novedades",
+  skipToContent: "Saltar al contenido",
+  sections: "Secciones",
+  mainNavigation: "Navegación principal",
+  menu: "Menú",
+  language: "Idioma",
+  theme: "Tema",
+  themeLight: "Claro",
+  themeDark: "Oscuro",
+  themeSystem: "Sistema",
+  dismissAnnouncement: "Cerrar anuncio",
+  privacySettings: "Configuración de privacidad",
+  reportAbuse: "Denunciar abuso",
+  poweredBy: "Creado con {name}",
+  rssFeed: "Feed RSS",
+  tags: "Etiquetas",
+  categories: "Categorías",
+  allCategories: "Todas",
+  searchPosts: "Buscar artículos",
+  searchPlaceholder: "Buscar…",
+  noPostsInCategory: "Todavía no hay artículos en esta categoría.",
+  noPostsMatchSearch: "Ningún artículo coincide con tu búsqueda.",
+  postsFound: {
+    one: "{count} artículo encontrado",
+    other: "{count} artículos encontrados"
+  },
+  noPostsYet: "Todavía no hay artículos",
+  followRss: "Seguir por RSS",
+  firstPostSoon: "El primer artículo de {site} está en camino. Sigue el feed para leerlo en cuanto se publique.",
+  nothingShipped: "Todavía no hay novedades. Añade un archivo .mdx a changelog/ y haz push.",
+  featured: "Destacado",
+  draft: "Borrador",
+  published: "Publicado el {date}",
+  updated: "Actualizado el {date}",
+  lastEdited: "Última edición: {date}",
+  minRead: "{minutes} min de lectura",
+  onThisPage: "En esta página",
+  tocSections: { one: "{count} sección", other: "{count} secciones" },
+  listAnd: " y ",
+  authorsAndMore: {
+    one: "{first}, {second} y {count} más",
+    other: "{first}, {second} y {count} más"
+  },
+  writtenBy: "Escrito por",
+  copyPage: "Copiar página",
+  copyArticle: "Copiar artículo",
+  copied: "Copiado",
+  copiedAsMarkdown: "Página copiada como Markdown.",
+  copyFailed: "No se pudo copiar. Inténtalo de nuevo, o abre la versión en Markdown y cópiala a mano.",
+  copyCode: "Copiar código",
+  copyCodeFailed: "No se pudo copiar",
+  pageActions: "Acciones de la página",
+  morePageActions: "Más acciones",
+  openIn: "Abrir en",
+  openInAssistant: "Abrir en {name}",
+  viewAsMarkdown: "Ver como Markdown",
+  assistantPrompt: "Lee el artículo «{title}» en {url} y ayúdame con las preguntas que tenga sobre él.",
+  backTo: "Volver a {section}",
+  backToBlog: "Volver al blog",
+  morePosts: "Más artículos",
+  previous: "Anterior",
+  next: "Siguiente",
+  previousEntry: "Entrada anterior",
+  nextEntry: "Entrada siguiente",
+  changelogEntries: "Entradas de novedades",
+  allTags: "Todas las etiquetas",
+  everyTag: "Todas las etiquetas de {section}.",
+  taggedWith: "{entries} con la etiqueta {tag}.",
+  posts: { one: "{count} artículo", other: "{count} artículos" },
+  updates: { one: "{count} novedad", other: "{count} novedades" },
+  postsBy: "Artículos de {name}.",
+  pageNotFound: "Página no encontrada",
+  pageMissing: "Esta página no existe",
+  pageMissingHint: "Puede que se haya movido, o que el enlace sea incorrecto.",
+  calloutNote: "Nota",
+  calloutInfo: "Info",
+  calloutTip: "Consejo",
+  calloutCheck: "Hecho",
+  calloutWarning: "Advertencia",
+  calloutDanger: "Peligro"
+};
+
+// src/constants/site-strings/fr.ts
+var FR_STRINGS = {
+  blog: "Blog",
+  changelog: "Nouveautés",
+  skipToContent: "Aller au contenu",
+  sections: "Sections",
+  mainNavigation: "Navigation principale",
+  menu: "Menu",
+  language: "Langue",
+  theme: "Thème",
+  themeLight: "Clair",
+  themeDark: "Sombre",
+  themeSystem: "Système",
+  dismissAnnouncement: "Fermer l’annonce",
+  privacySettings: "Paramètres de confidentialité",
+  reportAbuse: "Signaler un abus",
+  poweredBy: "Propulsé par {name}",
+  rssFeed: "Flux RSS",
+  tags: "Tags",
+  categories: "Catégories",
+  allCategories: "Toutes",
+  searchPosts: "Rechercher des articles",
+  searchPlaceholder: "Rechercher…",
+  noPostsInCategory: "Aucun article dans cette catégorie pour l’instant.",
+  noPostsMatchSearch: "Aucun article ne correspond à votre recherche.",
+  postsFound: {
+    one: "{count} article trouvé",
+    other: "{count} articles trouvés"
+  },
+  noPostsYet: "Aucun article pour l’instant",
+  followRss: "Suivre via RSS",
+  firstPostSoon: "Le premier article de {site} arrive bientôt. Suivez le flux pour le lire dès sa publication.",
+  nothingShipped: "Aucune nouveauté pour l’instant. Ajoutez un fichier .mdx dans changelog/ et poussez-le.",
+  featured: "À la une",
+  draft: "Brouillon",
+  published: "Publié le {date}",
+  updated: "Mis à jour le {date}",
+  lastEdited: "Dernière modification le {date}",
+  minRead: "{minutes} min de lecture",
+  onThisPage: "Sur cette page",
+  tocSections: { one: "{count} section", other: "{count} sections" },
+  listAnd: " et ",
+  authorsAndMore: {
+    one: "{first}, {second} et {count} autre",
+    other: "{first}, {second} et {count} autres"
+  },
+  writtenBy: "Écrit par",
+  copyPage: "Copier la page",
+  copyArticle: "Copier l’article",
+  copied: "Copié",
+  copiedAsMarkdown: "Page copiée au format Markdown.",
+  copyFailed: "Impossible de copier. Réessayez, ou ouvrez la version Markdown et copiez-la manuellement.",
+  copyCode: "Copier le code",
+  copyCodeFailed: "Impossible de copier",
+  pageActions: "Actions de la page",
+  morePageActions: "Autres actions",
+  openIn: "Ouvrir dans",
+  openInAssistant: "Ouvrir dans {name}",
+  viewAsMarkdown: "Voir en Markdown",
+  assistantPrompt: "Lis l’article « {title} » sur {url} et aide-moi à répondre à mes questions à son sujet.",
+  backTo: "Retour à {section}",
+  backToBlog: "Retour au blog",
+  morePosts: "Plus d’articles",
+  previous: "Précédent",
+  next: "Suivant",
+  previousEntry: "Entrée précédente",
+  nextEntry: "Entrée suivante",
+  changelogEntries: "Entrées des nouveautés",
+  allTags: "Tous les tags",
+  everyTag: "Tous les tags de {section}.",
+  taggedWith: "{entries} avec le tag {tag}.",
+  posts: { one: "{count} article", other: "{count} articles" },
+  updates: { one: "{count} mise à jour", other: "{count} mises à jour" },
+  postsBy: "Articles de {name}.",
+  pageNotFound: "Page introuvable",
+  pageMissing: "Cette page n’existe pas",
+  pageMissingHint: "Elle a peut-être été déplacée, ou le lien est erroné.",
+  calloutNote: "Remarque",
+  calloutInfo: "Info",
+  calloutTip: "Astuce",
+  calloutCheck: "Terminé",
+  calloutWarning: "Attention",
+  calloutDanger: "Danger"
+};
+
+// src/constants/site-strings/it.ts
+var IT_STRINGS = {
+  blog: "Blog",
+  changelog: "Novità",
+  skipToContent: "Vai al contenuto",
+  sections: "Sezioni",
+  mainNavigation: "Navigazione principale",
+  menu: "Menu",
+  language: "Lingua",
+  theme: "Tema",
+  themeLight: "Chiaro",
+  themeDark: "Scuro",
+  themeSystem: "Sistema",
+  dismissAnnouncement: "Chiudi l’annuncio",
+  privacySettings: "Impostazioni privacy",
+  reportAbuse: "Segnala un abuso",
+  poweredBy: "Realizzato con {name}",
+  rssFeed: "Feed RSS",
+  tags: "Tag",
+  categories: "Categorie",
+  allCategories: "Tutti",
+  searchPosts: "Cerca articoli",
+  searchPlaceholder: "Cerca…",
+  noPostsInCategory: "Non ci sono ancora articoli in questa categoria.",
+  noPostsMatchSearch: "Nessun articolo corrisponde alla ricerca.",
+  postsFound: {
+    one: "{count} articolo trovato",
+    other: "{count} articoli trovati"
+  },
+  noPostsYet: "Ancora nessun articolo",
+  followRss: "Segui via RSS",
+  firstPostSoon: "Il primo articolo di {site} è in arrivo. Segui il feed per leggerlo appena esce.",
+  nothingShipped: "Ancora nessuna novità. Aggiungi un file .mdx in changelog/ e fai push.",
+  featured: "In evidenza",
+  draft: "Bozza",
+  published: "Pubblicato il {date}",
+  updated: "Aggiornato il {date}",
+  lastEdited: "Ultima modifica: {date}",
+  minRead: "{minutes} min di lettura",
+  onThisPage: "In questa pagina",
+  tocSections: { one: "{count} sezione", other: "{count} sezioni" },
+  listAnd: " e ",
+  authorsAndMore: {
+    one: "{first}, {second} e un'altra persona",
+    other: "{first}, {second} e altre {count} persone"
+  },
+  writtenBy: "Scritto da",
+  copyPage: "Copia la pagina",
+  copyArticle: "Copia l’articolo",
+  copied: "Copiato",
+  copiedAsMarkdown: "Pagina copiata come Markdown.",
+  copyFailed: "Impossibile copiare. Riprova, oppure apri la versione Markdown e copiala a mano.",
+  copyCode: "Copia il codice",
+  copyCodeFailed: "Impossibile copiare",
+  pageActions: "Azioni della pagina",
+  morePageActions: "Altre azioni",
+  openIn: "Apri in",
+  openInAssistant: "Apri in {name}",
+  viewAsMarkdown: "Visualizza come Markdown",
+  assistantPrompt: "Leggi l’articolo «{title}» su {url} e aiutami con le domande che ho in merito.",
+  backTo: "Torna a {section}",
+  backToBlog: "Torna al blog",
+  morePosts: "Altri articoli",
+  previous: "Precedente",
+  next: "Successivo",
+  previousEntry: "Voce precedente",
+  nextEntry: "Voce successiva",
+  changelogEntries: "Voci delle novità",
+  allTags: "Tutti i tag",
+  everyTag: "Tutti i tag di {section}.",
+  taggedWith: "{entries} con il tag {tag}.",
+  posts: { one: "{count} articolo", other: "{count} articoli" },
+  updates: { one: "{count} aggiornamento", other: "{count} aggiornamenti" },
+  postsBy: "Articoli di {name}.",
+  pageNotFound: "Pagina non trovata",
+  pageMissing: "Questa pagina non esiste",
+  pageMissingHint: "Potrebbe essere stata spostata, oppure il link è errato.",
+  calloutNote: "Nota",
+  calloutInfo: "Info",
+  calloutTip: "Suggerimento",
+  calloutCheck: "Fatto",
+  calloutWarning: "Attenzione",
+  calloutDanger: "Pericolo"
+};
+
+// src/constants/site-strings/nl.ts
+var NL_STRINGS = {
+  blog: "Blog",
+  changelog: "Changelog",
+  skipToContent: "Naar inhoud springen",
+  sections: "Secties",
+  mainNavigation: "Hoofdnavigatie",
+  menu: "Menu",
+  language: "Taal",
+  theme: "Thema",
+  themeLight: "Licht",
+  themeDark: "Donker",
+  themeSystem: "Systeem",
+  dismissAnnouncement: "Aankondiging sluiten",
+  privacySettings: "Privacyinstellingen",
+  reportAbuse: "Misbruik melden",
+  poweredBy: "Gemaakt met {name}",
+  rssFeed: "RSS-feed",
+  tags: "Tags",
+  categories: "Categorieën",
+  allCategories: "Alle",
+  searchPosts: "Berichten zoeken",
+  searchPlaceholder: "Zoeken…",
+  noPostsInCategory: "Nog geen berichten in deze categorie.",
+  noPostsMatchSearch: "Geen berichten gevonden voor je zoekopdracht.",
+  postsFound: {
+    one: "{count} bericht gevonden",
+    other: "{count} berichten gevonden"
+  },
+  noPostsYet: "Nog geen berichten",
+  followRss: "Volgen via RSS",
+  firstPostSoon: "Het eerste bericht van {site} komt eraan. Volg de feed om het te lezen zodra het verschijnt.",
+  nothingShipped: "Nog geen updates. Voeg een .mdx-bestand toe aan changelog/ en push het.",
+  featured: "Uitgelicht",
+  draft: "Concept",
+  published: "Gepubliceerd op {date}",
+  updated: "Bijgewerkt op {date}",
+  lastEdited: "Laatst bewerkt op {date}",
+  minRead: "{minutes} min leestijd",
+  onThisPage: "Op deze pagina",
+  tocSections: { one: "{count} sectie", other: "{count} secties" },
+  listAnd: " en ",
+  authorsAndMore: {
+    one: "{first}, {second} en {count} ander",
+    other: "{first}, {second} en {count} anderen"
+  },
+  writtenBy: "Geschreven door",
+  copyPage: "Pagina kopiëren",
+  copyArticle: "Artikel kopiëren",
+  copied: "Gekopieerd",
+  copiedAsMarkdown: "Pagina gekopieerd als Markdown.",
+  copyFailed: "Kopiëren is mislukt. Probeer het opnieuw, of open de Markdown-versie en kopieer die handmatig.",
+  copyCode: "Code kopiëren",
+  copyCodeFailed: "Kopiëren mislukt",
+  pageActions: "Pagina-acties",
+  morePageActions: "Meer pagina-acties",
+  openIn: "Openen in",
+  openInAssistant: "Openen in {name}",
+  viewAsMarkdown: "Bekijken als Markdown",
+  assistantPrompt: "Lees het artikel ‘{title}’ op {url} en help me met mijn vragen erover.",
+  backTo: "Terug naar {section}",
+  backToBlog: "Terug naar de blog",
+  morePosts: "Meer berichten",
+  previous: "Vorige",
+  next: "Volgende",
+  previousEntry: "Vorige update",
+  nextEntry: "Volgende update",
+  changelogEntries: "Changelog-items",
+  allTags: "Alle tags",
+  everyTag: "Alle tags op {section}.",
+  taggedWith: "{entries} met de tag {tag}.",
+  posts: { one: "{count} bericht", other: "{count} berichten" },
+  updates: { one: "{count} update", other: "{count} updates" },
+  postsBy: "Berichten van {name}.",
+  pageNotFound: "Pagina niet gevonden",
+  pageMissing: "Deze pagina bestaat niet",
+  pageMissingHint: "Misschien is ze verplaatst, of klopt de link niet.",
+  calloutNote: "Opmerking",
+  calloutInfo: "Info",
+  calloutTip: "Tip",
+  calloutCheck: "Klaar",
+  calloutWarning: "Waarschuwing",
+  calloutDanger: "Gevaar"
+};
+
+// src/constants/site-strings/pt.ts
+var PT_STRINGS = {
+  blog: "Blog",
+  changelog: "Novidades",
+  skipToContent: "Pular para o conteúdo",
+  sections: "Seções",
+  mainNavigation: "Navegação principal",
+  menu: "Menu",
+  language: "Idioma",
+  theme: "Tema",
+  themeLight: "Claro",
+  themeDark: "Escuro",
+  themeSystem: "Sistema",
+  dismissAnnouncement: "Fechar aviso",
+  privacySettings: "Configurações de privacidade",
+  reportAbuse: "Denunciar abuso",
+  poweredBy: "Feito com {name}",
+  rssFeed: "Feed RSS",
+  tags: "Tags",
+  categories: "Categorias",
+  allCategories: "Todas",
+  searchPosts: "Pesquisar artigos",
+  searchPlaceholder: "Pesquisar…",
+  noPostsInCategory: "Ainda não há artigos nesta categoria.",
+  noPostsMatchSearch: "Nenhum artigo corresponde à sua pesquisa.",
+  postsFound: {
+    one: "{count} artigo encontrado",
+    other: "{count} artigos encontrados"
+  },
+  noPostsYet: "Ainda não há artigos",
+  followRss: "Seguir via RSS",
+  firstPostSoon: "O primeiro artigo de {site} está a caminho. Acompanhe o feed para lê-lo assim que sair.",
+  nothingShipped: "Ainda não há novidades. Adicione um arquivo .mdx em changelog/ e faça push.",
+  featured: "Destaque",
+  draft: "Rascunho",
+  published: "Publicado em {date}",
+  updated: "Atualizado em {date}",
+  lastEdited: "Última edição em {date}",
+  minRead: "{minutes} min de leitura",
+  onThisPage: "Nesta página",
+  tocSections: { one: "{count} seção", other: "{count} seções" },
+  listAnd: " e ",
+  authorsAndMore: {
+    one: "{first}, {second} e mais {count}",
+    other: "{first}, {second} e mais {count}"
+  },
+  writtenBy: "Escrito por",
+  copyPage: "Copiar página",
+  copyArticle: "Copiar artigo",
+  copied: "Copiado",
+  copiedAsMarkdown: "Página copiada como Markdown.",
+  copyFailed: "Não foi possível copiar. Tente novamente, ou abra a versão em Markdown e copie manualmente.",
+  copyCode: "Copiar código",
+  copyCodeFailed: "Não foi possível copiar",
+  pageActions: "Ações da página",
+  morePageActions: "Mais ações",
+  openIn: "Abrir em",
+  openInAssistant: "Abrir em {name}",
+  viewAsMarkdown: "Ver como Markdown",
+  assistantPrompt: "Leia o artigo “{title}” em {url} e me ajude com as minhas dúvidas sobre ele.",
+  backTo: "Voltar para {section}",
+  backToBlog: "Voltar ao blog",
+  morePosts: "Mais artigos",
+  previous: "Anterior",
+  next: "Próximo",
+  previousEntry: "Entrada anterior",
+  nextEntry: "Próxima entrada",
+  changelogEntries: "Entradas de novidades",
+  allTags: "Todas as tags",
+  everyTag: "Todas as tags de {section}.",
+  taggedWith: "{entries} com a tag {tag}.",
+  posts: { one: "{count} artigo", other: "{count} artigos" },
+  updates: { one: "{count} atualização", other: "{count} atualizações" },
+  postsBy: "Artigos de {name}.",
+  pageNotFound: "Página não encontrada",
+  pageMissing: "Esta página não existe",
+  pageMissingHint: "Ela pode ter sido movida, ou o link está errado.",
+  calloutNote: "Nota",
+  calloutInfo: "Info",
+  calloutTip: "Dica",
+  calloutCheck: "Concluído",
+  calloutWarning: "Atenção",
+  calloutDanger: "Perigo"
+};
+
+// src/constants/site-strings/index.ts
+var SITE_UI_LANGUAGES = [
+  "en",
+  "de",
+  "es",
+  "fr",
+  "it",
+  "nl",
+  "pt"
+];
+var SITE_STRINGS = {
+  en: EN_STRINGS,
+  de: DE_STRINGS,
+  es: ES_STRINGS,
+  fr: FR_STRINGS,
+  it: IT_STRINGS,
+  nl: NL_STRINGS,
+  pt: PT_STRINGS
+};
+var SITE_DEFAULT_LANGUAGE = "en";
+
+// src/utils/site-language.ts
+function siteLanguage(config) {
+  return config.language ?? SITE_DEFAULT_LANGUAGE;
+}
+function isUiLanguage(language) {
+  return SITE_UI_LANGUAGES.includes(language);
+}
+function stringsLanguage(language) {
+  const base = new Intl.Locale(language).language;
+  return isUiLanguage(base) ? base : SITE_DEFAULT_LANGUAGE;
+}
+function siteStrings(language) {
+  return SITE_STRINGS[stringsLanguage(language)];
+}
+
 // src/utils/area-titles.ts
+function defaultAreaTitle(config, area) {
+  return siteStrings(siteLanguage(config))[area];
+}
 function configuredAreaTitle(config, area) {
-  return config[area]?.title ?? AREA_DEFAULT_TITLES[area];
+  return config[area]?.title ?? defaultAreaTitle(config, area);
 }
 function withSiteName(siteName, title, separator = " ") {
   return title.startsWith(siteName) ? title : `${siteName}${separator}${title}`;
@@ -4268,6 +5849,34 @@ function htmlToMarkdown(html, pageUrl) {
   }).trim();
 }
 
+// compiler/constants/search-text.ts
+var SEARCH_TEXT_REPLACEMENTS = [
+  [/^\s*(```|~~~).*$/gm, ""],
+  [/!\[([^\]]*)\]\([^)]*\)/g, "$1"],
+  [/\[([^\]]+)\]\([^)]*\)/g, "$1"],
+  [/<((?:https?:\/\/|mailto:)?[^\s<>]+@?[^\s<>]*)>/g, "$1"],
+  [/<\/?[a-z][^>]*>/gi, ""],
+  [/^\s{0,3}#{1,6}\s+/gm, ""],
+  [/^\s{0,3}(>\s?)+/gm, ""],
+  [/^\s*(?:[-*+]|\d+[.)])\s+/gm, ""],
+  [/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ""],
+  [/\|/g, " "],
+  [/(\*\*|__|~~|`)/g, ""],
+  [/\*/g, ""],
+  [/\n{3,}/g, `
+
+`]
+];
+
+// compiler/utils/search-text.ts
+function markdownToSearchText(markdown) {
+  let text = markdown;
+  for (const [pattern, replacement] of SEARCH_TEXT_REPLACEMENTS) {
+    text = text.replace(pattern, replacement);
+  }
+  return text.trim();
+}
+
 // compiler/agent-files.ts
 function pageFile(pagePath, extension) {
   return joinMountPath(pagePath, `index.${extension}`);
@@ -4357,7 +5966,8 @@ function llmsTxt(params) {
   parts.push(whenToUseSection(params));
   parts.push([
     "Every page is also available as Markdown: append `.md` to its URL or request it with `Accept: text/markdown`.",
-    `When you quote or summarize a page, cite its HTML URL (without \`.md\`) on ${params.origin}. Entries are listed newest first with their publish date; the Markdown pages also give the authors, the last update and, for changelog entries, the version.`
+    `When you quote or summarize a page, cite its HTML URL (without \`.md\`) on ${params.origin}. Entries are listed newest first with their publish date; the Markdown pages also give the authors, the last update and, for changelog entries, the version.`,
+    `To find pages by keyword or question instead of reading them all, search with \`GET ${new URL(params.searchPath, params.origin)}?q={query}\`, which returns the best matches as Markdown.`
   ].join(" "));
   for (const area of params.areas) {
     const entries = area.entries.filter((entry) => !entry.hidden && entry.indexable);
@@ -4384,25 +5994,41 @@ function llmsTxt(params) {
 `)}
 `;
 }
+function noindexMarkdownPaths(areas) {
+  return areas.flatMap((area) => area.entries.filter((entry) => entry.hidden || !entry.indexable).map((entry) => pageFile(entry.path, "md")));
+}
 async function writeAgentFiles(params) {
   const { outDir, origin } = params;
   const instructions = instructionsSection(params.instructions);
   const fullText = new Map;
   const writes = [];
-  for (const area of params.areas) {
+  const translatedAreas = params.translatedAreas ?? [];
+  for (const area of [...params.areas, ...translatedAreas]) {
     const texts = [];
+    const searchIndex = { version: 1, entries: [] };
     for (const entry of area.entries) {
       const url = new URL(entry.path, origin).toString();
       const html = params.pageHtml.get(pageFile(entry.path, "html")) ?? "";
-      const markdown = entryMarkdown(entry, url, htmlToMarkdown(html, url));
+      const body = htmlToMarkdown(html, url);
+      const markdown = entryMarkdown(entry, url, body);
       writes.push(writeFileEnsured(join2(outDir, pageFile(entry.path, "md")), instructions ? `${markdown}
 ${instructions}
 ` : markdown));
       if (!entry.hidden && entry.indexable) {
         texts.push(markdown);
+        searchIndex.entries.push({
+          path: entry.path,
+          title: entry.title,
+          description: entry.description,
+          date: entry.date,
+          version: entry.version,
+          tags: entry.tags,
+          text: markdownToSearchText(body).slice(0, AGENT_SEARCH_TEXT_MAX_CHARS)
+        });
       }
     }
-    fullText.set(area.area, texts);
+    fullText.set(area.indexPath, texts);
+    writes.push(writeFileEnsured(join2(outDir, agentSearchIndexPath(area.indexPath)), JSON.stringify(searchIndex)));
     const notFound = [
       `# ${params.notFound.title ?? "This page doesn't exist"}`,
       params.notFound.description ?? "It may have moved, or the link is wrong.",
@@ -4420,7 +6046,7 @@ ${instructions}
   await Promise.all(writes);
   const scopes = [
     { prefix: "", areas: params.areas },
-    ...params.areas.filter((area) => area.indexPath !== "/").map((area) => ({ prefix: area.indexPath, areas: [area] }))
+    ...[...params.areas, ...translatedAreas].filter((area) => area.indexPath !== "/").map((area) => ({ prefix: area.indexPath, areas: [area] }))
   ];
   await Promise.all(scopes.map(async (scope) => {
     const fullTextPath = `${scope.prefix}/llms-full.txt`;
@@ -4435,11 +6061,12 @@ ${instructions}
         areas: scope.areas,
         origin,
         fullTextPath,
+        searchPath: agentSearchPath(scope.prefix || "/"),
         instructions: params.instructions
       }));
     }
     if (!await exists(join2(outDir, fullTextPath))) {
-      const pages = scope.areas.flatMap((area) => fullText.get(area.area) ?? []);
+      const pages = scope.areas.flatMap((area) => fullText.get(area.indexPath) ?? []);
       await writeFileEnsured(join2(outDir, fullTextPath), [
         instructions ? `# ${name}
 
@@ -4468,6 +6095,7 @@ var ASTRO_LOG_NOISE = [
   /\[content\] Sync(?:ing|ed) content/
 ];
 var SHIKI_UNKNOWN_LANGUAGE = /\[Shiki\] The language "([^"]+)" doesn't exist/;
+var TRANSLATED_TEXT_ASSET = /\.(?:css|js|mjs)$/;
 
 // compiler/content-images.ts
 import { createHash } from "node:crypto";
@@ -4476,11 +6104,17 @@ import { basename, extname, join as join3, relative, resolve } from "node:path";
 
 // compiler/constants/content-images.ts
 var CONTENT_ROOT_CLASS = "mdx-content";
+var CONTENT_IMAGE_ATTRIBUTE = "data-notra-image";
 var CONTENT_IMAGE_EXTENSIONS = new Set([
   ".jpg",
   ".jpeg",
   ".png",
   ".webp"
+]);
+var SIZED_IMAGE_EXTENSIONS = new Set([
+  ...CONTENT_IMAGE_EXTENSIONS,
+  ".gif",
+  ".avif"
 ]);
 var CONTENT_IMAGE_WIDTHS = [640, 960, 1280, 1920, 2560];
 var CONTENT_IMAGE_WEBP = {
@@ -4530,15 +6164,17 @@ import { SAXParser } from "parse5-sax-parser";
 var attribute = (attrs, name) => attrs.find((attr) => attr.name === name)?.value;
 var OPTIMIZABLE_SRC = /^\/(?!\/)[^\s,?#&"'<>]+$/;
 function findContentImages(html) {
-  if (!(html.includes(CONTENT_ROOT_CLASS) && /<img[\s/>]/i.test(html))) {
+  if (!((html.includes(CONTENT_ROOT_CLASS) || html.includes(CONTENT_IMAGE_ATTRIBUTE)) && /<img[\s/>]/i.test(html))) {
     return [];
   }
   const parser = new SAXParser({ sourceCodeLocationInfo: true });
   const images = [];
   let rootTag = null;
   let depth = 0;
+  let bodyImages = 0;
   parser.on("startTag", (token) => {
-    if (rootTag === null) {
+    const marked = token.tagName === "img" && attribute(token.attrs, CONTENT_IMAGE_ATTRIBUTE) !== undefined;
+    if (rootTag === null && !marked) {
       const classes = attribute(token.attrs, "class")?.split(/\s+/) ?? [];
       if (classes.includes(CONTENT_ROOT_CLASS) && !token.selfClosing) {
         rootTag = token.tagName;
@@ -4553,17 +6189,26 @@ function findContentImages(html) {
     if (token.tagName !== "img" || !token.sourceCodeLocation) {
       return;
     }
+    const inBody = rootTag !== null;
+    const deferrable = inBody && bodyImages > 0;
+    if (inBody) {
+      bodyImages += 1;
+    }
     const src = attribute(token.attrs, "src");
     if (!src || !OPTIMIZABLE_SRC.test(src) || attribute(token.attrs, "srcset") !== undefined) {
       return;
     }
     const { endOffset } = token.sourceCodeLocation;
+    const hasWidth = attribute(token.attrs, "width") !== undefined;
+    const hasHeight = attribute(token.attrs, "height") !== undefined;
     images.push({
       src,
       insertAt: html[endOffset - 2] === "/" ? endOffset - 2 : endOffset - 1,
       loading: attribute(token.attrs, "loading")?.toLowerCase(),
       hasSizes: attribute(token.attrs, "sizes") !== undefined,
-      hasDimensions: attribute(token.attrs, "width") !== undefined && attribute(token.attrs, "height") !== undefined
+      hasDimensions: hasWidth && hasHeight,
+      hasAnyDimension: hasWidth || hasHeight,
+      deferrable
     });
   });
   parser.on("endTag", (token) => {
@@ -4577,23 +6222,41 @@ function findContentImages(html) {
   parser.end(html);
   return images;
 }
-function contentImageSizes(image, originalWidth) {
+function contentImageSizes(loading, hasDimensions, originalWidth) {
   const sizes = `min(${originalWidth}px, 100vw)`;
-  return image.loading === "lazy" && image.hasDimensions ? `auto, ${sizes}` : sizes;
+  return loading === "lazy" && hasDimensions ? `auto, ${sizes}` : sizes;
 }
-function addContentImageSrcsets(html, images, variantsFor) {
+function addedAttributes(image, info) {
+  let added = "";
+  let hasDimensions = image.hasDimensions;
+  if (!image.hasAnyDimension && info.size) {
+    added += ` width="${info.size.width}" height="${info.size.height}"`;
+    hasDimensions = true;
+  }
+  let { loading } = image;
+  if (loading === undefined && image.deferrable) {
+    loading = "lazy";
+    added += ' loading="lazy" decoding="async"';
+  }
+  const { variants } = info;
+  const original = variants?.at(-1);
+  if (variants && original && variants.length >= 2) {
+    const srcset = variants.map((candidate) => `${candidate.url} ${candidate.width}w`).join(", ");
+    added += ` srcset="${srcset}"`;
+    if (!image.hasSizes) {
+      added += ` sizes="${contentImageSizes(loading, hasDimensions, original.width)}"`;
+    }
+  }
+  return added;
+}
+function addContentImageAttributes(html, images, infoFor) {
   let result = "";
   let offset = 0;
   for (const image of [...images].sort((a, b) => a.insertAt - b.insertAt)) {
-    const variants = variantsFor(image.src);
-    const original = variants?.at(-1);
-    if (!(variants && original) || variants.length < 2) {
+    const info = infoFor(image.src);
+    const added = info ? addedAttributes(image, info) : "";
+    if (!added) {
       continue;
-    }
-    const srcset = variants.map((candidate) => `${candidate.url} ${candidate.width}w`).join(", ");
-    let added = ` srcset="${srcset}"`;
-    if (!image.hasSizes) {
-      added += ` sizes="${contentImageSizes(image, original.width)}"`;
     }
     result += html.slice(offset, image.insertAt) + added;
     offset = image.insertAt;
@@ -4615,7 +6278,7 @@ function outputFile(outDir, src, mounts) {
   } catch {
     return null;
   }
-  if (path.split("/").some((segment) => segment === "." || segment === "..") || !mountOf(path, mounts) || path.includes("/_notra/") || !CONTENT_IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) {
+  if (path.split("/").some((segment) => segment === "." || segment === "..") || !mountOf(path, mounts) || path.includes("/_notra/") || !SIZED_IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) {
     return null;
   }
   const file = resolve(outDir, `.${path}`);
@@ -4625,11 +6288,13 @@ function assetsUrl(src, mounts) {
   return joinMountPath(mountOf(decodeURI(src), mounts) ?? "/", CONTENT_IMAGES_DIR);
 }
 async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
-  const none = { variants: null, created: 0 };
   const data = await readFile2(file);
   const metadata = await sharp(data).metadata();
   const width = metadata.autoOrient?.width ?? metadata.width;
-  if (!width || (metadata.pages ?? 1) > 1 || isAnimatedPng(data)) {
+  const height = metadata.autoOrient?.height ?? metadata.pageHeight ?? metadata.height;
+  const size = width && height ? { width, height } : null;
+  const none = { variants: null, size, created: 0 };
+  if (!(width && CONTENT_IMAGE_EXTENSIONS.has(extname(file).toLowerCase())) || (metadata.pages ?? 1) > 1 || isAnimatedPng(data)) {
     return none;
   }
   const widths = CONTENT_IMAGE_WIDTHS.filter((candidate) => candidate < width);
@@ -4673,6 +6338,7 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
   }
   return {
     variants: [...candidates, { url: src, width }],
+    size,
     created: candidates.length
   };
 }
@@ -4717,7 +6383,7 @@ async function optimizeContentImages(params) {
     return result;
   }
   const budget = params.budget ?? CONTENT_IMAGE_BUDGET;
-  const variants = new Map;
+  const infos = new Map;
   const failed = [];
   const queue = [...sources].slice(0, budget.maxImages);
   let skippedForBudget = sources.size - queue.length;
@@ -4734,10 +6400,11 @@ async function optimizeContentImages(params) {
         }
         const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now);
         if (made.outOfTime) {
+          infos.set(src, { variants: null, size: made.size });
           skippedForBudget += 1;
           continue;
         }
-        variants.set(src, made.variants);
+        infos.set(src, { variants: made.variants, size: made.size });
         if (made.variants) {
           result.images += 1;
           result.variants += made.created;
@@ -4749,11 +6416,11 @@ async function optimizeContentImages(params) {
   };
   await Promise.all(Array.from({ length: budget.concurrency }, worker));
   for (const [urlPath, tags] of tagsByPage) {
-    if (!tags.some((tag) => variants.get(tag.src))) {
-      continue;
-    }
     const html = params.pageHtml.get(urlPath) ?? "";
-    result.pages.set(urlPath, addContentImageSrcsets(html, tags, (src) => variants.get(src) ?? null));
+    const updated = addContentImageAttributes(html, tags, (src) => infos.get(src) ?? null);
+    if (updated !== html) {
+      result.pages.set(urlPath, updated);
+    }
   }
   if (failed.length > 0) {
     result.diagnostics.push({
@@ -4880,23 +6547,23 @@ var OG_ARTICLE_AVATAR_SIZE = 50;
 var OG_ARTICLE_MAX_AVATARS = 4;
 var OG_AUTHOR_AVATAR_SIZE = 64;
 var OG_AUTHOR_LOGO_SIZE = 56;
-var OG_SHORT_DATE = new Intl.DateTimeFormat("en-GB", {
+var OG_SHORT_DATE = {
   day: "numeric",
   month: "long",
   timeZone: "UTC"
-});
-var OG_SHORT_DATE_WITH_YEAR = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC"
-});
-var OG_LONG_DATE = new Intl.DateTimeFormat("en-US", {
+};
+var OG_SHORT_DATE_WITH_YEAR = {
+  ...OG_SHORT_DATE,
+  year: "numeric"
+};
+var OG_LONG_DATE = {
   year: "numeric",
   month: "long",
   day: "numeric",
   timeZone: "UTC"
-});
+};
+var OG_DEFAULT_SHORT_DATE_LOCALE = "en-GB";
+var OG_DEFAULT_LONG_DATE_LOCALE = "en-US";
 
 // ../../packages/sites-og/src/utils/og-title.ts
 function titleSize(title) {
@@ -5250,11 +6917,17 @@ function ogDomain(publicOrigin) {
   return new URL(publicOrigin).hostname.replace(/^www\./, "");
 }
 function withSiteName2(siteName, title) {
-  return title.startsWith(siteName) ? title : `${siteName} · ${title}`;
+  return title.startsWith(siteName) ? title : `${siteName} ${title}`;
 }
-function formatShortDate(date, now) {
+function formatShortDate(date, now, language) {
   const sameYear = date.getUTCFullYear() === now.getUTCFullYear();
-  return (sameYear ? OG_SHORT_DATE : OG_SHORT_DATE_WITH_YEAR).format(date);
+  return new Intl.DateTimeFormat(language ?? OG_DEFAULT_SHORT_DATE_LOCALE, sameYear ? OG_SHORT_DATE : OG_SHORT_DATE_WITH_YEAR).format(date);
+}
+function formatLongDate(date, language) {
+  return new Intl.DateTimeFormat(language ?? OG_DEFAULT_LONG_DATE_LOCALE, OG_LONG_DATE).format(date);
+}
+function entryFooter(version, date) {
+  return version ? `${version} (${date})` : date;
 }
 function authorWithFallback(author, logo) {
   return author && !author.avatar && logo ? { ...author, avatar: logo } : author;
@@ -5270,7 +6943,7 @@ function ogEntryCard({
   if (layout === "article") {
     return OgArticleCard({
       ...style,
-      date: formatShortDate(entry.date, now),
+      date: formatShortDate(entry.date, now, config.language),
       category: entry.tags[0] ?? label ?? areaTitle,
       title: entry.title,
       description: entry.description,
@@ -5289,7 +6962,7 @@ function ogEntryCard({
     ...style,
     eyebrow: withSiteName2(config.name, areaTitle),
     title: entry.title,
-    footer: [entry.version, OG_LONG_DATE.format(entry.date)].filter(Boolean).join(" · ")
+    footer: entryFooter(entry.version, formatLongDate(entry.date, config.language))
   });
 }
 function ogAreaCard({
@@ -5368,6 +7041,21 @@ async function loadOgCustomFont(data) {
 // src/constants/og.ts
 var OG_MANIFEST_FILE = "og-manifest.json";
 
+// src/constants/seo.ts
+var EXCERPT_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+var X_HOSTS = new Set([
+  "x.com",
+  "www.x.com",
+  "twitter.com",
+  "www.twitter.com"
+]);
+var VECTOR_IMAGE_PATH = /\.svgz?(?:[?#].*)?$/i;
+
+// src/utils/images.ts
+function isShareableImage(path) {
+  return !VECTOR_IMAGE_PATH.test(path);
+}
+
 // compiler/constants/og-images.ts
 var OG_IMAGES_DIR = "_notra/og";
 
@@ -5420,9 +7108,9 @@ async function publicImage(params, path) {
   const bytes = await readFile3(join5(params.workDir, "site", "public", normalized));
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
-async function resolveAuthor(params, ref) {
+async function resolveAuthor(params, authors, ref) {
   const id = typeof ref === "string" ? ref : ref.id;
-  const configured = id && Object.hasOwn(params.config.authors, id) ? params.config.authors[id] : undefined;
+  const configured = id && Object.hasOwn(authors, id) ? authors[id] : undefined;
   const inline = typeof ref === "string" ? undefined : ref;
   const name = configured?.name ?? inline?.name ?? (typeof ref === "string" ? ref : undefined);
   if (!name) {
@@ -5434,9 +7122,9 @@ async function resolveAuthor(params, ref) {
     avatar: await publicImage(params, configured?.avatar ?? inline?.avatar)
   };
 }
-async function resolveAuthors(params, value) {
+async function resolveAuthors(params, config, value) {
   const refs = value === undefined ? [] : [value].flat();
-  const authors = await Promise.all(refs.map((ref) => resolveAuthor(params, ref)));
+  const authors = await Promise.all(refs.map((ref) => resolveAuthor(params, config.authors, ref)));
   return authors.filter((author) => author !== undefined);
 }
 async function loadCustomFont(params) {
@@ -5487,42 +7175,60 @@ async function writeOgImages(params) {
       customFont: Boolean(custom.font)
     });
     const now = new Date;
-    const areas = config.seo.image ? [] : params.areas;
-    await Promise.all(areas.map(async (area) => {
-      const urlPath = `/${OG_IMAGES_DIR}/${area}.png`;
+    const ownSiteImage = config.seo.image && isShareableImage(config.seo.image);
+    const areas = ownSiteImage ? [] : params.areas;
+    const areaCards = [
+      ...areas.map((area) => ({ area, segment: "", config })),
+      ...(ownSiteImage ? [] : params.translatedUnits ?? []).map((unit) => ({
+        area: unit.area,
+        segment: unit.segment ? `${unit.segment}/` : "",
+        config: localizeSiteConfig(config, unit.language)
+      }))
+    ];
+    await Promise.all(areaCards.map(async ({ area, segment, config: cardConfig }) => {
+      const urlPath = `/${OG_IMAGES_DIR}/${segment}${area}.png`;
       const card = ogAreaCard({
-        config,
-        title: configuredAreaTitle(config, area),
-        section: AREA_DEFAULT_TITLES[area],
-        description: config[area]?.description ?? config.description,
+        config: cardConfig,
+        title: configuredAreaTitle(cardConfig, area),
+        section: defaultAreaTitle(cardConfig, area),
+        description: cardConfig[area]?.description ?? cardConfig.description,
         style
       });
       await writeCard(params, card, fonts, urlPath);
-      manifest[area] = urlPath;
+      manifest[`${segment}${area}`] = urlPath;
     }));
-    await Promise.all(params.entries.map(async (entry) => {
-      const source = await readFile3(join5(params.workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), "utf8");
+    const entryCards = [
+      ...params.entries.map((entry) => ({ entry, segment: "", config })),
+      ...(params.translations ?? []).map((entry) => ({
+        entry,
+        segment: `${entry.segment}/`,
+        config: localizeSiteConfig(config, entry.language)
+      }))
+    ];
+    await Promise.all(entryCards.map(async ({ entry, segment, config: cardConfig }) => {
+      const source = await readFile3(join5(params.workDir, "entries", `${segment}${entry.area}`, `${entry.slug}.${entry.format}`), "utf8");
       const { data } = parseEntryFrontmatter(entry.path, entry.area, source);
-      if (!data || data.image || data.draft && !params.includeDrafts) {
+      const ownImage = data?.image && isShareableImage(data.image);
+      if (!data || ownImage || data.draft && !params.includeDrafts) {
         return;
       }
       const card = ogEntryCard({
-        config,
-        areaTitle: configuredAreaTitle(config, entry.area),
+        config: cardConfig,
+        areaTitle: configuredAreaTitle(cardConfig, entry.area),
         entry: {
           title: data.title,
           description: data.description,
           date: data.date,
           version: "version" in data ? data.version : undefined,
-          tags: data.tags,
-          authors: config.thumbnails.layout !== "default" && "author" in data ? await resolveAuthors(params, data.author) : []
+          tags: localizedTagNames(cardConfig, data.tags),
+          authors: config.thumbnails.layout !== "default" && "author" in data ? await resolveAuthors(params, cardConfig, data.author) : []
         },
         style,
         now
       });
-      const urlPath = `/${OG_IMAGES_DIR}/${entry.area}/${entry.slug}.png`;
+      const urlPath = `/${OG_IMAGES_DIR}/${segment}${entry.area}/${entry.slug}.png`;
       await writeCard(params, card, fonts, urlPath);
-      manifest[`${entry.area}/${entry.slug}`] = urlPath;
+      manifest[`${segment}${entry.area}/${entry.slug}`] = urlPath;
     }));
   }
   const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
@@ -5533,28 +7239,8 @@ async function writeOgImages(params) {
 
 // compiler/prepare.ts
 import { createHash as createHash3 } from "node:crypto";
-import { cp as cp2, mkdir as mkdir5, readFile as readFile5, rm as rm2, stat as stat2 } from "node:fs/promises";
-import { dirname as dirname4, join as join9, sep } from "node:path";
-
-// ../../packages/sites-core/src/utils/source-files.ts
-function isSiteContentPath(path) {
-  return SITE_SOURCE_ROOTS.has(path.split("/")[0] ?? "");
-}
-function isSiteStylesheet(path) {
-  return path.toLowerCase().endsWith(".css");
-}
-function isSiteSourcePath(path) {
-  return path === SITE_IGNORE_FILENAME || isSiteContentPath(path) || isSiteStylesheet(path) || isCustomScriptPath(path);
-}
-function isCollectedSiteSourcePath(path) {
-  const segments = path.split("/");
-  if (segments.some((segment) => !segment || segment.startsWith(".") || segment === "node_modules" || !SITE_SOURCE_SAFE_SEGMENT.test(segment))) {
-    return false;
-  }
-  const name = segments.at(-1) ?? "";
-  const dot = name.lastIndexOf(".");
-  return dot >= 0 && SITE_SOURCE_ALLOWED_EXTENSIONS.has(name.slice(dot).toLowerCase()) && isSiteSourcePath(path);
-}
+import { cp as cp2, mkdir as mkdir5, readFile as readFile6, rm as rm2, stat as stat2 } from "node:fs/promises";
+import { dirname as dirname4, join as join10, sep } from "node:path";
 
 // compiler/collect.ts
 import { constants } from "node:fs";
@@ -6172,13 +7858,98 @@ async function prepareSiteFonts(config, workDir) {
   }
 }
 
+// compiler/utils/translations.ts
+import { readFile as readFile5 } from "node:fs/promises";
+import { join as join9 } from "node:path";
+
+// src/utils/dates.ts
+function isoDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+// compiler/utils/translations.ts
+function buildTranslations(validation, config, mounts, includeDrafts) {
+  const pages = [];
+  for (const translation of validation.translations) {
+    const { data } = parseEntryFrontmatter(translation.path, translation.area, validation.outputs.get(translation.path) ?? "");
+    if (!data || data.draft && !includeDrafts) {
+      continue;
+    }
+    pages.push({
+      area: translation.area,
+      slug: translation.slug,
+      language: translation.language,
+      segment: translation.segment,
+      lastModified: isoDate("updated" in data && data.updated ? data.updated : data.date),
+      indexable: !(data.draft || data.hidden || ("noindex" in data) && data.noindex),
+      hidden: data.hidden
+    });
+  }
+  const mounted = listMountedAreas(mounts);
+  const units = mounted.map(({ area, mount }) => ({
+    area,
+    mount,
+    language: siteLanguage(config)
+  }));
+  for (const language of config.translations) {
+    const segment = language.toLowerCase();
+    for (const { area, mount } of mounted) {
+      if (pages.some((page) => page.area === area && page.segment === segment)) {
+        units.push({
+          area,
+          mount: joinMountPath(mount, segment),
+          language,
+          segment
+        });
+      }
+    }
+  }
+  return { units, pages };
+}
+function translationEntryPath(translation) {
+  return `${translation.segment}/${translation.area}/${translation.slug}.${translation.format}`;
+}
+function translationCoverage(validation, languages) {
+  return languages.map((language) => {
+    const segment = language.toLowerCase();
+    const translated = new Set(validation.translations.filter((translation) => translation.segment === segment).map((translation) => `${translation.area}/${translation.slug}`));
+    const missing = validation.entries.map((entry) => `${entry.area}/${entry.slug}`).filter((key) => !translated.has(key));
+    const counts = ["blog", "changelog"].map((area) => {
+      const total = validation.entries.filter((entry) => entry.area === area).length;
+      const done = [...translated].filter((key) => key.startsWith(`${area}/`)).length;
+      return total > 0 ? `${area} ${done} of ${total}` : null;
+    }).filter(Boolean).join(", ");
+    const shown = missing.slice(0, 5).join(", ");
+    const more = missing.length > 5 ? ` and ${missing.length - 5} more` : "";
+    return `${language}: ${counts}${missing.length > 0 ? ` (not translated: ${shown}${more})` : ""}`;
+  });
+}
+function translationMountConflicts(units, mounts) {
+  return units.flatMap((unit) => unit.segment && pathCollidesWithOtherMount(mounts, unit.area, unit.mount) ? [
+    {
+      severity: "error",
+      file: null,
+      code: "translation_path_conflict",
+      message: `The ${unit.language} translation of the ${unit.area} would be served at ${unit.mount}, which is another section's path. Move that section with "sections" in blog.json.`
+    }
+  ] : []);
+}
+async function listedSiteAreas(workDir, entries) {
+  const listed = await Promise.all(entries.map(async (entry) => {
+    const source = await readFile5(join9(workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), "utf8").catch(() => "");
+    const { data } = parseEntryFrontmatter(entry.path, entry.area, source);
+    return data && !data.hidden ? entry.area : null;
+  }));
+  return [...new Set(listed.filter((area) => area !== null))];
+}
+
 // compiler/prepare.ts
 async function readSiteFiles(siteRoot) {
   const collected = await collectSiteSource(siteRoot);
   if (hasErrors(collected.diagnostics)) {
     return { collected, files: new Map };
   }
-  const texts = await Promise.all(collected.files.map((file) => isTextSourceFile(file.path) ? readFile5(join9(siteRoot, file.path), "utf8") : null));
+  const texts = await Promise.all(collected.files.map((file) => isTextSourceFile(file.path) ? readFile6(join10(siteRoot, file.path), "utf8") : null));
   const files = new Map(collected.files.map((file, index) => [file.path, texts[index] ?? null]));
   if (collected.ignoreContent !== null) {
     files.set(SITE_IGNORE_FILENAME, collected.ignoreContent);
@@ -6194,6 +7965,7 @@ async function prepareSite(params) {
         config: null,
         diagnostics: [],
         entries: [],
+        translations: [],
         links: [],
         outputs: new Map
       },
@@ -6216,18 +7988,19 @@ async function prepareSite(params) {
     };
   }
   if (params.incremental) {
-    const siteDir = join9(params.workDir, "site");
-    const entriesDir = join9(params.workDir, "entries");
+    const siteDir = join10(params.workDir, "site");
+    const entriesDir = join10(params.workDir, "entries");
     const expected = new Set([
-      ...collected.files.map((file) => join9(siteDir, file.path)),
-      ...[...validation.outputs.keys()].map((path) => join9(siteDir, path)),
-      ...validation.entries.map((entry) => join9(entriesDir, entry.area, `${entry.slug}.${entry.format}`))
+      ...collected.files.map((file) => join10(siteDir, file.path)),
+      ...[...validation.outputs.keys()].map((path) => join10(siteDir, path)),
+      ...validation.entries.map((entry) => join10(entriesDir, entry.area, `${entry.slug}.${entry.format}`)),
+      ...validation.translations.map((translation) => join10(entriesDir, translationEntryPath(translation)))
     ]);
     const staged = [
       ...await listFiles(siteDir).catch(() => []),
       ...await listFiles(entriesDir).catch(() => [])
     ];
-    const generated = `${join9(siteDir, "public", "_notra")}${sep}`;
+    const generated = `${join10(siteDir, "public", "_notra")}${sep}`;
     await Promise.all(staged.filter((path) => !expected.has(path) && !path.startsWith(generated)).map((path) => rm2(path, { force: true })));
     await Promise.all([...expected].map(async (path) => {
       const existing = await stat2(path).catch(() => null);
@@ -6236,40 +8009,49 @@ async function prepareSite(params) {
       }
     }));
   } else {
-    await rm2(join9(params.workDir, "site"), { recursive: true, force: true });
-    await rm2(join9(params.workDir, "entries"), { recursive: true, force: true });
+    await rm2(join10(params.workDir, "site"), { recursive: true, force: true });
+    await rm2(join10(params.workDir, "entries"), { recursive: true, force: true });
   }
-  await Promise.all(SITE_AREAS.map((area) => mkdir5(join9(params.workDir, "entries", area), { recursive: true })));
+  const languageDirs = [
+    "",
+    ...validation.config.translations.map((language) => language.toLowerCase())
+  ];
+  await Promise.all(languageDirs.flatMap((segment) => SITE_AREAS.map((area) => mkdir5(join10(params.workDir, "entries", segment, area), {
+    recursive: true
+  }))));
   await Promise.all(collected.files.map(async (file) => {
-    const target = join9(params.workDir, "site", file.path);
+    const target = join10(params.workDir, "site", file.path);
     const transformed = validation.outputs.get(file.path);
     if (transformed !== undefined) {
       await writeFileEnsured(target, transformed);
       return;
     }
     if (params.incremental) {
-      await writeFileEnsured(target, await readFile5(join9(params.siteRoot, file.path)));
+      await writeFileEnsured(target, await readFile6(join10(params.siteRoot, file.path)));
     } else {
       await mkdir5(dirname4(target), { recursive: true });
-      await cp2(join9(params.siteRoot, file.path), target);
+      await cp2(join10(params.siteRoot, file.path), target);
     }
   }));
-  await Promise.all([...validation.outputs].filter(([path]) => !files.has(path)).map(([path, source]) => writeFileEnsured(join9(params.workDir, "site", path), source)));
-  const customCss = collected.files.filter((file) => isSiteStylesheet(file.path)).map((file) => `@import ${JSON.stringify(join9(params.workDir, "site", file.path))};`).join(`
+  await Promise.all([...validation.outputs].filter(([path]) => !files.has(path)).map(([path, source]) => writeFileEnsured(join10(params.workDir, "site", path), source)));
+  const customCss = collected.files.filter((file) => isSiteStylesheet(file.path)).map((file) => `@import ${JSON.stringify(join10(params.workDir, "site", file.path))};`).join(`
 `);
-  await writeFileEnsured(join9(params.workDir, "custom.css"), `${customCss}
+  await writeFileEnsured(join10(params.workDir, "custom.css"), `${customCss}
 `);
-  await mkdir5(join9(params.workDir, "site", "public", SITE_ASSETS_DIR), {
+  await mkdir5(join10(params.workDir, "site", "public", SITE_ASSETS_DIR), {
     recursive: true
   });
   const customScripts = await Promise.all(sortCustomScriptPaths(collected.files.map((file) => file.path)).map(async (path) => {
-    const source = await readFile5(join9(params.siteRoot, path));
+    const source = await readFile6(join10(params.siteRoot, path));
     const name = path.replace(/\.js$/i, "").replace(/[^A-Za-z0-9_-]+/g, "-");
     const fileName = `custom-${name}.${createHash3("sha256").update(source).digest("hex").slice(0, 10)}.js`;
-    await writeFileEnsured(join9(params.workDir, "site", "public", SITE_ASSETS_DIR, fileName), source);
+    await writeFileEnsured(join10(params.workDir, "site", "public", SITE_ASSETS_DIR, fileName), source);
     return { path, fileName };
   }));
-  await Promise.all(validation.entries.map((entry) => writeFileEnsured(join9(params.workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), validation.outputs.get(entry.path) ?? files.get(entry.path) ?? "")));
+  await Promise.all([
+    ...validation.entries.map((entry) => writeFileEnsured(join10(params.workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), validation.outputs.get(entry.path) ?? files.get(entry.path) ?? "")),
+    ...validation.translations.map((translation) => writeFileEnsured(join10(params.workDir, "entries", translationEntryPath(translation)), validation.outputs.get(translation.path) ?? ""))
+  ]);
   const fonts = await prepareSiteFonts(validation.config, params.workDir);
   const fallbacks = await siteFontFallbacks(validation.config, {
     siteRoot: params.siteRoot,
@@ -6311,6 +8093,54 @@ function createAstroLogFilter() {
 `);
 }
 
+// ../../packages/sites-core/src/constants/hosts.ts
+var HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+var SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+var PREVIEW_KEY = /^(?:pr|br|post)-[a-z0-9-]+$/;
+
+// ../../packages/sites-core/src/utils/hosts.ts
+function normalizeHostname(input) {
+  const host = input.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  if (host.length === 0 || host.length > DNS_HOSTNAME_MAX_LENGTH) {
+    return null;
+  }
+  const labels = host.split(".");
+  if (labels.length < 2) {
+    return null;
+  }
+  return labels.every((label) => HOST_LABEL.test(label)) ? host : null;
+}
+function isValidSiteSlug(slug) {
+  return slug.length >= SITE_SLUG_MIN_LENGTH && slug.length <= SITE_SLUG_MAX_LENGTH && SLUG.test(slug) && !slug.includes(SITE_PREVIEW_HOST_SEPARATOR) && !isHostReservedSlug(slug);
+}
+function isHostReservedSlug(slug) {
+  return SITE_RESERVED_SLUGS.has(slug);
+}
+function parseSiteHost(host, hostingDomain) {
+  const hostname = normalizeHostname(host);
+  if (!hostname) {
+    return null;
+  }
+  const suffix = `.${hostingDomain}`;
+  if (!hostname.endsWith(suffix)) {
+    return { kind: "custom", hostname };
+  }
+  const label = hostname.slice(0, -suffix.length);
+  if (label.includes(".")) {
+    return null;
+  }
+  const separator = label.lastIndexOf(SITE_PREVIEW_HOST_SEPARATOR);
+  if (separator === -1) {
+    return isValidSiteSlug(label) ? { kind: "alias", slug: label } : null;
+  }
+  const previewKey = label.slice(0, separator);
+  const slug = label.slice(separator + SITE_PREVIEW_HOST_SEPARATOR.length);
+  if (!(isValidSiteSlug(slug) && PREVIEW_KEY.test(previewKey))) {
+    return null;
+  }
+  return { kind: "preview", slug, previewKey };
+}
+
 // compiler/constants/consent.ts
 var CONSENT_SITE_COLORS = {
   primary: "var(--primary-button)",
@@ -6349,10 +8179,13 @@ var DATABUDDY_CONNECTION_KEYS = new Set([
 function consentAnalytics({
   capless,
   databuddy,
+  datafast,
   ga4,
+  onedollarstats,
   plausible,
   posthog,
   rybbit,
+  simpleAnalytics,
   umami
 }) {
   const databuddyConfig = databuddy && {
@@ -6365,7 +8198,9 @@ function consentAnalytics({
   return {
     capless: capless && { key: capless.key, scriptUrl: CAPLESS_SCRIPT_URL },
     databuddy: databuddyConfig,
+    datafast: datafast && datafastScript(datafast),
     gtag: ga4 && { id: ga4.measurementId },
+    onedollarstats: onedollarstats && oneDollarStatsScript(onedollarstats),
     posthog: posthog && {
       id: posthog.apiKey,
       apiHost: posthog.apiHost ?? POSTHOG_DEFAULT_API_HOST,
@@ -6376,12 +8211,24 @@ function consentAnalytics({
       scriptUrl: plausible.server ? `https://${plausible.server}/js/script.js` : undefined
     },
     rybbit: rybbit && rybbitScript(rybbit),
+    simpleAnalytics: simpleAnalytics && simpleAnalyticsScript(simpleAnalytics),
     umami: umami && {
       websiteId: umami.websiteId,
       scriptUrl: umami.scriptUrl,
       hostUrl: umami.hostUrl
     }
   };
+}
+function isC15tLocale(language) {
+  return C15T_LOCALES.includes(language);
+}
+function consentLocale(config) {
+  const forced = config.integrations.c15t?.locale;
+  if (forced || !config.language) {
+    return forced;
+  }
+  const base = new Intl.Locale(config.language).language;
+  return isC15tLocale(base) ? base : undefined;
 }
 function onHostingDomain(publicOrigin, hostingDomain) {
   return hostingDomain !== undefined && `.${new URL(publicOrigin).hostname}`.endsWith(`.${hostingDomain}`);
@@ -6392,6 +8239,7 @@ function siteConsent(config, customScripts, analytics, dev, publicOrigin, hostin
     return null;
   }
   const gated = c15t.scripts ?? {};
+  const locale = consentLocale(config);
   const crossSubdomain = c15t.crossSubdomain && !onHostingDomain(publicOrigin, hostingDomain);
   return {
     backendURL: analytics ? c15t.backendURL : null,
@@ -6408,7 +8256,7 @@ function siteConsent(config, customScripts, analytics, dev, publicOrigin, hostin
       consentCategories: analytics ? [C15T_ANALYTICS_CATEGORY] : undefined,
       presentation: { prompt: c15t.prompt, preferences: c15t.preferences },
       legalLinks: c15t.legalLinks,
-      i18n: c15t.locale ? { locale: c15t.locale, detectLanguage: false } : undefined,
+      i18n: locale ? { locale, detectLanguage: false } : undefined,
       storageConfig: {
         defaultDomain: crossSubdomain ? `.${new URL(publicOrigin).hostname.split(".").slice(-2).join(".")}` : undefined,
         defaultExpiryDays: c15t.expiryDays,
@@ -6433,12 +8281,21 @@ function consentDiagnostics(config, customScripts, publicOrigin, hostingDomain) 
     code: "consent_script_missing",
     message: `integrations.c15t.scripts lists ${path}, but there is no custom script at that path.`
   }));
-  if (config.integrations.c15t?.crossSubdomain && onHostingDomain(publicOrigin, hostingDomain)) {
+  if (config.integrations.c15t?.crossSubdomain && hostingDomain && parseSiteHost(new URL(publicOrigin).hostname, hostingDomain)?.kind === "alias") {
     diagnostics.push({
       severity: "warning",
       file: "blog.json",
       code: "consent_cross_subdomain_ignored",
       message: `integrations.c15t.crossSubdomain only applies on your own domain. On ${hostingDomain} the consent choice stays on this site's host, so other sites there can't read or change it.`
+    });
+  }
+  const datafastDomain = config.integrations.datafast?.domain;
+  if (datafastDomain && hostingDomain && `.${hostingDomain}`.endsWith(`.${datafastDomain}`)) {
+    diagnostics.push({
+      severity: "error",
+      file: "blog.json",
+      code: "datafast_domain_hosting",
+      message: `integrations.datafast.domain can't be ${datafastDomain}, because DataFast would set its visitor cookies for every site on ${hostingDomain}. Use the domain you added in DataFast, like acme.com.`
     });
   }
   return diagnostics;
@@ -6492,6 +8349,44 @@ function htmlIds(html) {
   return ids;
 }
 
+// compiler/utils/img-alt.ts
+import { SAXParser as SAXParser3 } from "parse5-sax-parser";
+var attributeLocation = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+function quoteImageAlts(html) {
+  if (!/<img[\s/>]/i.test(html)) {
+    return html;
+  }
+  const parser = new SAXParser3({ sourceCodeLocationInfo: true });
+  const edits = [];
+  parser.on("startTag", (token) => {
+    const location = token.sourceCodeLocation;
+    if (token.tagName !== "img" || !location) {
+      return;
+    }
+    const alt = attributeLocation(location, "alt");
+    if (!alt) {
+      const at = location.startOffset + "<img".length;
+      edits.push({ startOffset: at, endOffset: at, replacement: ' alt=""' });
+      return;
+    }
+    if (!html.slice(alt.startOffset, alt.endOffset).includes("=")) {
+      edits.push({
+        startOffset: alt.startOffset,
+        endOffset: alt.endOffset,
+        replacement: 'alt=""'
+      });
+    }
+  });
+  parser.end(html);
+  let result = "";
+  let offset = 0;
+  for (const edit of edits) {
+    result += html.slice(offset, edit.startOffset) + edit.replacement;
+    offset = edit.endOffset;
+  }
+  return result + html.slice(offset);
+}
+
 // compiler/utils/inline-scripts.ts
 import { createHash as createHash4 } from "node:crypto";
 
@@ -6528,12 +8423,12 @@ function inlineScriptHashes(html) {
 }
 
 // compiler/utils/nested-links.ts
-import { SAXParser as SAXParser3 } from "parse5-sax-parser";
+import { SAXParser as SAXParser4 } from "parse5-sax-parser";
 function unnestLinks(html) {
   if (!/<a(?:\s|\/|>)/i.test(html)) {
     return html;
   }
-  const parser = new SAXParser3({ sourceCodeLocationInfo: true });
+  const parser = new SAXParser4({ sourceCodeLocationInfo: true });
   const dropped = [];
   const edits = [];
   parser.on("startTag", (token) => {
@@ -6561,6 +8456,78 @@ function unnestLinks(html) {
   return result + html.slice(offset);
 }
 
+// compiler/utils/page-title.ts
+import { SAXParser as SAXParser5 } from "parse5-sax-parser";
+
+// compiler/constants/page-title.ts
+var PAGE_TITLE_ID = "page-title";
+var CUSTOM_REGION_ATTRIBUTES = ["data-slot", "data-custom-chrome"];
+
+// compiler/utils/page-title.ts
+function demoteThemeTitle(html) {
+  if (!html.includes(`id="${PAGE_TITLE_ID}"`) || !CUSTOM_REGION_ATTRIBUTES.some((name) => html.includes(name))) {
+    return html;
+  }
+  const parser = new SAXParser5({ sourceCodeLocationInfo: true });
+  const edits = [];
+  let customDepth = 0;
+  let templateDepth = 0;
+  let customHeading = false;
+  let inThemeTitle = false;
+  parser.on("startTag", (token) => {
+    if (token.tagName === "template" && !token.selfClosing) {
+      templateDepth += 1;
+    }
+    if (token.tagName === "div" && !token.selfClosing) {
+      if (customDepth > 0) {
+        customDepth += 1;
+      } else if (token.attrs.some(({ name }) => CUSTOM_REGION_ATTRIBUTES.includes(name))) {
+        customDepth = 1;
+      }
+    }
+    if (token.tagName !== "h1" || templateDepth > 0) {
+      return;
+    }
+    if (customDepth > 0) {
+      customHeading = true;
+      return;
+    }
+    const isThemeTitle = token.attrs.some(({ name, value }) => name === "id" && value === PAGE_TITLE_ID);
+    if (isThemeTitle && token.sourceCodeLocation && edits.length === 0) {
+      const { startOffset, endOffset } = token.sourceCodeLocation;
+      edits.push({
+        startOffset,
+        endOffset,
+        replacement: `<div${html.slice(startOffset + 3, endOffset)}`
+      });
+      inThemeTitle = true;
+    }
+  });
+  parser.on("endTag", (token) => {
+    if (token.tagName === "template" && templateDepth > 0) {
+      templateDepth -= 1;
+    }
+    if (token.tagName === "div" && customDepth > 0) {
+      customDepth -= 1;
+    }
+    if (token.tagName === "h1" && inThemeTitle && token.sourceCodeLocation) {
+      edits.push({ ...token.sourceCodeLocation, replacement: "</div>" });
+      inThemeTitle = false;
+    }
+  });
+  parser.end(html);
+  if (!customHeading || edits.length !== 2) {
+    return html;
+  }
+  let result = "";
+  let offset = 0;
+  for (const edit of edits) {
+    result += html.slice(offset, edit.startOffset) + edit.replacement;
+    offset = edit.endOffset;
+  }
+  return result + html.slice(offset);
+}
+
 // compiler/utils/react.ts
 function hasReactComponents(outputs) {
   return [...outputs.keys()].some((path) => /\.jsx?$/i.test(path) && !path.startsWith("public/") && !isCustomScriptPath(path));
@@ -6568,7 +8535,7 @@ function hasReactComponents(outputs) {
 
 // compiler/utils/work-lock.ts
 import { randomUUID } from "node:crypto";
-import { link, mkdir as mkdir6, readFile as readFile6, rm as rm3, writeFile as writeFile4 } from "node:fs/promises";
+import { link, mkdir as mkdir6, readFile as readFile7, rm as rm3, writeFile as writeFile4 } from "node:fs/promises";
 import { dirname as dirname5 } from "node:path";
 
 // compiler/utils/usage-error.ts
@@ -6605,7 +8572,7 @@ async function publish(path) {
   }
 }
 async function ownerOf(path) {
-  const token = await readFile6(path, "utf8").catch(() => null);
+  const token = await readFile7(path, "utf8").catch(() => null);
   if (token === null) {
     return null;
   }
@@ -6652,7 +8619,7 @@ async function lockWorkDir(lockPath) {
 
 // compiler/build.ts
 function astroBin(toolchainRoot) {
-  const require2 = createRequire2(join10(toolchainRoot, "package.json"));
+  const require2 = createRequire2(join11(toolchainRoot, "package.json"));
   const packageJsonPath = require2.resolve("astro/package.json");
   const packageJson = require2(packageJsonPath);
   const bin = typeof packageJson.bin === "string" ? packageJson.bin : packageJson.bin.astro;
@@ -6701,7 +8668,7 @@ async function buildSite(options) {
   if (options.workDir) {
     return buildInWorkDir(options, options.workDir);
   }
-  const workDir = join10(options.toolchainRoot, ".notra", "work");
+  const workDir = join11(options.toolchainRoot, ".notra", "work");
   const unlock = await lockWorkDir(`${workDir}.lock`);
   try {
     return await buildInWorkDir(options, workDir);
@@ -6729,6 +8696,11 @@ async function buildInWorkDir(options, workDir) {
   if (hasErrors(diagnostics) || !(prepared.validation.ok && config)) {
     return failedBuild(diagnostics);
   }
+  const translations = buildTranslations(prepared.validation, config, mounts, options.target.includeDrafts);
+  const mountConflicts = translationMountConflicts(translations.units, mounts);
+  if (mountConflicts.length > 0) {
+    return failedBuild([...diagnostics, ...mountConflicts]);
+  }
   const ogImages = await writeOgImages({
     workDir,
     config,
@@ -6736,7 +8708,9 @@ async function buildInWorkDir(options, workDir) {
     publicFiles: prepared.publicFiles,
     includeDrafts: options.target.includeDrafts,
     publicOrigin: options.target.publicOrigin,
-    areas: listMountedAreas(mounts).map(({ area }) => area)
+    areas: listMountedAreas(mounts).map(({ area }) => area),
+    translations: prepared.validation.translations,
+    translatedUnits: translations.units.filter((unit) => unit.segment)
   });
   diagnostics.push(...ogImages.diagnostics);
   const ogImagePaths = Object.values(ogImages.manifest);
@@ -6745,22 +8719,35 @@ async function buildInWorkDir(options, workDir) {
 `);
   }
   const publicFileList = [...prepared.publicFiles, ...ogImagePaths];
-  await rm4(join10(workDir, "out"), { recursive: true, force: true });
-  await rm4(join10(workDir, "cache"), { recursive: true, force: true });
+  await rm4(join11(workDir, "out"), { recursive: true, force: true });
+  await rm4(join11(workDir, "cache"), { recursive: true, force: true });
   await rm4(options.outDir, { recursive: true, force: true });
   await mkdir7(options.outDir, { recursive: true });
   const publicFiles = new Set(publicFileList);
   const areas = [];
   const areaPages = [];
-  const consent = siteConsent(config, prepared.customScripts, options.target.analytics, false, publicOrigin, hostingDomain);
+  const translatedAreaPages = [];
   const pageHtml = new Map;
-  for (const { area, mount } of listMountedAreas(mounts)) {
-    const paramsPath = join10(workDir, `params.${area}.json`);
+  const consent = siteConsent(config, prepared.customScripts, options.target.analytics, false, publicOrigin, hostingDomain);
+  for (const unit of translations.units) {
+    const { area, mount, segment } = unit;
+    const unitConfig = segment ? localizeSiteConfig(config, unit.language) : config;
+    const assetMount = segment ? mounts[area] ?? mount : mount;
+    const label = segment ? `${area} in ${unit.language}` : area;
+    const unitConsent = segment ? siteConsent(unitConfig, prepared.customScripts, options.target.analytics, false, publicOrigin, hostingDomain) : consent;
+    const paramsPath = join11(workDir, `params.${segment ? `${area}.${segment}` : area}.json`);
     await writeBuildParams(paramsPath, {
       area,
       mount,
+      ...segment ? {
+        segment,
+        assetMount,
+        siteAreas: areaPages.filter((pages) => pages.entries.some((entry) => !entry.hidden)).map((pages) => pages.area)
+      } : {},
+      translations,
       publicOrigin,
       hostingDomain,
+      websiteHost: options.target.websiteHost,
       siteId: options.target.siteId,
       deploymentId: options.target.deploymentId,
       noindex: options.target.noindex,
@@ -6771,10 +8758,10 @@ async function buildInWorkDir(options, workDir) {
       fontStylesheet: prepared.fontStylesheet,
       fontFallbacks: prepared.fontFallbacks,
       mounts,
-      config,
+      config: unitConfig,
       hasReactComponents: hasReactComponents(prepared.validation.outputs),
-      headScripts: siteHeadScripts(config, mount, prepared.customScripts, options.target.analytics, hostingDomain),
-      consent
+      headScripts: siteHeadScripts(unitConfig, assetMount, prepared.customScripts, options.target.analytics, hostingDomain),
+      consent: unitConsent
     });
     const started = Date.now();
     let log = "";
@@ -6787,18 +8774,21 @@ async function buildInWorkDir(options, workDir) {
         severity: "error",
         file: null,
         code: "build_failed",
-        message: `Building the ${area} failed:
+        message: `Building the ${label} failed:
 ${log.trim().split(`
 `).slice(-25).join(`
 `)}`
       });
       return failedBuild(diagnostics, areas);
     }
-    const areaOut = join10(workDir, "out", area);
+    const areaOut = join11(workDir, "out", segment ? `${area}.${segment}` : area);
     for (const file of await listFiles(areaOut)) {
       const relativePath = relative2(areaOut, file).split("\\").join("/");
       if (relativePath === AREA_PAGES_FILE) {
-        areaPages.push(JSON.parse(await readFile7(file, "utf8")));
+        (segment ? translatedAreaPages : areaPages).push(JSON.parse(await readFile8(file, "utf8")));
+        continue;
+      }
+      if (segment && publicFiles.has(`/${relativePath}`)) {
         continue;
       }
       const urlPath = joinMountPath(mount, relativePath);
@@ -6811,17 +8801,24 @@ ${log.trim().split(`
         });
         continue;
       }
-      const target = join10(options.outDir, urlPath);
+      const target = join11(options.outDir, urlPath);
       await mkdir7(dirname6(target), { recursive: true });
       if (file.endsWith(".html")) {
-        const html = rewritePublicAssetUrls(unnestLinks(await readFile7(file, "utf8")), mount, publicFiles);
+        const html = rewritePublicAssetUrls(retargetPublicUrls(demoteThemeTitle(quoteImageAlts(unnestLinks(await readFile8(file, "utf8")))), mount, assetMount, publicFiles), assetMount, publicFiles);
         pageHtml.set(urlPath, html);
         await writeFile5(target, html);
+      } else if (segment && TRANSLATED_TEXT_ASSET.test(file)) {
+        await writeFile5(target, retargetPublicUrls(await readFile8(file, "utf8"), mount, assetMount, publicFiles));
       } else {
         await cp3(file, target);
       }
     }
-    const probePath = join10(options.outDir, mount, "_notra", "probe.txt");
+    if (segment) {
+      process.stderr.write(`Built the ${label} at ${mount} in ${Date.now() - started} ms
+`);
+      continue;
+    }
+    const probePath = join11(options.outDir, mount, "_notra", "probe.txt");
     await mkdir7(dirname6(probePath), { recursive: true });
     await writeFile5(probePath, `notra-site=${options.target.siteId}
 area=${area}
@@ -6836,19 +8833,28 @@ area=${area}
   diagnostics.push(...contentImages.diagnostics);
   for (const [urlPath, html] of contentImages.pages) {
     pageHtml.set(urlPath, html);
-    await writeFile5(join10(options.outDir, urlPath), html);
+    await writeFile5(join11(options.outDir, urlPath), html);
   }
   if (contentImages.images > 0) {
     process.stderr.write(`Made ${contentImages.variants} smaller copies of ${contentImages.images} ${contentImages.images === 1 ? "image" : "images"} in ${contentImages.durationMs} ms
 `);
   }
-  const faviconHost = footerFaviconHost(config);
-  if (options.localFavicons && faviconHost) {
-    await writeLocalFavicons({
+  const faviconHosts = [
+    ...new Set([
+      footerFaviconHost(config),
+      fallbackFaviconHost(config, {
+        websiteHost: options.target.websiteHost,
+        publicOrigin,
+        mounts
+      })
+    ].filter((host) => host !== undefined))
+  ];
+  if (options.localFavicons) {
+    await Promise.all(faviconHosts.map((host) => writeLocalFavicons({
       outDir: options.outDir,
-      mounts: listMountedAreas(mounts).map(({ mount }) => mount),
-      host: faviconHost
-    });
+      mounts: translations.units.map(({ mount }) => mount),
+      host
+    })));
   }
   await writeAgentFiles({
     outDir: options.outDir,
@@ -6856,6 +8862,7 @@ area=${area}
     siteName: config.name,
     siteDescription: config.description,
     areas: areaPages,
+    translatedAreas: translatedAreaPages,
     pageHtml,
     instructions: normalizeAgentInstructions(config.markdown.instructions),
     notFound: config.errors[404]
@@ -6880,6 +8887,7 @@ area=${area}
   diagnostics.push(...brokenLinkDiagnostics(prepared.validation.links, {
     mounts,
     publicOrigin,
+    translatedSections: new Set(translations.units.flatMap((unit) => unit.segment ? [`${unit.area}:${unit.segment}`] : [])),
     files: new Set(outputFiles.map((file) => `/${relative2(options.outDir, file).split("\\").join("/")}`)),
     publicFiles,
     redirects: config.redirects,
@@ -6900,16 +8908,30 @@ area=${area}
     analyticsConsent: analyticsGatedByConsent(config.integrations),
     indexNow: config.integrations.indexnow !== false,
     consentStorageKey: consent?.options.storageConfig.storageKey,
-    faviconHost
+    faviconHosts: faviconHosts.length > 0 ? faviconHosts : undefined,
+    languageCookie: translations.units.some((unit) => unit.segment) ? config.languageCookie : undefined,
+    noindexMarkdown: noindexMarkdownPaths([
+      ...areaPages,
+      ...translatedAreaPages
+    ])
   };
 }
 async function readBuildTarget(path) {
-  return siteBuildRequestSchema.parse(JSON.parse(await readFile7(path, "utf8")));
+  return siteBuildRequestSchema.parse(JSON.parse(await readFile8(path, "utf8")));
 }
 
 // compiler/constants/cli.ts
 var LOCAL_SITE_ID = "local";
 var LOCAL_BUILD_ORIGIN = "http://localhost";
+var SOURCE_READ_CHUNK_BYTES = 64 * 1024;
+var UNREADABLE_SOURCE_CODES = new Set([
+  "ENOENT",
+  "ENOTDIR",
+  "EISDIR",
+  "ELOOP",
+  "EMLINK",
+  "ENXIO"
+]);
 var USAGE = `notra-sites <command>
 
   validate [--source <dir>] [--target <file>] [--mount <area>=<path>]... [--origin <url>] [--json]  Check settings, MDX, snippets and links
@@ -6953,7 +8975,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { connect, createServer as createNetServer } from "node:net";
-import { dirname as dirname7, join as join11, relative as relative3 } from "node:path";
+import { dirname as dirname7, join as join12, relative as relative3 } from "node:path";
 import { pipeline } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -6990,7 +9012,7 @@ function devErrorPage(errors) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Notra Sites preview</title>
+<title>${title} - Notra Sites preview</title>
 <style>
 :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
 body { margin: 0; padding: 48px 24px; }
@@ -7041,7 +9063,7 @@ function isLocalDevHost(host) {
 }
 
 // compiler/utils/dev-markdown.ts
-import { readFile as readFile8 } from "node:fs/promises";
+import { readFile as readFile9 } from "node:fs/promises";
 async function devMarkdown(area, pathname, origin, signal) {
   let path = pathname.replace(/\.md$/, "") || "/";
   const upstreamSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(1e4)]) : AbortSignal.timeout(1e4);
@@ -7083,7 +9105,7 @@ async function devMarkdown(area, pathname, origin, signal) {
   const html = await response.text();
   const url = new URL(path, origin).toString();
   const markdown = entry ? entryMarkdown(entry, url, htmlToMarkdown(html, url)) : indexMarkdown(pages, origin);
-  const params = JSON.parse(await readFile8(area.paramsPath, {
+  const params = JSON.parse(await readFile9(area.paramsPath, {
     encoding: "utf8",
     signal: upstreamSignal
   }));
@@ -7101,11 +9123,24 @@ function retargetHeadScripts(scripts, from, to) {
   return scripts.map((script) => script.kind === "external" && script.src.startsWith(prefix) ? { ...script, src: joinMountPath(to, script.src.slice(prefix.length)) } : script);
 }
 function paramsForArea(params, area) {
+  const assetMount = area.segment ? params.mounts[area.area] ?? area.mount : area.mount;
+  const config = area.language ? localizeSiteConfig(params.config, area.language) : params.config;
+  const locale = area.language ? consentLocale(config) : undefined;
   return {
     ...params,
     area: area.area,
     mount: area.mount,
-    headScripts: retargetHeadScripts(params.headScripts, params.mount, area.mount)
+    config,
+    siteAreas: area.segment ? params.siteAreas : undefined,
+    ...area.segment ? { segment: area.segment, assetMount } : {},
+    headScripts: retargetHeadScripts(params.headScripts, params.mount, assetMount),
+    consent: params.consent && area.language ? {
+      ...params.consent,
+      options: {
+        ...params.consent.options,
+        i18n: locale ? { locale, detectLanguage: false } : undefined
+      }
+    } : params.consent
   };
 }
 async function findFreePort(from) {
@@ -7138,37 +9173,37 @@ async function findUnusedPort(from) {
   throw new Error(`No free port between ${from} and ${from + DEV_PORT_SEARCH_RANGE}`);
 }
 async function startAstroDev(toolchainRoot, area) {
-  const root = join11(dirname7(area.paramsPath), "astro", area.area);
+  const root = join12(dirname7(area.paramsPath), "astro", area.segment ? `${area.area}.${area.segment}` : area.area);
   area.hmrToken ??= randomBytes(18).toString("base64url");
   area.hmrGeneration = (area.hmrGeneration ?? 0) + 1;
   mkdirSync(root, { recursive: true });
-  cpSync(join11(toolchainRoot, "src"), join11(root, "src"), { recursive: true });
-  const tailwindSources = join11(root, ".notra", "work");
+  cpSync(join12(toolchainRoot, "src"), join12(root, "src"), { recursive: true });
+  const tailwindSources = join12(root, ".notra", "work");
   mkdirSync(tailwindSources, { recursive: true });
   for (const dir of ["site", "entries"]) {
-    const link = join11(tailwindSources, dir);
+    const link = join12(tailwindSources, dir);
     if (!existsSync(link)) {
-      symlinkSync(join11(dirname7(area.paramsPath), dir), link, "junction");
+      symlinkSync(join12(dirname7(area.paramsPath), dir), link, "junction");
     }
   }
-  const modules = join11(dirname7(area.paramsPath), "node_modules");
+  const modules = join12(dirname7(area.paramsPath), "node_modules");
   if (!existsSync(modules)) {
     let dependencyRoot = toolchainRoot;
-    while (!existsSync(join11(dependencyRoot, "node_modules"))) {
+    while (!existsSync(join12(dependencyRoot, "node_modules"))) {
       const parent = dirname7(dependencyRoot);
       if (parent === dependencyRoot) {
         throw new Error("Notra Sites runtime dependencies are missing");
       }
       dependencyRoot = parent;
     }
-    symlinkSync(join11(dependencyRoot, "node_modules"), modules, "junction");
+    symlinkSync(join12(dependencyRoot, "node_modules"), modules, "junction");
   }
-  const sourceWatcher = watch(join11(toolchainRoot, "src"), { recursive: true }, (_event, filename) => {
+  const sourceWatcher = watch(join12(toolchainRoot, "src"), { recursive: true }, (_event, filename) => {
     if (!filename) {
       return;
     }
-    const source = join11(toolchainRoot, "src", filename);
-    const destination = join11(root, "src", filename);
+    const source = join12(toolchainRoot, "src", filename);
+    const destination = join12(root, "src", filename);
     try {
       if (existsSync(source)) {
         cpSync(source, destination, { recursive: true });
@@ -7189,7 +9224,7 @@ async function startAstroDev(toolchainRoot, area) {
       "--root",
       root,
       "--config",
-      relative3(root, join11(toolchainRoot, "astro.config.mjs")),
+      relative3(root, join12(toolchainRoot, "astro.config.mjs")),
       "--host",
       "127.0.0.1",
       "--port",
@@ -7293,6 +9328,45 @@ function pathnameOf(incoming) {
     return null;
   }
 }
+async function untranslatedTarget(incoming, pathname, target, areas, translatedPages) {
+  if (!(target.segment && isDocumentRequest(incoming))) {
+    return null;
+  }
+  const rest = pathname.slice(target.mount.length).replace(/^\/+|\/+$/g, "");
+  const [first = ""] = rest.split("/");
+  if (!rest || rest.includes(".") || BUILT_ROUTE_SEGMENTS.has(first) || translatedPages.has(`${target.area}:${target.segment}:${rest}`)) {
+    return null;
+  }
+  const source = areas.find((area) => area.area === target.area && !area.segment);
+  if (!source) {
+    return null;
+  }
+  const location = joinMountPath(source.mount, rest);
+  const probe = await fetch(`http://127.0.0.1:${source.port}${location}`, {
+    redirect: "manual"
+  }).catch(() => null);
+  await probe?.body?.cancel();
+  const search = incoming.url?.includes("?") ? `?${incoming.url.split("?").slice(1).join("?")}` : "";
+  return probe?.status === 200 ? `${location}${search}` : null;
+}
+async function languageCookieTarget(incoming, pathname, target, areas, cookieName) {
+  if (!cookieName || target.segment || !isDocumentRequest(incoming)) {
+    return null;
+  }
+  const value = (incoming.headers.cookie ?? "").split(";").map((part) => part.trim().split("=")).find(([name]) => name === cookieName)?.[1]?.toLowerCase();
+  const translation = value ? areas.find((area) => area.segment !== undefined && area.area === target.area && area.segment === value) : undefined;
+  if (!translation) {
+    return null;
+  }
+  const rest = target.mount === "/" ? pathname : pathname.slice(target.mount.length);
+  const location = joinMountPath(translation.mount, rest.replace(/^\/+/, ""));
+  const probe = await fetch(`http://127.0.0.1:${translation.port}${location}`, {
+    redirect: "manual"
+  }).catch(() => null);
+  await probe?.body?.cancel();
+  const search = incoming.url?.includes("?") ? `?${incoming.url.split("?").slice(1).join("?")}` : "";
+  return probe?.status === 200 ? `${location}${search}` : null;
+}
 function proxyUpgrade(incoming, socket, head, target) {
   const upstream = connect(target.port, "127.0.0.1", () => {
     const headers = Object.entries(incoming.headers).flatMap(([name, value]) => (Array.isArray(value) ? value : [value ?? ""]).map((item) => `${name}: ${item}`));
@@ -7309,11 +9383,17 @@ ${headers.join(`\r
   socket.on("error", () => upstream.destroy());
   socket.on("close", () => upstream.destroy());
 }
-function startDevProxy(port, mounts, areas, waitForReady, siteErrors = () => [], redirects = () => []) {
+function startDevProxy(port, mounts, areas, waitForReady, siteErrors = () => [], redirects = () => [], languageCookie = () => {
+  return;
+}, translatedPages = () => new Set) {
   const [fallback] = areas;
   const targetFor = (pathname) => {
+    const translation = areas.find((area) => area.segment && (pathname === area.mount || pathname.startsWith(`${area.mount}/`)));
+    if (translation) {
+      return translation;
+    }
     const owner = resolveAreaForPath(mounts, pathname);
-    return areas.find((area) => area.area === owner?.area) ?? fallback;
+    return areas.find((area) => area.area === owner?.area && !area.segment) ?? fallback;
   };
   const server = createServer(async (incoming, outgoing) => {
     if (!isLocalDevHost(incoming.headers.host)) {
@@ -7390,6 +9470,16 @@ function startDevProxy(port, mounts, areas, waitForReady, siteErrors = () => [],
       outgoing.end();
       return;
     }
+    const translated = await languageCookieTarget(incoming, pathname, target, areas, languageCookie());
+    const original = translated ?? await untranslatedTarget(incoming, pathname, target, areas, translatedPages());
+    if (original) {
+      outgoing.writeHead(302, {
+        location: original,
+        "Cache-Control": "no-store"
+      });
+      outgoing.end();
+      return;
+    }
     if ((incoming.method === "GET" || incoming.method === "HEAD") && pathname.endsWith(".md")) {
       const controller = new AbortController;
       const disconnected = () => controller.abort();
@@ -7456,6 +9546,19 @@ function startDevProxy(port, mounts, areas, waitForReady, siteErrors = () => [],
       }, (response) => {
         if (outgoing.destroyed || controller.signal.aborted) {
           response.destroy();
+          return;
+        }
+        if (response.headers["content-type"]?.startsWith("text/html") && !response.headers["content-encoding"]) {
+          const chunks = [];
+          response.on("data", (chunk) => chunks.push(chunk));
+          response.once("error", () => current.destroy());
+          response.once("end", () => {
+            const headers = { ...response.headers };
+            delete headers["content-length"];
+            delete headers.etag;
+            outgoing.writeHead(response.statusCode ?? 502, headers);
+            outgoing.end(demoteThemeTitle(quoteImageAlts(Buffer.concat(chunks).toString("utf8"))));
+          });
           return;
         }
         outgoing.writeHead(response.statusCode ?? 502, response.headers);
@@ -7579,14 +9682,14 @@ async function startDevAreas(toolchainRoot, areas) {
 
 // compiler/utils/dev-generated-assets.ts
 import { rm as rm5 } from "node:fs/promises";
-import { join as join12, relative as relative4, sep as sep2 } from "node:path";
+import { join as join13, relative as relative4, sep as sep2 } from "node:path";
 async function cleanDevGeneratedAssets(workDir, publicFiles, customScripts) {
-  const publicDir = join12(workDir, "site", "public");
+  const publicDir = join13(workDir, "site", "public");
   const retained = new Set([
-    ...publicFiles.map((path) => join12(publicDir, path)),
-    ...customScripts.map((name) => join12(publicDir, SITE_ASSETS_DIR, name))
+    ...publicFiles.map((path) => join13(publicDir, path)),
+    ...customScripts.map((name) => join13(publicDir, SITE_ASSETS_DIR, name))
   ]);
-  const generated = await listFiles(join12(publicDir, "_notra")).catch((error) => {
+  const generated = await listFiles(join13(publicDir, "_notra")).catch((error) => {
     if (error.code === "ENOENT") {
       return [];
     }
@@ -7611,7 +9714,14 @@ function sourceLinkWarnings(validation, mounts, publicOrigin, publicFiles) {
     publicOrigin,
     publicFiles: new Set(publicFiles),
     redirects: validation.config.redirects,
-    entries: validation.entries
+    entries: [
+      ...validation.entries,
+      ...validation.translations.flatMap((translation) => [
+        { ...translation, slug: `${translation.segment}/${translation.slug}` },
+        { ...translation, slug: translation.segment }
+      ])
+    ],
+    translatedSections: new Set(validation.translations.filter((translation) => parseEntryFrontmatter(translation.path, translation.area, validation.outputs.get(translation.path) ?? "").data?.draft === false).map((translation) => `${translation.area}:${translation.segment}`))
   });
 }
 
@@ -7663,6 +9773,7 @@ function createDevRefresh(options) {
       ]);
       return;
     }
+    const translations = buildTranslations(prepared.validation, config, options.params.mounts, options.params.includeDrafts);
     const ogImages = await options.writeOgImages({
       workDir: options.params.workDir,
       config,
@@ -7670,7 +9781,9 @@ function createDevRefresh(options) {
       publicFiles: prepared.publicFiles,
       includeDrafts: options.params.includeDrafts,
       publicOrigin: options.params.publicOrigin,
-      areas: listMountedAreas(options.params.mounts).map(({ area }) => area)
+      areas: listMountedAreas(options.params.mounts).map(({ area }) => area),
+      translations: prepared.validation.translations,
+      translatedUnits: translations.units.filter((unit) => unit.segment)
     });
     if (closed || current !== revision) {
       return;
@@ -7689,6 +9802,8 @@ function createDevRefresh(options) {
     const params = {
       ...options.params,
       config,
+      translations,
+      siteAreas: await listedSiteAreas(options.params.workDir, prepared.validation.entries),
       fontStylesheet: prepared.fontStylesheet,
       fontFallbacks: prepared.fontFallbacks,
       hasReactComponents: hasReactComponents(prepared.validation.outputs),
@@ -7778,16 +9893,42 @@ function createDevRefresh(options) {
 }
 
 // compiler/utils/local-options.ts
-import { realpathSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants as constants2,
+  fstatSync,
+  openSync,
+  readSync,
+  realpathSync,
+  statSync
+} from "node:fs";
 import {
   basename as basename2,
   dirname as dirname8,
   isAbsolute,
-  join as join13,
+  join as join14,
   relative as relative5,
   resolve as resolve3,
   sep as sep3
 } from "node:path";
+
+// ../../packages/sites-core/src/utils/config-sections.ts
+function readConfigSections(source) {
+  if (source === null) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(withoutByteOrderMark(source));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || !("sections" in parsed)) {
+    return null;
+  }
+  const sections = siteSectionsSchema.safeParse(parsed.sections);
+  return sections.success ? normalizeSiteMounts(sections.data) : null;
+}
 
 // ../../packages/sites-core/src/utils/default-config.ts
 function createDefaultSiteConfig(name) {
@@ -7808,6 +9949,40 @@ function isDirectory(path) {
       return false;
     }
     throw error;
+  }
+}
+function readSourceTextIfExists(path) {
+  let fd;
+  try {
+    fd = openSync(path, constants2.O_RDONLY | constants2.O_NOFOLLOW | constants2.O_NONBLOCK);
+  } catch (error) {
+    const { code } = error;
+    if (code && UNREADABLE_SOURCE_CODES.has(code)) {
+      return null;
+    }
+    throw error;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) {
+      return null;
+    }
+    const limit = SITE_BUILD_LIMITS.maxSingleFileBytes;
+    const chunks = [];
+    let total = 0;
+    for (;; ) {
+      const chunk = Buffer.allocUnsafe(SOURCE_READ_CHUNK_BYTES);
+      const read = readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) {
+        return Buffer.concat(chunks, total).toString("utf8");
+      }
+      total += read;
+      if (total > limit) {
+        return null;
+      }
+      chunks.push(chunk.subarray(0, read));
+    }
+  } finally {
+    closeSync(fd);
   }
 }
 function isSiteArea(value) {
@@ -7849,12 +10024,32 @@ function localMounts(siteRoot, target, area, mounts) {
   if (target) {
     return target.mounts;
   }
-  const blog = area === "blog" || isDirectory(join13(siteRoot, "blog"));
-  const changelog = area === "changelog" || isDirectory(join13(siteRoot, "changelog"));
+  const sections = readConfigSections(readSourceTextIfExists(join14(siteRoot, SITE_CONFIG_FILENAME)));
+  if (sections) {
+    if (area && !sections[area]) {
+      throw new UsageError(`--area ${area}: ${SITE_CONFIG_FILENAME} sections leave out ${area}. Add it there or pass --mount ${area}=<path>`);
+    }
+    return sections;
+  }
+  const blog = area === "blog" || isDirectory(join14(siteRoot, "blog"));
+  const changelog = area === "changelog" || isDirectory(join14(siteRoot, "changelog"));
   return {
     ...blog || !changelog ? { blog: "/blog" } : {},
     ...changelog || !blog ? { changelog: "/changelog" } : {}
   };
+}
+function sectionsRestartNotice(siteRoot, mounts) {
+  let sections;
+  try {
+    sections = readConfigSections(readSourceTextIfExists(join14(siteRoot, SITE_CONFIG_FILENAME)));
+  } catch {
+    return null;
+  }
+  if (!sections || JSON.stringify(normalizeSiteMounts(sections)) === JSON.stringify(normalizeSiteMounts(mounts))) {
+    return null;
+  }
+  const paths = Object.entries(sections).map(([area, path]) => `${area} at ${path}`).join(" and ");
+  return `${SITE_CONFIG_FILENAME} sections now serve the ${paths}. Restart notra dev to preview the new paths.`;
 }
 function localDefaultConfig(siteRoot, target) {
   return target?.defaultConfig ?? createDefaultSiteConfig(basename2(siteRoot).trim().slice(0, siteConfigSchema.shape.name.maxLength ?? 80).trim() || "Local site");
@@ -7889,7 +10084,7 @@ function realPath(path) {
   let existing = resolve3(path);
   for (;; ) {
     try {
-      return join13(realpathSync(existing), ...missing.reverse());
+      return join14(realpathSync(existing), ...missing.reverse());
     } catch (error) {
       const parent = dirname8(existing);
       if (error.code !== "ENOENT" || parent === existing) {
@@ -7909,7 +10104,7 @@ function assertOutsideSource(siteRoot, outDir) {
   const inSourceFolder = outside && firstSegment !== ".." && SITE_SOURCE_ROOTS.has(firstSegment ?? "");
   if (!outside || inSourceFolder) {
     const problem = outside ? `is inside the site's ${firstSegment} folder` : "holds the site source";
-    throw new UsageError(`--out ${outDir} ${problem}, and the build empties it first. Use a separate folder, like ${join13(siteRoot, ".notra", "out")}`);
+    throw new UsageError(`--out ${outDir} ${problem}, and the build empties it first. Use a separate folder, like ${join14(siteRoot, ".notra", "out")}`);
   }
 }
 
@@ -7971,11 +10166,15 @@ async function main() {
     ];
     const ok = !hasErrors(diagnostics);
     if (values.json) {
-      process.stdout.write(`${JSON.stringify({ ok, diagnostics, entries: result.entries }, null, 2)}
+      process.stdout.write(`${JSON.stringify({ ok, diagnostics, entries: result.entries, translations: result.translations }, null, 2)}
 `);
     } else {
       printDiagnostics(diagnostics);
-      process.stderr.write(ok ? `✔ ${result.entries.length} entries, ${files.size} files look good
+      for (const line of translationCoverage(result, result.config?.translations ?? [])) {
+        process.stderr.write(`  ${line}
+`);
+      }
+      process.stderr.write(ok ? `✔ ${result.entries.length} entries${result.translations.length > 0 ? `, ${result.translations.length} translations` : ""}, ${files.size} files look good
 ` : `Validation failed
 `);
     }
@@ -8026,34 +10225,45 @@ async function main() {
       process.stderr.write(`Port ${requestedPort} is in use, using ${port} instead.
 `);
     }
-    const workDir = await realpath(await mkdtemp2(join14(tmpdir(), "notra-sites-dev-")));
+    const workDir = await realpath(await mkdtemp2(join15(tmpdir(), "notra-sites-dev-")));
     const mounted = listMountedAreas(mounts);
     const areas = [];
     let nextPort = port + 1;
+    const addArea = async (entry, language) => {
+      const areaPort = await findFreePort(nextPort);
+      nextPort = areaPort + 1;
+      const segment = language?.toLowerCase();
+      const area = {
+        area: entry.area,
+        mount: segment ? joinMountPath(entry.mount, segment) : entry.mount,
+        ...segment ? { segment, language } : {},
+        port: areaPort,
+        paramsPath: join15(workDir, `params.dev.${segment ? `${entry.area}.${segment}` : entry.area}.json`)
+      };
+      areas.push(area);
+      return area;
+    };
     try {
       for (const entry of mounted) {
-        const areaPort = await findFreePort(nextPort);
-        nextPort = areaPort + 1;
-        areas.push({
-          ...entry,
-          port: areaPort,
-          paramsPath: join14(workDir, `params.dev.${entry.area}.json`)
-        });
+        await addArea(entry);
       }
     } catch (error) {
       await rm6(workDir, { recursive: true, force: true });
       throw error;
     }
-    const selected = areas.find((entry) => entry.area === values.area) ?? areas[0];
+    const selected = areas.find((entry) => entry.area === values.area && !entry.segment) ?? areas[0];
     if (!selected) {
       process.exit(1);
     }
     const ordered = [selected, ...areas.filter((area) => area !== selected)];
     const documentSession = randomBytes2(18).toString("base64url");
     let documentGeneration = 0;
+    let announced = false;
     let running = [];
     let siteErrors = [];
     let redirects = [];
+    let languageCookie;
+    let translatedPages = new Set;
     const stopAreas = async () => {
       const stopping = running;
       running = [];
@@ -8065,6 +10275,7 @@ async function main() {
         mount: selected.mount,
         publicOrigin: `http://localhost:${port}`,
         hostingDomain: target?.hostingDomain,
+        websiteHost: target?.websiteHost,
         siteId: "local",
         deploymentId: "local",
         noindex: true,
@@ -8087,6 +10298,40 @@ async function main() {
       reportError: (error) => process.stderr.write(`${String(error)}
 `),
       publish: async (params, isCurrent) => {
+        const languages = new Map(params.config.translations.map((language) => [
+          language.toLowerCase(),
+          language
+        ]));
+        for (const area of [...areas]) {
+          if (area.segment && languages.get(area.segment) !== area.language) {
+            areas.splice(areas.indexOf(area), 1);
+            ordered.splice(ordered.indexOf(area), 1);
+          }
+        }
+        for (const [segment, language] of languages) {
+          for (const entry of mounted) {
+            const conflict = translationMountConflicts([
+              {
+                area: entry.area,
+                mount: joinMountPath(entry.mount, segment),
+                language,
+                segment
+              }
+            ], mounts);
+            if (conflict.length > 0) {
+              printDiagnostics(conflict);
+              continue;
+            }
+            if (!areas.some((area) => area.area === entry.area && area.segment === segment)) {
+              const added = await addArea(entry, language);
+              ordered.push(added);
+              if (announced) {
+                process.stderr.write(`Previewing ${added.area} in ${language} at http://localhost:${port}${added.mount}
+`);
+              }
+            }
+          }
+        }
         for (const area of areas) {
           const temporaryPath = `${area.paramsPath}.tmp`;
           await writeBuildParams(temporaryPath, paramsForArea(params, area));
@@ -8096,6 +10341,8 @@ async function main() {
           renameSync(temporaryPath, area.paramsPath);
         }
         redirects = siteRedirectRules(params.config.redirects);
+        languageCookie = params.config.languageCookie;
+        translatedPages = new Set((params.translations?.pages ?? []).map((page) => `${page.area}:${page.segment}:${page.slug}`));
         return true;
       },
       runAstro: async (astroCommand) => {
@@ -8137,7 +10384,17 @@ async function main() {
     process.on("SIGTERM", onSignal);
     process.on("SIGHUP", onSignal);
     try {
-      watcher = watch2(siteRoot, { recursive: true }, () => {
+      const followsSections = !(target || values.mount?.length);
+      let sectionsNotice = null;
+      watcher = watch2(siteRoot, { recursive: true }, (_event, filename) => {
+        if (followsSections && filename === SITE_CONFIG_FILENAME) {
+          const notice = sectionsRestartNotice(siteRoot, mounts);
+          if (notice && notice !== sectionsNotice) {
+            process.stderr.write(`${notice}
+`);
+          }
+          sectionsNotice = notice;
+        }
         const requested = refresh.refresh(150);
         if (requested !== watchedRefresh) {
           watchedRefresh = requested;
@@ -8147,7 +10404,7 @@ async function main() {
       });
       proxy = await startDevProxy(port, mounts, ordered, async () => {
         await watchedRefresh;
-      }, () => siteErrors, () => redirects);
+      }, () => siteErrors, () => redirects, () => languageCookie, () => translatedPages);
       if (interrupted) {
         proxy.close();
         await stop();
@@ -8159,10 +10416,11 @@ async function main() {
         await stop();
         process.exit(0);
       }
-      const urls = areas.map((area) => `${area.area} at http://localhost:${port}${area.mount}`).join(" and ");
+      const urls = areas.map((area) => `${area.area}${area.language ? ` in ${area.language}` : ""} at http://localhost:${port}${area.mount}`).join(", ");
       process.stderr.write(started ? `Previewing ${urls}
 ` : `Fix the errors above to preview ${urls}. Waiting for changes...
 `);
+      announced = true;
       await new Promise(() => {
         return;
       });

@@ -11,6 +11,7 @@ import { cardImages } from "../../lib/cards";
 import { getBlogEntries } from "../../lib/entries";
 import { blogOptions } from "../../lib/options";
 import { absoluteUrl, config, href, params } from "../../lib/params";
+import { t, tCount } from "../../lib/i18n";
 import { breadcrumbs, pageTitle } from "../../lib/seo";
 import { slotAuthor } from "../../lib/slot-data";
 
@@ -28,12 +29,12 @@ const { author } = Astro.props;
 const posts = (await getBlogEntries()).filter((entry) => authoredBy(entry, author.id));
 const images = cardImages(posts);
 const url = absoluteUrl(author.href ?? href());
-const description = author.bio ?? `Posts by ${author.name}.`;
+const description = author.bio ?? t("postsBy", { name: author.name });
 const noindex = config.seo.indexing !== "all";
 const stacked = blogOptions.authorPage === "stacked";
 const boxed = blogOptions.layout === "cards";
 const [onlyPost] = posts.length === 1 ? posts : [];
-const postCount = `${posts.length} ${posts.length === 1 ? "post" : "posts"}`;
+const postCount = tCount("posts", posts.length);
 const slotData = { author: slotAuthor(author, posts.length) };
 const jsonLd = [
   { "@type": "ProfilePage", "@id": `${url}#page`, url, name: author.name, mainEntity: { ...personNode(author), "@id": `${url}#person` } },
@@ -48,8 +49,8 @@ const jsonLd = [
         <SiteSlot name="author-hero" data={slotData}>
           <header class="author-profile flex flex-col items-start gap-5">
             <AuthorAvatar author={author} size={80} loading="eager" />
-            <div class="flex flex-col gap-1">
-              <h1 id="page-title" class="font-heading text-4xl font-medium tracking-[-0.02em]">{author.name}</h1>
+            <div class="flex max-w-full min-w-0 flex-col gap-1">
+              <h1 id="page-title" class="font-heading text-4xl font-medium tracking-[-0.02em] wrap-break-word hyphens-auto">{author.name}</h1>
               {author.title && <p class="author-title font-mono text-sm text-muted-foreground">{author.title}</p>}
             </div>
             {author.bio && <p class="author-bio max-w-xl text-lg leading-8 text-pretty text-muted-foreground">{author.bio}</p>}
@@ -71,10 +72,10 @@ const jsonLd = [
       <div class="mx-auto w-full max-w-(--layout-index) pt-4 sm:pt-8 lg:pt-10">
         <SiteSlot name="author-hero" data={slotData}>
           <header class="author-profile flex flex-col items-start">
-            <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
+            <div class="flex max-w-full flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
               <AuthorAvatar author={author} size={80} loading="eager" />
               <div class="flex min-w-0 flex-col gap-1">
-                <h1 id="page-title" class="font-heading text-3xl leading-tight font-(--font-heading-weight) tracking-[-0.03em] text-balance sm:text-4xl">{author.name}</h1>
+                <h1 id="page-title" class="font-heading text-3xl leading-tight font-(--font-heading-weight) tracking-[-0.03em] text-balance wrap-break-word hyphens-auto sm:text-4xl">{author.name}</h1>
                 {author.title && <p class="author-title text-base text-muted-foreground">{author.title}</p>}
               </div>
             </div>

@@ -1,10 +1,12 @@
+import { FAVICON_DIR } from "../constants/favicons";
 import {
   BASE_LAYOUT_WIDTH_REM,
   LAYOUT_CONTAINERS_REM,
 } from "../constants/theme";
 import { readableOn } from "../utils/color";
+import { fallbackFaviconHost } from "../utils/favicons";
 import { declaredFonts, preloadFaces } from "../utils/theme-fonts";
-import { assetUrl, config, params } from "./params";
+import { assetUrl, config, href, params } from "./params";
 
 function fontStack(family: string | undefined, fallback: string): string {
   if (!family) {
@@ -131,4 +133,14 @@ export function logoFor(mode: "light" | "dark"): string | undefined {
 export function faviconFor(mode: "light" | "dark"): string | undefined {
   const favicon = config.favicon;
   return assetUrl(typeof favicon === "string" ? favicon : favicon?.[mode]);
+}
+
+/** The tab icon: blog.json's favicon, else the website's, which the worker serves. */
+export function tabIconFor(mode: "light" | "dark"): string | undefined {
+  const favicon = faviconFor(mode);
+  if (favicon) {
+    return favicon;
+  }
+  const host = fallbackFaviconHost(config, params);
+  return host ? href(`${FAVICON_DIR}/${host}`) : undefined;
 }
