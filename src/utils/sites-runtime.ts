@@ -16,7 +16,6 @@ import {
 } from '../constants/sites';
 import type { SitesRuntimeResult } from '../types/sites';
 
-// The folder of the installed notra package (or of this repo in development).
 function packageRoot(): string {
   let directory = dirname(fileURLToPath(import.meta.url));
   while (!existsSync(join(directory, 'package.json'))) {
@@ -55,14 +54,10 @@ export function sitesCacheRoot(): string {
   return join(process.env.XDG_CACHE_HOME || join(home, '.cache'), 'notra', 'sites');
 }
 
-// The renderer imports a few packages the CLI already depends on (zod, for
-// one), so the toolchain gets the CLI's dependencies plus the Sites ones.
 export function sitesDependencies(manifest: { added?: Record<string, string> }): Record<string, string> {
   return { ...packageJson.dependencies, ...manifest.added };
 }
 
-// Keyed by the renderer's files and dependencies, so a new renderer gets a
-// fresh toolchain and an unchanged one is reused across notra releases.
 async function toolchainKey(sitesDir: string, dependencies: Record<string, string>): Promise<string> {
   const hash = createHash('sha256').update(JSON.stringify(dependencies));
   const files = (await readdir(sitesDir, { recursive: true, withFileTypes: true }))
@@ -74,8 +69,6 @@ async function toolchainKey(sitesDir: string, dependencies: Record<string, strin
 }
 
 function runInstaller(cwd: string): Promise<void> {
-  // Bun installs with the Bun that started the CLI; Node uses the npm next to
-  // it. Installer output goes to stderr so --json output stays parseable.
   const [command, args] = process.versions.bun
     ? [process.execPath, ['install', '--production', '--no-save']]
     : [process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '--omit=dev', '--no-audit', '--no-fund', '--no-package-lock', '--loglevel=error']];
@@ -95,8 +88,6 @@ function runInstaller(cwd: string): Promise<void> {
   });
 }
 
-// Copies the shipped renderer into the cache and installs its dependencies
-// there, once per renderer version. API commands never pay for this.
 async function installToolchain(sitesDir: string): Promise<string> {
   const manifest = JSON.parse(await readFile(join(sitesDir, 'manifest.json'), 'utf8')) as { added?: Record<string, string> };
   const dependencies = sitesDependencies(manifest);
@@ -119,7 +110,6 @@ async function installToolchain(sitesDir: string): Promise<string> {
     try {
       await rename(staging, target);
     } catch (error) {
-      // Another notra process finished the same install first.
       if (!existsSync(join(target, SITES_READY_FILE))) throw error;
     }
   } finally {
@@ -128,10 +118,6 @@ async function installToolchain(sitesDir: string): Promise<string> {
   return target;
 }
 
-// The Sites renderer ships in the package's sites/ folder, exported from the
-// Notra monorepo. Its Astro toolchain is installed on first use (see
-// installToolchain) unless it already resolves next to the renderer, as it
-// does in this repo. NOTRA_SITES_RUNTIME points at an unreleased build instead.
 export async function sitesRuntimePath(): Promise<string> {
   const override = process.env[NOTRA_SITES_RUNTIME_ENV_VAR];
   if (override) return resolve(override);
@@ -154,9 +140,6 @@ export function mountArgs(mounts: ReadonlyArray<string> | undefined): string[] {
   return (mounts ?? []).flatMap((mount) => ['--mount', mount]);
 }
 
-// Runs the renderer with the Node or Bun that started the CLI, in its own
-// process group so Ctrl+C or a closed terminal also stops Astro and the other
-// processes it starts.
 export async function runSitesRuntime(args: ReadonlyArray<string>): Promise<SitesRuntimeResult> {
   const runtime = await sitesRuntimePath();
   const child = spawn(process.execPath, [runtime, ...args], {
@@ -181,8 +164,6 @@ export async function runSitesRuntime(args: ReadonlyArray<string>): Promise<Site
   };
   const onInterrupt = () => stop('SIGINT');
   const onTerminate = () => stop('SIGTERM');
-  // Closing the terminal hangs up this process only; the detached renderer
-  // would keep running and hold its port.
   process.on('SIGINT', onInterrupt);
   process.on('SIGTERM', onTerminate);
   process.on('SIGHUP', onTerminate);
