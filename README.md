@@ -40,6 +40,13 @@ integrations. It needs Node.js 22.12 or newer, or Bun. No login, API key, or dep
 required. The Sites renderer ships in this package's `sites/` folder, exported
 from the Notra monorepo (`apps/sites-builder`, see its `release.md`), and runs
 on the Node or Bun that started the CLI. Node users do not need Bun installed.
+Its Astro toolchain is not a dependency of `notra`, so API commands stay a
+small install: the first `notra dev` or `notra sites build|dev|validate`
+installs it once (with npm on Node, or Bun) into your cache folder
+(`~/Library/Caches/notra/sites` on macOS, `$XDG_CACHE_HOME/notra/sites` or
+`~/.cache/notra/sites` on Linux, `%LOCALAPPDATA%\notra\sites` on Windows).
+Set `NOTRA_SITES_CACHE_DIR` to use another folder, for example a cached
+directory in CI.
 The renderer is licensed AGPL-3.0-only (`sites/LICENSE`); the rest of the CLI
 is MIT.
 
