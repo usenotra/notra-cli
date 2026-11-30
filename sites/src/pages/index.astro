@@ -6,6 +6,7 @@ import { STRUCTURED_DATA_LIST_LIMIT } from "../constants/seo";
 import { getAreaEntries } from "../lib/entries";
 import { absoluteUrl, areaDescription, areaTitle, href, markdownHref, params } from "../lib/params";
 import { areaNodeId, pageTitle, publisherRef, websiteRef } from "../lib/seo";
+import { language } from "../lib/i18n";
 
 const title = areaTitle(params.area);
 const url = absoluteUrl(href());
@@ -18,7 +19,7 @@ const area = {
   name: title,
   description: areaDescription(params.area),
   url,
-  inLanguage: "en",
+  inLanguage: language,
   publisher: publisherRef(),
   isPartOf: websiteRef(),
 };

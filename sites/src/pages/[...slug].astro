@@ -14,6 +14,8 @@ import { absoluteUrl, areaTitle, config, href, markdownHref, params } from "../l
 import { areaNodeId, breadcrumbs, pageTitle, publisherRef, socialImage } from "../lib/seo";
 import { excerpt } from "../utils/excerpt";
 import { faqEntries } from "../utils/faq";
+import { language } from "../lib/i18n";
+import { entryTagNames } from "../lib/tags";
 
 export async function getStaticPaths() {
   if (params.area === "blog") {
@@ -36,6 +38,7 @@ const updated = props.kind === "blog" ? props.entry.data.updated : undefined;
 const modified = updated ?? entry.data.date;
 const authors = props.kind === "blog" ? authorsOf(props.entry, entry.data.hidden ? await getBlogEntries() : undefined) : [];
 const thumbnail = generatedImage(entry.id);
+const tags = entryTagNames(entry);
 const image = socialImage(entry.data.image, thumbnail, entry.data.imageAlt);
 const jsonLd: JsonLdNode[] = [
   {
@@ -48,9 +51,9 @@ const jsonLd: JsonLdNode[] = [
     url,
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     image: image?.url,
-    keywords: entry.data.tags.length > 0 ? entry.data.tags.join(", ") : undefined,
+    keywords: tags.length > 0 ? tags.join(", ") : undefined,
     articleSection: areaTitle(params.area),
-    inLanguage: "en",
+    inLanguage: language,
     author: authors.length > 0 ? authors.map(personNode) : publisherRef(),
     version: props.kind === "changelog" ? props.entry.data.version : undefined,
     publisher: publisherRef(),
@@ -84,7 +87,7 @@ if (faq.length > 0) {
   noindex={noindex}
   publishedTime={entry.data.date}
   modifiedTime={modified}
-  tags={entry.data.tags}
+  tags={tags}
   markdown={markdownHref(href(entry.id))}
   jsonLd={jsonLd}
 >

@@ -11,6 +11,7 @@ import CopyArticle from "./CopyArticle.astro";
 import Icon from "./Icon.astro";
 import TagLinks from "./TagLinks.astro";
 import TagList from "./TagList.astro";
+import { t } from "../lib/i18n";
 
 const { entry, standalone = false, layout = "timeline" } = Astro.props;
 const { Content } = await render(entry);
@@ -33,7 +34,7 @@ const summary = layout === "compact" ? (entry.data.description ?? excerpt(entry.
         <div class="min-w-0">
           <h2 class="font-heading font-(--font-heading-weight) tracking-[-0.015em] text-balance decoration-foreground/25 decoration-1 underline-offset-[0.2em] group-hover:underline">
             <a href={href(entry.id)} class="after:absolute after:inset-0">{entry.data.title}</a>
-            {entry.data.draft && <span class="ml-2 align-middle text-sm font-normal text-warning">Draft</span>}
+            {entry.data.draft && <span class="ml-2 align-middle text-sm font-normal text-warning">{t("draft")}</span>}
           </h2>
           {summary && <p class="mt-1 line-clamp-2 text-[0.9375rem] leading-6 text-pretty text-muted-foreground">{summary}</p>}
         </div>
@@ -49,9 +50,9 @@ const summary = layout === "compact" ? (entry.data.description ?? excerpt(entry.
       <div class="min-w-0">
         <h2 class="font-heading text-xl leading-snug font-(--font-heading-weight) tracking-[-0.02em] text-balance">
           <a href={href(entry.id)} class="decoration-foreground/25 decoration-1 underline-offset-[0.2em] hover:underline">{entry.data.title}</a>
-          {entry.data.draft && <span class="ml-2 align-middle text-sm font-normal tracking-normal text-warning">Draft</span>}
+          {entry.data.draft && <span class="ml-2 align-middle text-sm font-normal tracking-normal text-warning">{t("draft")}</span>}
         </h2>
-        {image && <img src={image} alt={imageAlt} class="image-outline mt-5 w-full rounded-xl" loading="lazy" />}
+        {image && <img data-notra-image src={image} alt={imageAlt} class="image-outline mt-5 w-full rounded-xl" loading="lazy" />}
         <div class="mdx-content prose prose-notra mt-4 max-w-none">
           <Content />
         </div>
@@ -60,10 +61,10 @@ const summary = layout === "compact" ? (entry.data.description ?? excerpt(entry.
     </article>
   ) : (
     <article id={anchor}>
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums [&>*+*]:before:mr-2 [&>*+*]:before:text-muted-foreground/60 [&>*+*]:before:content-['·']">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
         <time datetime={isoDate(entry.data.date)} class="text-foreground">{formatDate(entry.data.date)}</time>
         {entry.data.version && <span>{entry.data.version}</span>}
-        {entry.data.draft && <span class="text-warning">Draft</span>}
+        {entry.data.draft && <span class="text-warning">{t("draft")}</span>}
         <TagLinks tags={tags} />
       </div>
       <div class="min-w-0">
@@ -78,7 +79,7 @@ const summary = layout === "compact" ? (entry.data.description ?? excerpt(entry.
         </Heading>
         {entry.data.description && <p class:list={["text-pretty text-muted-foreground", standalone ? "mt-4 text-lg leading-8" : "mt-3 text-base leading-7"]}>{entry.data.description}</p>}
         {standalone && config.changelog?.pageActions && <div class="[&:has([data-page-actions])]:mt-5"><CopyArticle markdownHref={markdownHref(href(entry.id))} pagePath={href(entry.id)} title={entry.data.title} /></div>}
-        {image && <img src={image} alt={imageAlt} class:list={["image-outline w-full rounded-lg", standalone ? "mt-8" : "mt-6"]} loading={standalone ? "eager" : "lazy"} />}
+        {image && <img data-notra-image src={image} alt={imageAlt} class:list={["image-outline w-full rounded-lg", standalone ? "mt-8" : "mt-6"]} loading={standalone ? "eager" : "lazy"} fetchpriority={standalone ? "high" : undefined} />}
         <div class:list={["mdx-content prose prose-notra max-w-none", standalone ? "mt-8" : "changelog-body mt-4"]} data-md-root={standalone ? "" : undefined}>
           <Content />
         </div>

@@ -10,6 +10,8 @@ export interface SocialImage {
   url: string;
   large: boolean;
   alt?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface ExtraMetaTag {

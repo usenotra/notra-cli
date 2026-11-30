@@ -4,17 +4,18 @@ import { authorsOf } from "../lib/authors";
 import { href } from "../lib/params";
 import AuthorAvatar from "./AuthorAvatar.astro";
 import Icon from "./Icon.astro";
+import { t } from "../lib/i18n";
 
 const { next, previous } = Astro.props;
 const cards = [
-  ...(previous ? [{ entry: previous, label: "Previous", right: false }] : []),
-  ...(next ? [{ entry: next, label: "Next", right: true }] : []),
+  ...(previous ? [{ entry: previous, label: t("previous"), right: false }] : []),
+  ...(next ? [{ entry: next, label: t("next"), right: true }] : []),
 ];
 ---
 
 {
   cards.length > 0 && (
-    <nav id="pagination" aria-label="More posts" class="mt-16 grid gap-4 border-t border-border pt-8 sm:grid-cols-2">
+    <nav id="pagination" aria-label={t("morePosts")} class="mt-16 grid gap-4 border-t border-border pt-8 sm:grid-cols-2">
       {!previous && <div aria-hidden="true" class="hidden sm:block" />}
       {cards.map(({ entry, label, right }) => {
         const [author] = authorsOf(entry);

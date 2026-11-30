@@ -1,6 +1,7 @@
 import { z } from "astro/zod";
 
 import { AUTHOR_AVATAR, AUTHOR_ID, HTTP_PROTOCOL } from "../constants/entries";
+import { utcEntryDate } from "../utils/dates";
 
 const linkSchema = z.url({
   protocol: HTTP_PROTOCOL,
@@ -32,13 +33,16 @@ export const entryAuthorSchema = z.object({
   instagram: linkSchema.optional(),
 });
 
+// Validation rejects dates it can't read before Astro runs.
+const entryDate = z.preprocess(utcEntryDate, z.coerce.date());
+
 const authorRefSchema = z.union([z.string(), entryAuthorSchema]);
 
 export const blogEntrySchema = z.object({
   title: z.string().trim().min(1),
   description: z.string().trim().optional(),
-  date: z.coerce.date(),
-  updated: z.coerce.date().optional(),
+  date: entryDate,
+  updated: entryDate.optional(),
   author: z.union([authorRefSchema, z.array(authorRefSchema)]).optional(),
   image: z.string().optional(),
   imageAlt: z.string().trim().optional(),
@@ -52,7 +56,7 @@ export const blogEntrySchema = z.object({
 export const changelogEntrySchema = z.object({
   title: z.string().trim().min(1),
   description: z.string().trim().optional(),
-  date: z.coerce.date(),
+  date: entryDate,
   version: z.string().trim().optional(),
   tags: z.array(z.string()).default([]),
   image: z.string().optional(),

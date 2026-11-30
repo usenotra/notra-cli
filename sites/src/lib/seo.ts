@@ -1,3 +1,4 @@
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "../constants/og";
 import {
   DEFAULT_THEME_COLORS,
   PROPERTY_META_TAG,
@@ -10,7 +11,9 @@ import type {
   SocialImage,
   ThemeColors,
 } from "../types/seo";
+import { isShareableImage } from "../utils/images";
 import { mailtoAddress } from "../utils/mailto";
+import { language } from "./i18n";
 import { generatedAreaImage } from "./og";
 import {
   absoluteUrl,
@@ -28,7 +31,7 @@ const WEBSITE_ID = `${origin}/#website`;
 
 export function pageTitle(title: string, isAreaIndex = false): string {
   const named = title === config.name || title.startsWith(`${config.name} `);
-  return isAreaIndex && named ? title : `${title} · ${config.name}`;
+  return isAreaIndex && named ? title : `${title} - ${config.name}`;
 }
 
 export function areaNodeId(): string {
@@ -105,7 +108,7 @@ function website(): JsonLdNode {
     name: config.name,
     description: config.description,
     url: absoluteUrl(home),
-    inLanguage: "en",
+    inLanguage: language,
     publisher: { "@id": ORGANIZATION_ID },
   };
 }
@@ -141,6 +144,15 @@ export function structuredData(nodes: JsonLdNode[]): string {
   return JSON.stringify(graph).replaceAll("<", "\\u003c");
 }
 
+function generatedSocialImage(path: string): SocialImage {
+  return {
+    url: absoluteUrl(path),
+    large: true,
+    width: OG_IMAGE_WIDTH,
+    height: OG_IMAGE_HEIGHT,
+  };
+}
+
 function chosenImage(path: string, alt: string | undefined): SocialImage {
   return {
     url: absoluteUrl(assetUrl(path) ?? path),
@@ -155,21 +167,24 @@ export function socialImage(
   generated?: string,
   imageAlt?: string
 ): SocialImage | undefined {
-  if (image) {
+  // SVG covers are skipped: the build generates a PNG card for those pages.
+  if (image && isShareableImage(image)) {
     return chosenImage(image, imageAlt);
   }
   if (generated) {
-    return { url: absoluteUrl(generated), large: true };
+    return generatedSocialImage(generated);
   }
-  if (config.seo.image) {
+  if (config.seo.image && isShareableImage(config.seo.image)) {
     return chosenImage(config.seo.image, config.seo.imageAlt);
   }
   const areaImage = generatedAreaImage();
   if (areaImage) {
-    return { url: absoluteUrl(areaImage), large: true };
+    return generatedSocialImage(areaImage);
   }
   const logo = logoFor("light");
-  return logo ? { url: absoluteUrl(logo), large: false } : undefined;
+  return logo && isShareableImage(logo)
+    ? { url: absoluteUrl(logo), large: false }
+    : undefined;
 }
 
 export function extraMetaTags(): ExtraMetaTag[] {

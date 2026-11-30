@@ -10,6 +10,7 @@ import type {
   ContextualPage,
 } from "../types/ai-assistants";
 import { lucideIcon } from "../utils/icons";
+import { t } from "./i18n";
 import { absoluteUrl, config } from "./params";
 
 function fillTemplate(
@@ -30,7 +31,10 @@ export function contextualActions(page: ContextualPage): ContextualActions {
     return { copy: false, menu: [] };
   }
   const prompt = encodeURIComponent(
-    `Read the article "${page.title}" at ${absoluteUrl(page.markdownHref)} and help me with any questions I have about it.`
+    t("assistantPrompt", {
+      title: page.title,
+      url: absoluteUrl(page.markdownHref),
+    })
   );
   const values = {
     url: absoluteUrl(page.pagePath),
@@ -46,7 +50,7 @@ export function contextualActions(page: ContextualPage): ContextualActions {
     if (option === "view") {
       menu.push({
         kind: "view",
-        label: "View as Markdown",
+        label: t("viewAsMarkdown"),
         href: page.markdownHref,
         external: false,
         icon: lucideIcon("file-text"),
@@ -58,7 +62,7 @@ export function contextualActions(page: ContextualPage): ContextualActions {
       if (assistant) {
         menu.push({
           kind: "assistant",
-          label: `Open in ${assistant.name}`,
+          label: t("openInAssistant", { name: assistant.name }),
           href: `${assistant.url}${prompt}`,
           external: true,
           logo: assistant.logo,

@@ -50,6 +50,8 @@ export async function listedAreas({ keepCurrent = true } = {}): Promise<
   return THEME_AREAS.filter(
     (area) =>
       Boolean(params.mounts[area]) &&
-      (counts[area] > 0 || (keepCurrent && area === params.area))
+      (counts[area] > 0 ||
+        (keepCurrent && area === params.area) ||
+        (area !== params.area && params.siteAreas?.includes(area)))
   );
 }

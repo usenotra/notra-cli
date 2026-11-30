@@ -12,6 +12,7 @@ import { excerpt } from "../utils/excerpt";
 import { readingMinutes } from "../utils/reading-time";
 import AuthorAvatar from "./AuthorAvatar.astro";
 import TagList from "./TagList.astro";
+import { t, tCount } from "../lib/i18n";
 
 const { entry, headingLevel: Heading = "h2", variant = "card", featured = false, tile = false, images = { show: false, placeholder: false }, showAuthor = true, priority = false } = Astro.props;
 const show = blogOptions.card;
@@ -38,7 +39,7 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
   variant === "box" ? (
     <article class="post-card post-card-box group relative isolate flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-[color-mix(in_oklab,var(--color-primary)_6%,transparent)] p-6 transition-colors duration-150 hover:border-[color-mix(in_oklab,var(--color-primary)_40%,transparent)] hover:bg-[color-mix(in_oklab,var(--color-primary)_10%,transparent)]" data-post-card={entry.id}>
       <div class="flex flex-col gap-3">
-        {featured && <p class="text-sm font-medium text-primary">Featured</p>}
+        {featured && <p class="text-sm font-medium text-primary">{t("featured")}</p>}
         <Heading class="post-card-title font-heading text-xl font-medium tracking-[-0.015em] text-balance text-foreground transition-colors duration-150 group-hover:text-primary sm:text-2xl">
           <a href={href(entry.id)} class={linkClass}>{entry.data.title}</a>
         </Heading>
@@ -46,18 +47,16 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
         <TagList tags={tags} overlay />
       </div>
       {hasMeta && (
-        <div class="post-card-meta mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
+        <div class="post-card-meta mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
           {author && (
             <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
               <AuthorAvatar author={author} size={24} />
               <span>{author.name}</span>
             </a>
           )}
-          {author && show.date && <span aria-hidden="true">·</span>}
-          {show.date && <time datetime={isoDate(entry.data.date)}>{formatDate(entry.data.date)}</time>}
-          {minutes !== undefined && (author || show.date) && <span aria-hidden="true">·</span>}
-          {minutes !== undefined && <span>{minutes} min read</span>}
-          {entry.data.draft && <span class="text-warning">· Draft</span>}
+          {show.date && <time datetime={isoDate(entry.data.date)} class="whitespace-nowrap">{formatDate(entry.data.date)}</time>}
+          {minutes !== undefined && <span class="whitespace-nowrap">{t("minRead", { minutes })}</span>}
+          {entry.data.draft && <span class="whitespace-nowrap text-warning">{t("draft")}</span>}
         </div>
       )}
     </article>
@@ -65,7 +64,7 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
     <article data-post-card={entry.id} class="group relative grid gap-1.5 py-7 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-8">
       <div class="text-sm text-muted-foreground tabular-nums sm:pt-1">
         {show.date && <time datetime={isoDate(entry.data.date)}>{formatDate(entry.data.date)}</time>}
-        {featured && <p class="font-medium text-primary">Featured</p>}
+        {featured && <p class="font-medium text-primary">{t("featured")}</p>}
       </div>
       <div class="flex min-w-0 flex-col gap-2">
         <Heading class:list={[titleClass, "text-xl leading-snug font-(--font-heading-weight) tracking-[-0.02em]"]}>
@@ -74,16 +73,15 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
         {summary && <p class="line-clamp-2 text-[0.9375rem] leading-7 text-pretty text-muted-foreground">{summary}</p>}
         <TagList tags={tags} overlay />
         {(author || minutes !== undefined || entry.data.draft) && (
-          <div class="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          <div class="mt-1 flex items-center gap-x-4 text-sm text-muted-foreground">
             {author && (
               <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
                 <AuthorAvatar author={author} size={20} />
                 <span>{author.name}</span>
               </a>
             )}
-            {author && minutes !== undefined && <span aria-hidden="true">·</span>}
-            {minutes !== undefined && <span>{minutes} min read</span>}
-            {entry.data.draft && <span class="text-warning">· Draft</span>}
+            {minutes !== undefined && <span>{t("minRead", { minutes })}</span>}
+            {entry.data.draft && <span class="text-warning">{t("draft")}</span>}
           </div>
         )}
       </div>
@@ -93,7 +91,7 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       {framed && (
         <div class="image-outline overflow-hidden rounded-md bg-muted max-sm:w-22 max-sm:shrink-0 sm:row-start-1">
           {image ? (
-            <img src={image} alt={entry.data.imageAlt ?? ""} loading={priority ? "eager" : "lazy"} class="aspect-[1200/630] w-full object-cover transition-transform duration-300 ease-[var(--ease-emphasized)] group-hover:scale-[1.015] max-sm:aspect-square" />
+            <img data-notra-image src={image} alt={entry.data.imageAlt ?? ""} loading={priority ? "eager" : "lazy"} fetchpriority={priority ? "high" : undefined} class="aspect-[1200/630] w-full object-cover transition-transform duration-300 ease-[var(--ease-emphasized)] group-hover:scale-[1.015] max-sm:aspect-square" />
           ) : (
             <div aria-hidden="true" class="post-placeholder flex aspect-[1200/630] w-full items-center justify-center max-sm:aspect-square">
               {lightLogo ? (
@@ -111,10 +109,10 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       <div class="flex min-w-0 flex-1 flex-col sm:contents">
         {(show.date || tags.length > 0 || entry.data.draft || featured) && (
           <p class:list={["pointer-events-none relative z-20 flex flex-wrap items-center gap-x-2 text-sm tabular-nums sm:row-start-2", framed && "sm:mt-5"]}>
-            {featured && <span class="font-medium text-primary">Featured</span>}
+            {featured && <span class="font-medium text-primary">{t("featured")}</span>}
             {show.date && <time datetime={isoDate(entry.data.date)} class="text-foreground">{formatDate(entry.data.date)}</time>}
             {tags[0] && (tags[0].href ? <a href={tags[0].href} data-category-link={tags[0].category} class="pointer-events-auto text-muted-foreground transition-colors duration-150 hover:text-foreground">{tags[0].name}</a> : <span class="text-muted-foreground">{tags[0].name}</span>)}
-            {entry.data.draft && <span class="text-warning">Draft</span>}
+            {entry.data.draft && <span class="text-warning">{t("draft")}</span>}
           </p>
         )}
         <Heading
@@ -131,17 +129,16 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
           <p class:list={["line-clamp-2 text-[0.9375rem] leading-6 text-pretty text-muted-foreground max-sm:mt-1.5 max-sm:text-sm max-sm:leading-5 sm:row-start-4", boxed ? "mt-3" : "mt-2"]}>{summary}</p>
         )}
         {(authors.length > 0 || minutes !== undefined) && (
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-4 text-sm text-muted-foreground max-sm:pt-3 max-sm:text-[0.8125rem] sm:row-start-5">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-muted-foreground max-sm:pt-3 max-sm:text-[0.8125rem] sm:row-start-5">
             {authors.length > 0 && (
               <a href={authorHref} class:list={["relative z-20 flex items-center gap-2 rounded-sm", authorHref ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
                 <span aria-hidden="true" class="flex shrink-0 -space-x-1.5">
                   {authors.slice(0, 3).map((person) => <AuthorAvatar author={person} size={20} class="ring-2 ring-(--post-card-ring)" />)}
                 </span>
-                <span class="text-foreground">{authors.length > 2 ? `${authors[0]?.name}, ${authors[1]?.name}, and ${authors.length - 2} more` : authors.map((person) => person.name).join(", ")}</span>
+                <span class="text-foreground">{authors.length > 2 ? tCount("authorsAndMore", authors.length - 2, { first: authors[0]?.name ?? "", second: authors[1]?.name ?? "" }) : authors.map((person) => person.name).join(", ")}</span>
               </a>
             )}
-            {minutes !== undefined && authors.length > 0 && <span aria-hidden="true">·</span>}
-            {minutes !== undefined && <span>{minutes} min read</span>}
+            {minutes !== undefined && <span class="whitespace-nowrap">{t("minRead", { minutes })}</span>}
           </div>
         )}
       </div>
@@ -157,7 +154,7 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       {framed && (
         <div class="image-outline overflow-hidden rounded-lg bg-muted">
           {image ? (
-            <img src={image} alt={entry.data.imageAlt ?? ""} loading={priority ? "eager" : "lazy"} class="aspect-[1200/630] w-full object-cover transition-transform duration-300 ease-[var(--ease-emphasized)] group-hover:scale-[1.015]" />
+            <img data-notra-image src={image} alt={entry.data.imageAlt ?? ""} loading={priority ? "eager" : "lazy"} fetchpriority={priority ? "high" : undefined} class="aspect-[1200/630] w-full object-cover transition-transform duration-300 ease-[var(--ease-emphasized)] group-hover:scale-[1.015]" />
           ) : (
             <div aria-hidden="true" class="post-placeholder flex aspect-[1200/630] w-full items-center justify-center">
               {lightLogo ? (
@@ -174,7 +171,7 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       )}
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex flex-col gap-2.5">
-          {featured && <p class="text-sm font-medium text-primary">Featured</p>}
+          {featured && <p class="text-sm font-medium text-primary">{t("featured")}</p>}
           <Heading
             class:list={[
               titleClass,
@@ -189,18 +186,16 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
           <TagList tags={tags} overlay class="pt-0.5" />
         </div>
         {hasMeta && (
-          <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
+          <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
             {author && (
               <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
                 <AuthorAvatar author={author} size={20} />
                 <span>{author.name}</span>
               </a>
             )}
-            {author && show.date && <span aria-hidden="true">·</span>}
-            {show.date && <time datetime={isoDate(entry.data.date)}>{formatDate(entry.data.date)}</time>}
-            {minutes !== undefined && (author || show.date) && <span aria-hidden="true">·</span>}
-            {minutes !== undefined && <span>{minutes} min read</span>}
-            {entry.data.draft && <span class="text-warning">· Draft</span>}
+            {show.date && <time datetime={isoDate(entry.data.date)} class="whitespace-nowrap">{formatDate(entry.data.date)}</time>}
+            {minutes !== undefined && <span class="whitespace-nowrap">{t("minRead", { minutes })}</span>}
+            {entry.data.draft && <span class="whitespace-nowrap text-warning">{t("draft")}</span>}
           </div>
         )}
       </div>

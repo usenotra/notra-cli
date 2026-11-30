@@ -3,13 +3,13 @@ import type { BlogEntry } from "../types/entries";
 import { excerpt } from "../utils/excerpt";
 import { tagSlug } from "../utils/tags";
 import { blogOptions } from "./options";
-import { collectTags, entryTags } from "./tags";
+import { collectTags, entryTagNames, entryTags, tagName } from "./tags";
 
 export function blogSearchText(entry: BlogEntry): string {
   return [
     entry.data.title,
     entry.data.description ?? excerpt(entry.body),
-    ...(entry.data.tags ?? []),
+    ...entryTagNames(entry),
   ].join(" ");
 }
 
@@ -29,7 +29,7 @@ export function blogCategories(entries: BlogEntry[]): BlogCategory[] {
     const slug = tagSlug(name);
     if (used.has(slug) && !seen.has(slug)) {
       seen.add(slug);
-      categories.push({ name, slug });
+      categories.push({ name: tagName(name), slug });
     }
   }
   return categories;

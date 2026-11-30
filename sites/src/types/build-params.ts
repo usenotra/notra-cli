@@ -21,10 +21,13 @@ export interface SiteConsentAnalytics {
     replay?: SiteDatabuddy["replay"];
     options: Record<string, unknown>;
   };
+  datafast?: { src: string; attributes: Record<string, string> };
   gtag?: { id: string };
+  onedollarstats?: { src: string; attributes: Record<string, string> };
   posthog?: { id: string; apiHost: string; disableSessionRecording: boolean };
   plausible?: { domain: string; scriptUrl?: string };
   rybbit?: { src: string; attributes: Record<string, string> };
+  simpleAnalytics?: { src: string; attributes: Record<string, string> };
   umami?: { websiteId: string; scriptUrl?: string; hostUrl?: string };
 }
 
@@ -64,11 +67,57 @@ export interface SiteConsentParams {
   options: SiteConsentOptions;
 }
 
+/** A section built in one language: the site's own, or a translation. */
+export interface BuildUnit {
+  area: "blog" | "changelog";
+  mount: string;
+  /** The language tag, like `de` or `pt-BR`. */
+  language: string;
+  /** The URL segment of a translation, like `pt-br`; absent for the site's language. */
+  segment?: string;
+}
+
+/** A translated page, for hreflang links, the language switcher and the sitemap. */
+export interface BuildTranslatedPage {
+  area: "blog" | "changelog";
+  slug: string;
+  language: string;
+  segment: string;
+  /** YYYY-MM-DD of the translation's `updated`, else the original's date. */
+  lastModified: string;
+  /** Listed and indexed: not a draft, hidden or noindex. */
+  indexable: boolean;
+  /** Reachable at its URL but not listed, like its original. */
+  hidden: boolean;
+}
+
+export interface BuildTranslations {
+  /** Every built section in every language, the site's own first. */
+  units: BuildUnit[];
+  pages: BuildTranslatedPage[];
+}
+
 export interface BuildParams {
   area: "blog" | "changelog";
   mount: string;
+  /**
+   * The URL segment of the translation this build renders, like `de`; absent
+   * when it renders the site's own language. `config.language` is the
+   * translation's language then.
+   */
+  segment?: string;
+  /** The section's own path, where its public files are served, also for its translations. */
+  assetMount?: string;
+  /**
+   * Sections with listed pages in the site's language. A translation's build
+   * only loads its own language, so this tells it which sections to link to.
+   */
+  siteAreas?: ("blog" | "changelog")[];
+  translations?: BuildTranslations;
   publicOrigin: string;
   hostingDomain?: string;
+  /** Host of the website the site belongs to, from the project's Brand Identity. */
+  websiteHost?: string;
   siteId: string;
   deploymentId: string;
   noindex: boolean;

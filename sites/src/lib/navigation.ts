@@ -7,11 +7,13 @@ import type {
   ResolvedDropdown,
   ResolvedLink,
 } from "../types/navigation";
+import { defaultAreaTitle } from "../utils/area-titles";
 import { socialFaviconHost } from "../utils/favicons";
 import { brandIcon, lucideIcon } from "../utils/icons";
 import { resolveNavbarAreas } from "../utils/navbar-areas";
 import { listedAreas } from "./entries";
 import { config, href, params } from "./params";
+import { sectionMount } from "./translations";
 
 function plainLink(link: PlainLink): ResolvedLink {
   return {
@@ -50,8 +52,18 @@ export async function navbarAreas() {
   return resolveNavbarAreas(
     config.navbar.areas,
     config.navbar.areas === undefined ? await listedAreas() : [],
-    { ...params.mounts, [params.area]: href() },
-    params.area
+    {
+      ...params.mounts,
+      ...Object.fromEntries(
+        (["blog", "changelog"] as const).map((area) => [
+          area,
+          params.mounts[area] && sectionMount(area),
+        ])
+      ),
+      [params.area]: href(),
+    },
+    params.area,
+    (area) => defaultAreaTitle(config, area)
   );
 }
 

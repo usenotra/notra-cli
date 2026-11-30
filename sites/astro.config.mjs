@@ -18,6 +18,10 @@ const params = JSON.parse(readFileSync(paramsPath, "utf8"));
 const ASTRO_VIRTUAL_MODULE = /\.astro\?astro&/;
 const SITE_STYLESHEET = /\.css$/i;
 const DEV_CSS_AREA_QUERY = "notra-area";
+// Each section and translation builds into its own folder.
+const unitKey = params.segment
+  ? `${params.area}.${params.segment}`
+  : params.area;
 const publicFiles = new Set(params.publicFiles);
 const srcDir = process.env.NOTRA_DEV_ROOT
   ? resolve(process.env.NOTRA_DEV_ROOT, "src")
@@ -43,7 +47,7 @@ async function consentIntegrations() {
     return [];
   }
   const { default: c15t, hosted, local } = await import("@c15t/astro");
-  const assets = `${params.mount.replace(/\/$/, "")}/_notra/assets`;
+  const assets = `${(params.assetMount ?? params.mount).replace(/\/$/, "")}/_notra/assets`;
   return [
     c15t({
       ...consent.options,
@@ -62,14 +66,40 @@ async function consentIntegrations() {
     }),
   ];
 }
+const languageClass = {
+  name: "notra-language-class",
+  pre(node) {
+    this.addClassToHast(node, `language-${this.options.lang}`);
+  },
+};
+
 const smartQuotes = params.config.styling?.smartQuotes !== false;
+
+// A table wider than the text column scrolls in its own box instead of widening the page.
+const tableScroll = {
+  name: "notra-table-scroll",
+  element: {
+    filter: ["table"],
+    visit(node, ctx) {
+      ctx.wrapNode(node, {
+        type: "element",
+        tagName: "div",
+        // Focusable so keyboard readers can scroll it in browsers that don't focus scroll boxes, like Safari.
+        properties: { className: ["table-scroll"], tabIndex: 0 },
+        children: [],
+      });
+    },
+  },
+};
 
 const markdownFeatures = {
   name: "notra-markdown-features",
   hooks: {
     "astro:config:setup": ({ config }) => {
-      // Satteri reads its features lazily, so this covers .md and .mdx.
-      config.markdown.processor.options.features.smartPunctuation = smartQuotes;
+      // Satteri reads its options lazily, so this covers .md and .mdx.
+      const { options } = config.markdown.processor;
+      options.features.smartPunctuation = smartQuotes;
+      options.hastPlugins.push(tableScroll);
     },
   },
 };
@@ -78,9 +108,9 @@ export default defineConfig({
   site: params.publicOrigin,
   srcDir,
   base: params.mount,
-  outDir: resolve(workDir, "out", params.area),
+  outDir: resolve(workDir, "out", unitKey),
   publicDir: resolve(siteDir, "public"),
-  cacheDir: resolve(workDir, "cache", params.area),
+  cacheDir: resolve(workDir, "cache", unitKey),
   trailingSlash: "ignore",
   build: {
     format: "directory",
@@ -91,7 +121,13 @@ export default defineConfig({
   telemetry: false,
   integrations: [
     markdownFeatures,
-    mdx({ shikiConfig: { themes: shikiThemes, wrap: false } }),
+    mdx({
+      shikiConfig: {
+        themes: shikiThemes,
+        wrap: false,
+        transformers: [languageClass],
+      },
+    }),
     ...(params.hasReactComponents || consent
       ? [(await import("@astrojs/react")).default()]
       : []),
@@ -101,10 +137,11 @@ export default defineConfig({
     shikiConfig: {
       themes: { light: "github-light", dark: "github-dark" },
       wrap: true,
+      transformers: [languageClass],
     },
   },
   vite: {
-    cacheDir: resolve(workDir, "cache", "vite", params.area),
+    cacheDir: resolve(workDir, "cache", "vite", unitKey),
     plugins: [
       tailwindcss(),
       ...(process.env.NOTRA_DEV_ROOT

@@ -9,6 +9,7 @@ import AreaHero from "./AreaHero.astro";
 import ChangelogEntry from "./ChangelogEntry.astro";
 import ChangelogMinimap from "./ChangelogMinimap.astro";
 import SiteSlot from "./SiteSlot.astro";
+import { t } from "../lib/i18n";
 
 const entries = await getChangelogEntries();
 const { layout, minimap: showMinimap = true } = changelogOptions;
@@ -27,7 +28,7 @@ const minimap = timeline && showMinimap
   <ChangelogMinimap items={minimap} />
   {
     entries.length === 0 ? (
-      <p class="mt-12 text-sm text-muted-foreground">Nothing shipped yet. Add an .mdx file to changelog/ and push.</p>
+      <p class="mt-12 text-sm text-muted-foreground">{t("nothingShipped")}</p>
     ) : (
       <div
         class:list={[

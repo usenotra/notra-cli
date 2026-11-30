@@ -1,5 +1,6 @@
 ---
 import type { ChangelogMinimapProps as Props } from "../types/entries";
+import { t } from "../lib/i18n";
 
 // Port of the chat minimap from the Notra UI registry: one line per entry, the entry being read is lit,
 // hovering grows the line (and its neighbours a little) and opens one shared preview card.
@@ -11,17 +12,17 @@ const chevron = "M.75 5.25 5 1l4.25 4.25";
 {
   items.length > 1 && (
     <div class="changelog-minimap" data-minimap>
-      <button type="button" class="changelog-minimap-nav" data-minimap-nav="-1" aria-label="Previous entry">
+      <button type="button" class="changelog-minimap-nav" data-minimap-nav="-1" aria-label={t("previousEntry")}>
         <svg aria-hidden="true" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d={chevron} /></svg>
       </button>
-      <nav aria-label="Changelog entries" class="changelog-minimap-rail" data-minimap-rail>
+      <nav aria-label={t("changelogEntries")} class="changelog-minimap-rail" data-minimap-rail>
         {items.map((item) => (
           <a href={`#${item.anchor}`} class="changelog-minimap-item" data-minimap-item data-title={item.title} data-date={item.date} data-description={item.description}>
             <span class="sr-only">{item.title}</span>
           </a>
         ))}
       </nav>
-      <button type="button" class="changelog-minimap-nav" data-minimap-nav="1" aria-label="Next entry">
+      <button type="button" class="changelog-minimap-nav" data-minimap-nav="1" aria-label={t("nextEntry")}>
         <svg aria-hidden="true" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="rotate-180"><path d={chevron} /></svg>
       </button>
       <div class="changelog-minimap-card" data-minimap-card aria-hidden="true">

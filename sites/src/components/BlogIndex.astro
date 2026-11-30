@@ -11,6 +11,7 @@ import BlogEmpty from "./BlogEmpty.astro";
 import CategoryBar from "./CategoryBar.astro";
 import PostCard from "./PostCard.astro";
 import SiteSlot from "./SiteSlot.astro";
+import { t } from "../lib/i18n";
 
 const entries = await getBlogEntries();
 const { layout, featured: featuredSetting } = blogOptions;
@@ -106,7 +107,7 @@ const searchTextOf = (entry: (typeof entries)[number]) => (blogOptions.search ? 
   {
     filterable && (
       <p data-category-empty hidden class="w-full max-w-(--layout-index) py-16 text-center text-sm text-muted-foreground">
-        <span data-category-name>No posts in this category yet.</span>
+        <span data-category-name>{t("noPostsInCategory")}</span>
       </p>
     )
   }

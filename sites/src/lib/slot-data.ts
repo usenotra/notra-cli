@@ -12,6 +12,7 @@ import { authorSocialLabel } from "../utils/author-social-label";
 import { excerpt } from "../utils/excerpt";
 import { authorsOf } from "./authors";
 import { formatDate } from "./dates";
+import { language } from "./i18n";
 import {
   absoluteUrl,
   areaDescription,
@@ -20,6 +21,7 @@ import {
   href,
   params,
 } from "./params";
+import { entryTagNames } from "./tags";
 
 function slotSite(): SlotSite {
   return { name: config.name, description: config.description };
@@ -37,7 +39,7 @@ export function slotArea(): SlotArea {
 }
 
 export function slotCommonData(): SlotCommonData {
-  return { site: slotSite(), area: slotArea() };
+  return { site: slotSite(), area: slotArea(), language };
 }
 
 export function slotPost(
@@ -49,7 +51,7 @@ export function slotPost(
     title: entry.data.title,
     description: entry.data.description ?? excerpt(entry.body),
     date: formatDate(entry.data.date),
-    tags: entry.data.tags,
+    tags: entryTagNames(entry),
     authors: authors.map((author) => ({
       name: author.name,
       title: author.title,

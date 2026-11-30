@@ -17,7 +17,7 @@ export const onRequest = defineMiddleware(async (_context, next) => {
   const html = await response.clone().text();
   const rewritten = rewritePublicAssetUrls(
     html,
-    params.mount,
+    params.assetMount ?? params.mount,
     new Set(params.publicFiles)
   );
   if (rewritten === html) {
