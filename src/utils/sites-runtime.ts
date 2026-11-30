@@ -1,8 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,10 +10,10 @@ import { Errors } from '../cli/core';
 import {
   NOTRA_SITES_CACHE_DIR_ENV_VAR,
   NOTRA_SITES_RUNTIME_ENV_VAR,
-  SITES_PROBE_PACKAGE,
   SITES_READY_FILE,
 } from '../constants/sites';
 import type { SitesRuntimeResult } from '../types/sites';
+import { satisfiesRange } from './version-range';
 
 function packageRoot(): string {
   let directory = dirname(fileURLToPath(import.meta.url));
@@ -34,13 +33,34 @@ function shippedSitesDir(): string {
   return sites;
 }
 
-function hasToolchain(sitesDir: string): boolean {
-  try {
-    createRequire(join(sitesDir, 'package.json')).resolve(SITES_PROBE_PACKAGE);
-    return true;
-  } catch {
-    return false;
+function installedVersion(fromDir: string, name: string): string | null {
+  let directory = fromDir;
+  while (true) {
+    const manifest = join(directory, 'node_modules', name, 'package.json');
+    if (existsSync(manifest)) {
+      try {
+        const { version } = JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown };
+        return typeof version === 'string' ? version : null;
+      } catch {
+        return null;
+      }
+    }
+    const parent = dirname(directory);
+    if (parent === directory) return null;
+    directory = parent;
   }
+}
+
+export function hasToolchain(sitesDir: string, dependencies: Record<string, string>): boolean {
+  return Object.entries(dependencies).every(([name, range]) => {
+    const version = installedVersion(sitesDir, name);
+    return version !== null && satisfiesRange(version, range);
+  });
+}
+
+async function readSitesDependencies(sitesDir: string): Promise<Record<string, string>> {
+  const manifest = JSON.parse(await readFile(join(sitesDir, 'manifest.json'), 'utf8')) as { added?: Record<string, string> };
+  return sitesDependencies(manifest);
 }
 
 export function sitesCacheRoot(): string {
@@ -88,9 +108,7 @@ function runInstaller(cwd: string): Promise<void> {
   });
 }
 
-async function installToolchain(sitesDir: string): Promise<string> {
-  const manifest = JSON.parse(await readFile(join(sitesDir, 'manifest.json'), 'utf8')) as { added?: Record<string, string> };
-  const dependencies = sitesDependencies(manifest);
+async function installToolchain(sitesDir: string, dependencies: Record<string, string>): Promise<string> {
   const target = join(sitesCacheRoot(), await toolchainKey(sitesDir, dependencies));
   if (existsSync(join(target, SITES_READY_FILE))) return target;
 
@@ -106,11 +124,12 @@ async function installToolchain(sitesDir: string): Promise<string> {
     }, null, 2)}\n`);
     await runInstaller(staging);
     await writeFile(join(staging, SITES_READY_FILE), `${new Date().toISOString()}\n`);
-    if (existsSync(target)) await rm(target, { recursive: true, force: true });
-    try {
-      await rename(staging, target);
-    } catch (error) {
-      if (!existsSync(join(target, SITES_READY_FILE))) throw error;
+    if (!existsSync(join(target, SITES_READY_FILE))) {
+      try {
+        await rename(staging, target);
+      } catch (error) {
+        if (!existsSync(join(target, SITES_READY_FILE))) throw error;
+      }
     }
   } finally {
     await rm(staging, { recursive: true, force: true });
@@ -122,7 +141,8 @@ export async function sitesRuntimePath(): Promise<string> {
   const override = process.env[NOTRA_SITES_RUNTIME_ENV_VAR];
   if (override) return resolve(override);
   const sitesDir = shippedSitesDir();
-  const toolchain = hasToolchain(sitesDir) ? sitesDir : await installToolchain(sitesDir);
+  const dependencies = await readSitesDependencies(sitesDir);
+  const toolchain = hasToolchain(sitesDir, dependencies) ? sitesDir : await installToolchain(sitesDir, dependencies);
   return join(toolchain, 'dist', 'cli.mjs');
 }
 
