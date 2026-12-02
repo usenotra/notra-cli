@@ -1,0 +1,179 @@
+import { expect, test } from 'bun:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { stripVTControlCharacters } from 'node:util';
+import { renderTrafficWatch } from '../utils/traffic-watch-chart';
+import { loadTrafficSnapshot, utcDay } from '../utils/traffic-watch-data';
+import { HttpClient } from '../lib/http-client';
+import { readCliProcess } from '../utils/cli-test';
+
+const cli = ['bun', 'src/run.ts', 'geo', 'traffic', 'watch', 'project_demo'];
+const now = new Date('2026-12-02T23:42:00Z');
+
+test('watch requires a terminal before attempting authentication', async () => {
+  const result = await readCliProcess(Bun.spawn(cli, { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }));
+  expect(result.code).toBe(2);
+  expect(JSON.parse(result.stdout).error).toContain('requires an interactive terminal');
+  expect(result.stderr).toBe('');
+});
+
+test('requests daily UTC windows, aggregates AI sources, and distinguishes unconfigured analytics', async () => {
+  const seen: string[] = [];
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0,
+    fetch(request) {
+      const url = new URL(request.url);
+      seen.push(url.pathname + url.search);
+      if (url.pathname.endsWith('/mcp')) return Response.json({ configured: false });
+      if (url.pathname.endsWith('/web')) return Response.json({ configured: true, points: [] });
+      return Response.json({
+        configured: true,
+        points: [
+          { day: '2026-12-02', visitorType: 'crawler', visits: 11 },
+          { day: '2026-12-02', visitorType: 'crawler', visits: 8 },
+          { day: '2026-12-02', visitorType: 'ai_referral', visits: 3 },
+          { day: '2026-12-02', visitorType: 'human', visits: 150 },
+          { day: '2026-11-24', visitorType: 'crawler', visits: 900 },
+        ],
+      });
+    },
+  });
+  try {
+    const client = new HttpClient({ baseUrl: server.url.href });
+    const { signal } = new AbortController();
+    const ai = await loadTrafficSnapshot(client, 'project_demo', 'ai', 7, signal, now);
+    expect(ai.points).toHaveLength(7);
+    expect(ai.points[0]).toEqual({ day: '2026-11-26', primary: 0, secondary: 0 });
+    expect(ai.points[6]).toEqual({ day: '2026-12-02', primary: 19, secondary: 3 });
+    const web = await loadTrafficSnapshot(client, 'project_demo', 'web', 14, signal, now);
+    expect(web.configured).toBe(true);
+    expect(web.points).toHaveLength(14);
+    expect(web.points.every((point) => point.primary === 0)).toBe(true);
+    const mcp = await loadTrafficSnapshot(client, 'project_demo', 'mcp', 7, signal, now);
+    expect(mcp).toMatchObject({ configured: false, points: [] });
+    expect(seen).toEqual([
+      '/v1/projects/project_demo/geo/traffic/overview?from=2026-11-26&to=2026-12-02',
+      '/v1/projects/project_demo/geo/traffic/web?from=2026-11-19&to=2026-12-02',
+      '/v1/projects/project_demo/geo/traffic/mcp?from=2026-11-26&to=2026-12-02',
+    ]);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test('renders a fitted chart, highlights a partial day, and does not mislabel a stale day at midnight', () => {
+  const points = Array.from({ length: 14 }, (_, i) => ({
+    day: utcDay(new Date(Date.UTC(2026, 10, 19 + i))),
+    primary: 100 + i * 11,
+    secondary: 50 + i,
+  }));
+  for (const chart of ['signal', 'bars'] as const) {
+    const screen = {
+      projectId: 'a'.repeat(100), source: 'web', days: 14, chart,
+      status: 'Live', width: 42, height: 17, now,
+      snapshot: { configured: true, points, fetchedAt: now },
+    } as const;
+    const frame = stripVTControlCharacters(renderTrafficWatch(screen));
+    expect(frame).toContain('243 views today (partial)');
+    expect(frame).toContain('Dec 2 · Partial  Views 243  Visitors 63');
+    expect(frame).toMatch(chart === 'signal' ? /[\u2801-\u28ff]/ : /[▁-█]/);
+    const lines = frame.split('\r\n');
+    expect(lines.every((line) => line.length < screen.width)).toBe(true);
+    expect(lines.length).toBeLessThan(screen.height);
+    const stale = renderTrafficWatch({ ...screen, now: new Date('2026-12-03T00:01:00Z'), status: 'Stale' });
+    expect(stale).not.toContain('today');
+    expect(stale).not.toContain('Partial');
+    expect(stale).toContain('Dec 2');
+  }
+});
+
+const ptyTest = process.platform === 'win32' ? test.skip : test;
+ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and restores the screen', async () => {
+  let webRequests = 0;
+  let mcpRequests = 0;
+  const requests: URL[] = [];
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0,
+    fetch(request) {
+      const url = new URL(request.url);
+      requests.push(url);
+      const day = url.searchParams.get('to')!;
+      if (url.pathname.endsWith('/web')) {
+        webRequests++;
+        if (webRequests === 2) return Response.json({ error: 'Synthetic outage' }, { status: 503 });
+        return Response.json({ configured: true, points: [{ day, views: webRequests === 1 ? 716 : 735, visitors: 388 }] });
+      }
+      if (url.pathname.endsWith('/overview')) {
+        return Response.json({ configured: true, points: [{ day, visitorType: 'crawler', visits: 221 }] });
+      }
+      mcpRequests++;
+      if (mcpRequests > 1) return Response.json({ error: 'Rate limited' }, { status: 429, headers: { 'Retry-After': '120' } });
+      return Response.json({ configured: true, daily: [{ day, toolsCall: 245, errors: 8 }] });
+    },
+  });
+  const decoder = new TextDecoder();
+  let output = '';
+  await using terminal = new Bun.Terminal({
+    cols: 100, rows: 32,
+    data(_, bytes) { output += decoder.decode(bytes, { stream: true }); },
+  });
+  const child = Bun.spawn([...cli, '--base-url', server.url.href, '--poll-interval', '5'], {
+    terminal,
+    env: { ...process.env, NOTRA_API_KEY: 'test_key', NO_COLOR: '1', TERM: 'xterm-256color' },
+  });
+  const screen = () => stripVTControlCharacters(output.split('\x1b[H').at(-1) ?? '');
+  async function waitForFrame(text: string | RegExp, timeout = 3500) {
+    const end = Date.now() + timeout;
+    while (!(typeof text === 'string' ? screen().includes(text) : text.test(screen()))) {
+      if (Date.now() >= end) throw new Error(`No "${text}" in screen: ${screen()}`);
+      await sleep(20);
+    }
+  }
+  try {
+    await waitForFrame('716 views today (partial)');
+    expect(output).toContain('\x1b[?1049h\x1b[?25l');
+    expect(output.replace(/\x1b\[[\d;]*m/g, '')).toContain('716 views today (partial)\x1b[K');
+    terminal.write('r');
+    await waitForFrame('Notra API HTTP 503');
+    expect(screen()).toContain('Stale');
+    expect(screen()).toContain('716 views today (partial)');
+    await waitForFrame('735 views today (partial)', 6500);
+
+    terminal.write('p');
+    await waitForFrame('Paused');
+    terminal.write('2');
+    await waitForFrame('221 crawler visits today (partial)');
+    expect(screen()).toContain('Paused');
+    terminal.write('\x1b[D');
+    await waitForFrame('Crawler visits 0');
+    terminal.write('d');
+    await waitForFrame('7d · signal');
+    await waitForFrame('221 crawler visits today (partial)');
+    const lastWindow = requests.at(-1)!.searchParams;
+    expect(Date.parse(lastWindow.get('to')!) - Date.parse(lastWindow.get('from')!)).toBe(6 * 86_400_000);
+
+    terminal.write('3');
+    await waitForFrame('245 tool calls today (partial)');
+    terminal.write('r');
+    await waitForFrame('Notra API rate limit');
+    terminal.write('pr');
+    await waitForFrame(/Next in (?:11[5-9]|120)s/);
+    terminal.write('1r');
+    await waitForFrame('No data loaded');
+    expect(webRequests).toBe(3);
+    expect(mcpRequests).toBe(2);
+
+    terminal.resize(35, 12);
+    child.kill('SIGWINCH');
+    await waitForFrame('Enlarge terminal');
+    terminal.resize(100, 32);
+    child.kill('SIGWINCH');
+    await waitForFrame('No data loaded');
+    terminal.write('q');
+    expect(await child.exited).toBe(0);
+    expect(output).toContain('\x1b[?25h\x1b[?1049l');
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    await child.exited;
+    server.stop(true);
+  }
+}, 18000);
