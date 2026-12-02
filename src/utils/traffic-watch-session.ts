@@ -29,7 +29,7 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
   let selectedDay: string | undefined;
   let issue: string | undefined;
   let nextAt: number | undefined;
-  let rateLimitUntil = 0;
+  let cooldown: { until: number; message: string } | undefined;
   let failures = 0;
   let paused = false;
   let previousFrame = '';
@@ -51,12 +51,13 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
 
   const refresh = async () => {
     if (request || stopping.signal.aborted) return;
-    if (Date.now() < rateLimitUntil) {
-      issue ??= 'Notra API rate limit';
-      nextAt = rateLimitUntil;
+    if (cooldown && Date.now() < cooldown.until) {
+      issue = cooldown.message;
+      nextAt = cooldown.until;
       render();
       return;
     }
+    cooldown = undefined;
     const active = new AbortController();
     request = active;
     nextAt = undefined;
@@ -72,14 +73,17 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
     } catch (error) {
       if (request !== active) return;
       const now = Date.now();
-      const problem = refreshProblem(error, now);
+      const problem = refreshProblem(error);
       issue = problem.message;
       if (problem.retry) {
         const backoff = Math.min(intervalMs * 2 ** failures++, Math.max(intervalMs, 300_000));
-        if (error instanceof ApiError && error.statusCode === 429) {
-          rateLimitUntil = Math.max(now + backoff, problem.retryAt ?? 0);
+        const hint = problem.retryAfter?.trim() ?? '';
+        const retryAt = /^\d+$/.test(hint) ? now + Number(hint) * 1000 : Date.parse(hint);
+        const validHint = Number.isFinite(retryAt);
+        nextAt = Math.max(now + backoff, validHint ? retryAt : 0);
+        if (validHint || ((error instanceof ApiError || error instanceof TokenRefreshError) && error.statusCode === 429)) {
+          cooldown = { until: nextAt, message: problem.message };
         }
-        nextAt = Math.max(now + backoff, rateLimitUntil);
       }
     } finally {
       if (request === active) {
@@ -122,7 +126,7 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
     if (key.name === 'p') {
       paused = !paused;
       if (paused) cancelRefresh();
-      else if (nextAt !== undefined || !issue) void refresh();
+      else void refresh();
       render();
       return;
     }
@@ -174,14 +178,10 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
   }
 }
 
-function refreshProblem(error: unknown, now: number): { message: string; retry?: boolean; retryAt?: number } {
+function refreshProblem(error: unknown): { message: string; retry?: boolean; retryAfter?: string } {
   if (error instanceof ApiError) {
     const status = error.statusCode;
-    if (status === 429) {
-      const until = error.retryAfter?.trim();
-      const retryAt = until && /^\d+$/.test(until) ? now + Number(until) * 1000 : Date.parse(until ?? '');
-      return { message: 'Notra API rate limit', retry: true, retryAt: Number.isFinite(retryAt) ? retryAt : undefined };
-    }
+    if (status === 429) return { message: 'Notra API rate limit', retry: true, retryAfter: error.retryAfter };
     if (status === 403) {
       const message = error.message.trim().toLowerCase();
       if (message.startsWith(WEB_ANALYTICS_UNAVAILABLE_PREFIX)) return { message: 'Web analytics requires beta access' };
@@ -190,7 +190,12 @@ function refreshProblem(error: unknown, now: number): { message: string; retry?:
     }
     if (status === 401) return { message: 'Notra rejected the credentials' };
     if (status === 404) return { message: 'Project or analytics source not found' };
-    return { message: `Notra API HTTP ${status}`, retry: status === 408 || status >= 500 };
+    return { message: `Notra API HTTP ${status}`, retry: retryableStatus(status), retryAfter: error.retryAfter };
+  }
+  if (error instanceof TokenRefreshError && error.code !== 'invalid_grant' && (
+    retryableStatus(error.statusCode) || ['server_error', 'temporarily_unavailable'].includes(error.code)
+  )) {
+    return { message: 'Notra sign-in temporarily unavailable', retry: true, retryAfter: error.retryAfter };
   }
   if (error instanceof MissingApiKeyError || error instanceof SessionExpiredError || error instanceof TokenRefreshError) {
     return { message: 'Check credentials or run notra auth login' };
@@ -199,4 +204,8 @@ function refreshProblem(error: unknown, now: number): { message: string; retry?:
   if (error instanceof Error && error.name === 'TimeoutError') return { message: 'Request timed out', retry: true };
   if (error instanceof ApiResponseDecodeError) return { message: 'Invalid analytics response' };
   return { message: 'Could not refresh analytics' };
+}
+
+function retryableStatus(status: number | undefined): boolean {
+  return status === 408 || status === 429 || (status !== undefined && status >= 500);
 }

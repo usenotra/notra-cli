@@ -37,7 +37,6 @@ export function renderTrafficWatch(screen: TrafficScreen): string {
   const selected = points.findIndex((p) => p.day === selectedDay);
   const focus = selected < 0 ? points.length - 1 : selected;
   const point = points[focus];
-  const chartHeight = Math.min(22, Math.round(width / 6), screen.height - 11);
   const separator = chalk.gray('─'.repeat(width));
   const empty = !snapshot
     ? (screen.issue ? 'No data loaded' : 'Waiting for analytics…')
@@ -51,6 +50,10 @@ export function renderTrafficWatch(screen: TrafficScreen): string {
   const pauseAction = screen.status.startsWith('Paused') ? 'resume' : 'pause';
   const control = `← → day   d range   r refresh   p ${pauseAction}   q quit`;
   const controls = control.length <= width ? [control] : ['← → day  d range  r refresh', 'p pause/resume  q quit'];
+  const readout = point ? fitReadout(point, labels, today, width) : [''];
+  const chartHeight = Math.min(22, Math.round(width / 6), screen.height - 8 - controls.length - readout.length);
+  const primary = latest ? number.format(latest.primary) : '';
+  const unit = latest ? `${labels.primary.toLowerCase()} ${latest.day === today ? 'today (partial)' : formatDay(latest.day)}` : '';
 
   return [
     chalk.bold(sides(title, trimProject(screen.projectId, width - title.length - 2))),
@@ -61,15 +64,28 @@ export function renderTrafficWatch(screen: TrafficScreen): string {
     screen.issue ? chalk.yellow(status) : live ? chalk.green('●') + chalk.dim(status.slice(1)) : chalk.dim(status),
     separator,
     latest
-      ? chalk.bold(number.format(latest.primary)) + ' ' + chalk.dim(`${labels.primary.toLowerCase()} ${latest.day === today ? 'today (partial)' : formatDay(latest.day)}`)
+      ? chalk.bold(primary.length + unit.length + 1 <= width ? primary : compact.format(latest.primary)) + ' ' + chalk.dim(unit)
       : chalk.bold(labels.primary),
     ...(empty ? ['', chalk.dim(trim(empty)), ''] : plot(points.map((p) => p.primary), points.map((p) => p.day), focus, width, chartHeight, screen.chart)),
-    point
-      ? trim(`${formatDay(point.day)}${point.day === today ? ' · Partial' : ''}  ${labels.primary} ${number.format(point.primary)}  ${labels.secondary} ${number.format(point.secondary)}`)
-      : '',
+    ...readout,
     separator,
     ...controls.map((line) => chalk.dim(line)),
   ].join('\r\n');
+}
+
+function fitReadout(
+  point: TrafficSnapshot['points'][number],
+  labels: { primary: string; secondary: string },
+  today: string,
+  width: number,
+): string[] {
+  const date = formatDay(point.day) + (point.day === today ? ' · Partial' : '');
+  const primary = `${labels.primary} ${number.format(point.primary)}`;
+  const secondary = `${labels.secondary} ${number.format(point.secondary)}`;
+  const counts = `${primary}  ${secondary}`;
+  const oneLine = `${date}  ${counts}`;
+  if (oneLine.length <= width) return [oneLine];
+  return counts.length <= width ? [date, counts] : [date, primary, secondary];
 }
 
 function trimProject(projectId: string, width: number): string {
@@ -84,10 +100,12 @@ function plot(values: number[], days: string[], focus: number, width: number, ro
   const at = (i: number) => style === 'bars'
     ? Math.floor((i + 0.5) * cols / values.length)
     : Math.round(i * (cols - 1) / (values.length - 1));
-  const ticks = new Map(Array.from({ length: 5 }, (_, i) => {
-    const n = max * (4 - i) / 4;
+  const tickCount = rows < 5 ? 3 : 5;
+  const ticks = new Map(Array.from({ length: tickCount }, (_, i) => {
+    const fraction = i / (tickCount - 1);
+    const n = max * (1 - fraction);
     const label = compact.format(n);
-    return [Math.round(i * (rows - 1) / 4), label.length > 5 ? n.toExponential(0) : label] as const;
+    return [Math.round(fraction * (rows - 1)), label.length > 5 ? n.toExponential(0) : label] as const;
   }));
   const line = style === 'bars' ? bars(values, max, cols, rows) : signal(values, max, cols, rows);
   const focusCol = at(focus);

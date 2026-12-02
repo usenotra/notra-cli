@@ -36,12 +36,14 @@ export class OAuthAuthorizationError extends Error {
 }
 
 export class TokenRefreshError extends Error {
-  readonly code: string;
-
-  constructor(code: string, description?: string | null) {
+  constructor(
+    readonly code: string,
+    description?: string | null,
+    readonly statusCode?: number,
+    readonly retryAfter?: string,
+  ) {
     super(description ?? `Token refresh failed (${code}).`);
     this.name = 'TokenRefreshError';
-    this.code = code;
   }
 }
 
@@ -155,10 +157,12 @@ export async function refreshWithRefreshToken(
 
   if (!response.ok) {
     const parsed = oauthErrorResponseSchema.safeParse(body);
-    if (parsed.success) {
-      throw new TokenRefreshError(parsed.data.error, parsed.data.error_description);
-    }
-    throw new TokenRefreshError(`http_${response.status}`);
+    throw new TokenRefreshError(
+      parsed.success ? parsed.data.error : `http_${response.status}`,
+      parsed.success ? parsed.data.error_description : undefined,
+      response.status,
+      response.headers.get('retry-after') ?? undefined,
+    );
   }
 
   const authentication = refreshResponseSchema.parse(body);

@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { renderTrafficWatch } from '../utils/traffic-watch-chart';
@@ -83,6 +86,12 @@ test('renders a fitted chart, highlights a partial day, and does not mislabel a 
     expect(stale).not.toContain('today');
     expect(stale).not.toContain('Partial');
     expect(stale).toContain('Dec 2');
+    for (const [source, count] of [['ai', 'AI referrals 63'], ['mcp', 'Errors 63']] as const) {
+      const narrow = stripVTControlCharacters(renderTrafficWatch({ ...screen, source })).split('\r\n');
+      expect(narrow.join('\n')).toContain(count);
+      expect(narrow.every((line) => line.length < screen.width)).toBe(true);
+      expect(narrow.length).toBeLessThan(screen.height);
+    }
   }
 });
 
@@ -90,16 +99,36 @@ const ptyTest = process.platform === 'win32' ? test.skip : test;
 ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and restores the screen', async () => {
   let webRequests = 0;
   let mcpRequests = 0;
+  let oauthRequests = 0;
+  let outageAt = 0;
+  let retryAt = 0;
+  let enterRetry!: () => void;
+  let finishRetry!: () => void;
+  const retryEntered = new Promise<void>((resolve) => { enterRetry = resolve; });
+  const retryReleased = new Promise<void>((resolve) => { finishRetry = resolve; });
   const requests: URL[] = [];
   const server = Bun.serve({
     hostname: '127.0.0.1', port: 0,
-    fetch(request) {
+    async fetch(request) {
       const url = new URL(request.url);
+      if (url.pathname === '/oauth2/token') {
+        oauthRequests++;
+        if (oauthRequests === 1) return Response.json({ error: 'maintenance' }, { status: 503 });
+        return Response.json({ access_token: 'refreshed-access', refresh_token: 'refreshed-test', expires_in: 3600 });
+      }
       requests.push(url);
       const day = url.searchParams.get('to')!;
       if (url.pathname.endsWith('/web')) {
         webRequests++;
-        if (webRequests === 2) return Response.json({ error: 'Synthetic outage' }, { status: 503 });
+        if (webRequests === 2) {
+          outageAt = Date.now();
+          return Response.json({ error: 'Synthetic outage' }, { status: 503, headers: { 'Retry-After': '6' } });
+        }
+        if (webRequests === 3) {
+          retryAt = Date.now();
+          enterRetry();
+          await retryReleased;
+        }
         return Response.json({ configured: true, points: [{ day, views: webRequests === 1 ? 716 : 735, visitors: 388 }] });
       }
       if (url.pathname.endsWith('/overview')) {
@@ -116,10 +145,8 @@ ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and
     cols: 100, rows: 32,
     data(_, bytes) { output += decoder.decode(bytes, { stream: true }); },
   });
-  const child = Bun.spawn([...cli, '--base-url', server.url.href, '--poll-interval', '5'], {
-    terminal,
-    env: { ...process.env, NOTRA_API_KEY: 'test_key', NO_COLOR: '1', TERM: 'xterm-256color' },
-  });
+  const home = await mkdtemp(join(tmpdir(), 'notra-traffic-watch-'));
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: home, NOTRA_API_KEY: undefined, NO_COLOR: '1', TERM: 'xterm-256color' };
   const screen = () => stripVTControlCharacters(output.split('\x1b[H').at(-1) ?? '');
   async function waitForFrame(text: string | RegExp, timeout = 3500) {
     const end = Date.now() + timeout;
@@ -128,15 +155,35 @@ ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and
       await sleep(20);
     }
   }
+  let child: ReturnType<typeof Bun.spawn> | undefined;
   try {
-    await waitForFrame('716 views today (partial)');
+    const config = await readCliProcess(Bun.spawn(['bun', 'src/run.ts', 'config', 'path', '--json'], {
+      env, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+    }));
+    expect(config.code).toBe(0);
+    await writeFile(JSON.parse(config.stdout).path, JSON.stringify({
+      accessToken: 'test-expired', refreshToken: 'test-refresh', accessTokenExpiresAt: 0,
+      authClientId: 'client_test', authIssuer: server.url.origin,
+    }));
+    child = Bun.spawn([...cli, '--base-url', server.url.href, '--poll-interval', '5'], { terminal, env });
+    await waitForFrame('Notra sign-in temporarily unavailable');
+    await waitForFrame('716 views today (partial)', 7000);
+    expect(oauthRequests).toBe(2);
     expect(output).toContain('\x1b[?1049h\x1b[?25l');
     expect(output.replace(/\x1b\[[\d;]*m/g, '')).toContain('716 views today (partial)\x1b[K');
     terminal.write('r');
     await waitForFrame('Notra API HTTP 503');
     expect(screen()).toContain('Stale');
     expect(screen()).toContain('716 views today (partial)');
-    await waitForFrame('735 views today (partial)', 6500);
+    terminal.write('rr');
+    await waitForFrame('Refreshing', 7500);
+    await retryEntered;
+    expect(retryAt - outageAt).toBeGreaterThanOrEqual(5950);
+    terminal.write('p');
+    await waitForFrame('Paused · Stale');
+    terminal.write('p');
+    await waitForFrame('735 views today (partial)');
+    finishRetry();
 
     terminal.write('p');
     await waitForFrame('Paused');
@@ -159,7 +206,7 @@ ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and
     await waitForFrame(/Next in (?:11[5-9]|120)s/);
     terminal.write('1r');
     await waitForFrame('No data loaded');
-    expect(webRequests).toBe(3);
+    expect(webRequests).toBe(4);
     expect(mcpRequests).toBe(2);
 
     terminal.resize(35, 12);
@@ -172,8 +219,10 @@ ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and
     expect(await child.exited).toBe(0);
     expect(output).toContain('\x1b[?25h\x1b[?1049l');
   } finally {
-    if (child.exitCode === null) child.kill('SIGKILL');
-    await child.exited;
+    finishRetry();
+    if (child?.exitCode === null) child.kill('SIGKILL');
+    await child?.exited;
     server.stop(true);
+    await rm(home, { recursive: true, force: true });
   }
-}, 18000);
+}, 26000);
