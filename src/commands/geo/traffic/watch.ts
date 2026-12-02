@@ -35,7 +35,6 @@ export default class GeoTrafficWatch extends NotraCommand {
       });
     }
     await watchTraffic({
-      projectId,
       source: flags.source,
       days: flags.days === '7' ? 7 : 14,
       chart: flags.chart,

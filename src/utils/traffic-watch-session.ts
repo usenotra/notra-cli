@@ -13,7 +13,6 @@ import { trafficSources, type TrafficSnapshot, type TrafficSource, type TrafficW
 import { ApiResponseDecodeError } from './parse-api-response';
 
 type WatchOptions = {
-  projectId: string;
   source: TrafficSource;
   days: TrafficWindow;
   chart: TrafficChart;
@@ -21,7 +20,7 @@ type WatchOptions = {
   load: (source: TrafficSource, days: TrafficWindow, signal: AbortSignal) => Promise<TrafficSnapshot>;
 };
 
-export async function watchTraffic({ projectId, source, days, chart, intervalMs, load }: WatchOptions): Promise<void> {
+export async function watchTraffic({ source, days, chart, intervalMs, load }: WatchOptions): Promise<void> {
   const { stdin, stdout } = process;
   const stopping = new AbortController();
   let request: AbortController | undefined;
@@ -32,16 +31,17 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
   let cooldown: { until: number; message: string } | undefined;
   let failures = 0;
   let paused = false;
+  let showKeys = false;
   let previousFrame = '';
 
   const render = () => {
     if (stopping.signal.aborted) return;
     const now = new Date();
-    const wait = nextAt === undefined ? '' : ` · Next in ${Math.max(1, Math.ceil((nextAt - now.getTime()) / 1000))}s`;
+    const nextIn = paused || nextAt === undefined ? undefined : Math.max(1, Math.ceil((nextAt - now.getTime()) / 1000));
     const state = issue ? (snapshot ? 'Stale' : 'Unavailable') : snapshot ? 'Live' : 'Loading';
-    const status = request ? (snapshot ? 'Refreshing' : 'Loading') : paused ? (issue ? `Paused · ${state}` : 'Paused') : state + wait;
+    const status = request ? (snapshot ? 'Refreshing' : 'Loading') : paused ? (issue ? `Paused · ${state}` : 'Paused') : state;
     const frame = renderTrafficWatch({
-      projectId, source, days, chart, snapshot, selectedDay, status, issue,
+      source, days, chart, snapshot, selectedDay, status, issue, nextIn, showKeys,
       width: stdout.columns || 80, height: stdout.rows || 24, now,
     });
     if (frame === previousFrame) return;
@@ -118,9 +118,16 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
     previousFrame = '';
     render();
   };
-  const onKey = (_input: string, key: Key) => {
+  const onKey = (input: string, key: Key) => {
     if (key.ctrl && key.name === 'c') return onInterrupt();
-    if (key.ctrl || key.meta) return;
+    const reset = key.sequence === '\x1b';
+    if (!reset && (key.ctrl || key.meta)) return;
+    if (input === '?' || reset) {
+      showKeys = !reset && !showKeys;
+      if (reset) selectedDay = undefined;
+      render();
+      return;
+    }
     if (key.name === 'q') return stop();
     if (key.name === 'r') return void refresh();
     if (key.name === 'p') {
@@ -143,6 +150,7 @@ export async function watchTraffic({ projectId, source, days, chart, intervalMs,
     }
     const points = snapshot?.points ?? [];
     if (points.length && (key.name === 'left' || key.name === 'right')) {
+      showKeys = false;
       const current = points.findIndex((point) => point.day === selectedDay);
       const i = (current < 0 ? points.length - 1 : current) + (key.name === 'left' ? -1 : 1);
       selectedDay = points[Math.max(0, Math.min(i, points.length - 1))]?.day;

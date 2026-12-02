@@ -71,11 +71,15 @@ test('renders a fitted chart, highlights a partial day, and does not mislabel a 
   }));
   for (const chart of ['signal', 'bars'] as const) {
     const screen = {
-      projectId: 'a'.repeat(100), source: 'web', days: 14, chart,
+      source: 'web', days: 14, chart, selectedDay: utcDay(now),
       status: 'Live', width: 42, height: 17, now,
       snapshot: { configured: true, points, fetchedAt: now },
     } as const;
     const frame = stripVTControlCharacters(renderTrafficWatch(screen));
+    const minimal = stripVTControlCharacters(renderTrafficWatch({ ...screen, selectedDay: undefined, nextIn: 20 }));
+    expect(minimal).toContain('Web · 14d');
+    expect(minimal).toContain('? keys');
+    expect(minimal).not.toMatch(/Visitors|Updated|Next in|┆|─/);
     expect(frame).toContain('243 views today (partial)');
     expect(frame).toContain('Dec 2 · Partial  Views 243  Visitors 63');
     expect(frame).toMatch(chart === 'signal' ? /[\u2801-\u28ff]/ : /[▁-█]/);
@@ -95,11 +99,10 @@ test('renders a fitted chart, highlights a partial day, and does not mislabel a 
   }
 });
 
-const ptyTest = process.platform === 'win32' ? test.skip : test;
 test('fits axis ticks to a steep but non-round traffic peak', () => {
   for (const chart of ['signal', 'bars'] as const) {
     const frame = stripVTControlCharacters(renderTrafficWatch({
-      projectId: 'project_demo', source: 'ai', chart, days: 7, status: 'Live', now,
+      source: 'ai', chart, days: 7, status: 'Live', now,
       width: 104, height: 27, snapshot: {
         configured: true, fetchedAt: now,
         points: Array.from({ length: 7 }, (_, i) => ({
@@ -108,11 +111,12 @@ test('fits axis ticks to a steep but non-round traffic peak', () => {
         })),
       },
     }));
-    expect(frame.split('\r\n')[5]).toMatch(/^\s*48K /);
-    expect(frame).toContain('12K');
+    expect(frame.split('\r\n')[3]).toMatch(/^\s*48K /);
+    expect(frame).toContain('24K');
   }
 });
 
+const ptyTest = process.platform === 'win32' ? test.skip : test;
 ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and restores the screen', async () => {
   let webRequests = 0;
   let mcpRequests = 0;
@@ -188,6 +192,13 @@ ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and
     expect(oauthRequests).toBe(2);
     expect(output).toContain('\x1b[?1049h\x1b[?25l');
     expect(output.replace(/\x1b\[[\d;]*m/g, '')).toContain('716 views today (partial)\x1b[K');
+    terminal.write('?');
+    await waitForFrame('? hide keys');
+    expect(screen()).toContain('1 Web  2 AI traffic  3 MCP');
+    expect(screen()).toContain('Updated');
+    terminal.write('?');
+    await waitForFrame('? keys');
+    expect(screen()).not.toContain('Updated');
     terminal.write('r');
     await waitForFrame('Notra API HTTP 503');
     expect(screen()).toContain('Stale');
@@ -209,8 +220,10 @@ ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and
     expect(screen()).toContain('Paused');
     terminal.write('\x1b[D');
     await waitForFrame('Crawler visits 0');
+    terminal.write('\x1b');
+    await waitForFrame(/^(?![\s\S]*Crawler visits 0)AI traffic · 14d/);
     terminal.write('d');
-    await waitForFrame('7d · signal');
+    await waitForFrame('AI traffic · 7d');
     await waitForFrame('221 crawler visits today (partial)');
     const lastWindow = requests.at(-1)!.searchParams;
     expect(Date.parse(lastWindow.get('to')!) - Date.parse(lastWindow.get('from')!)).toBe(6 * 86_400_000);

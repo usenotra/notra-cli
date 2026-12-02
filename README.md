@@ -334,9 +334,9 @@ notra geo traffic watch <projectId> --source mcp --chart bars
 
 The chart runs in an interactive terminal and refreshes every 30 seconds
 (`--poll-interval` overrides that). It shows daily UTC counts, so today's
-bucket is partial. Use `1`, `2`, and `3` to switch between Web, AI traffic,
-and MCP, arrow keys to inspect a day, `d` to change the window, `p` to pause,
-`r` to refresh, and `q` to quit. If a refresh fails, the chart keeps the last
+bucket is partial. Press `?` to see the controls and last update. Use `1`, `2`,
+or `3` to switch sources, the arrow keys to inspect a day, and `Esc` to clear
+the selection. If a refresh fails, the chart keeps the last
 successful snapshot and marks it stale. Use `--chart bars` if your terminal
 doesn't render the default Braille line well. Web still requires beta access.
 
