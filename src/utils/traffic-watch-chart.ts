@@ -23,6 +23,7 @@ const shortDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeri
 const formatDay = (date: string) => shortDay.format(new Date(date));
 const accent = chalk.level >= 2 ? chalk.hex('#818CF8') : chalk.blueBright;
 const brailleDots = [[1, 2, 4, 64], [8, 16, 32, 128]] as const;
+const tickSteps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
 export function renderTrafficWatch(screen: TrafficScreen): string {
   const width = Math.min(screen.width - 1, 160);
@@ -94,18 +95,18 @@ function trimProject(projectId: string, width: number): string {
 
 function plot(values: number[], days: string[], focus: number, width: number, rows: number, style: TrafficChart): string[] {
   const cols = width - 7;
-  const step = Math.max(1, Math.ceil(Math.max(...values) / 4));
-  const unit = Math.pow(10, Math.floor(Math.log10(step)));
-  const max = Math.ceil(step / unit) * unit * 4;
+  const divisions = rows < 5 ? 2 : 4;
+  const target = Math.max(1, Math.max(...values) / divisions);
+  const magnitude = 10 ** Math.floor(Math.log10(target));
+  const step = Math.ceil(magnitude * (tickSteps.find((value) => value * magnitude >= target) ?? 10));
+  const max = step * divisions;
   const at = (i: number) => style === 'bars'
     ? Math.floor((i + 0.5) * cols / values.length)
     : Math.round(i * (cols - 1) / (values.length - 1));
-  const tickCount = rows < 5 ? 3 : 5;
-  const ticks = new Map(Array.from({ length: tickCount }, (_, i) => {
-    const fraction = i / (tickCount - 1);
-    const n = max * (1 - fraction);
+  const ticks = new Map(Array.from({ length: divisions + 1 }, (_, i) => {
+    const n = step * (divisions - i);
     const label = compact.format(n);
-    return [Math.round(fraction * (rows - 1)), label.length > 5 ? n.toExponential(0) : label] as const;
+    return [Math.round(i * (rows - 1) / divisions), label.length > 5 ? n.toExponential(0) : label] as const;
   }));
   const line = style === 'bars' ? bars(values, max, cols, rows) : signal(values, max, cols, rows);
   const focusCol = at(focus);

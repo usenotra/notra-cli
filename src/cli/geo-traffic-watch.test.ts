@@ -96,6 +96,23 @@ test('renders a fitted chart, highlights a partial day, and does not mislabel a 
 });
 
 const ptyTest = process.platform === 'win32' ? test.skip : test;
+test('fits axis ticks to a steep but non-round traffic peak', () => {
+  for (const chart of ['signal', 'bars'] as const) {
+    const frame = stripVTControlCharacters(renderTrafficWatch({
+      projectId: 'project_demo', source: 'ai', chart, days: 7, status: 'Live', now,
+      width: 104, height: 27, snapshot: {
+        configured: true, fetchedAt: now,
+        points: Array.from({ length: 7 }, (_, i) => ({
+          day: utcDay(new Date(Date.UTC(2026, 10, 26 + i))),
+          primary: i === 3 ? 41_063 : 3_000, secondary: 0,
+        })),
+      },
+    }));
+    expect(frame.split('\r\n')[5]).toMatch(/^\s*48K /);
+    expect(frame).toContain('12K');
+  }
+});
+
 ptyTest('refreshes in a PTY, keeps stale data, handles keys and rate limits, and restores the screen', async () => {
   let webRequests = 0;
   let mcpRequests = 0;
