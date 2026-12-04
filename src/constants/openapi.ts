@@ -2865,6 +2865,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "listGeoWhatsNext",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/whats-next",
+    "summary": "List what to do next",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "listIntegrations",
     "method": "GET",
     "path": "/v1/integrations",
@@ -7672,6 +7687,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "type": "string",
         "maxLength": 128,
         "description": "Hostname to filter on. Subdomains of this host are included. Omit for every host."
+      }
+    }
+  },
+  "listGeoWhatsNext": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
       }
     }
   },
