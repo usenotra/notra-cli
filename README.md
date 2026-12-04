@@ -155,22 +155,25 @@ notra api call getGeoSentiment --param projectId=project_123
 Run `notra <topic> --help` to see every command and flag. Every API command
 accepts `--json` for machine-readable output.
 
-GEO commands cover projects, settings, answer engines, prompts and Search
-Console prompt suggestions, sequences, competitors, scans, visibility,
-sentiment, scan changes, prompt history, citation shelf sources, content gaps,
-briefs, agent readiness, AI traffic, and web analytics. Rescan a single prompt
-with `notra geo scans start <projectId> --prompt <promptId>`. Run
-`notra geo --help` to browse the complete command tree.
+GEO commands cover projects and settings, prompts, sequences, personas,
+competitors and brand-name collisions, scans, visibility, sentiment, content
+gaps, briefs and claims, agent readiness, and AI, MCP and website analytics.
+Rescan a single prompt with `notra geo scans start <projectId> --prompt <promptId>`.
+Rank citation and outreach targets with `notra geo shelf scores <projectId>`,
+or use `notra geo visibility competitor-share <projectId> --summary` for
+each leading brand's share of all mentions. Run `notra geo --help` to browse
+the complete command tree.
 
 ### Content and workspace workflows
 
 | Command group | Available workflows |
 |---|---|
-| `posts` | List, get, create, update, delete, generate, generation status; schedule, inspect or cancel publishing |
+| `posts` | Manage posts and credited authors, generate from activity or a single pull request, open a draft pull request, read agent reach, and manage publishing schedules |
+| `sites` | Inspect and deploy remote sites, manage authors and sections, publish design changes to production, or open a pull request for a saved post |
 | `sites preview`, `sites preview-status` | Preview a saved post on a Notra Site without a branch or pull request; rerun to rebuild it; `preview-status --watch` waits until the latest build is live |
 | `comments` | Find posts with open comments (also by preview link), read threads, reply, resolve |
 | `schedules` | List, create from GitHub and/or Linear integrations, update only the fields you send, delete; run once now, list recent runs |
-| `autopilot` | Inspect settings, active runs, custom workflows and open findings; start or stop a run |
+| `autopilot` | Inspect or update settings, review briefs and runs, manage findings and standing rules, and start, stop, enable or delete custom workflows |
 | `autopilot outreach` | List and read pitches, log contacts you made yourself, edit drafts, send or schedule, cancel, mark sent or listed, correct stage, follow-up, deal or notes, delete; show or disconnect the mailbox |
 | `brands colors` | List, create, update, delete brand guideline colors |
 | `integrations activity` | List merged pull requests, commits or releases of a connected GitHub repository |
@@ -218,6 +221,11 @@ Use `status` to find run and workflow IDs. Without `--kind`, `run` starts the
 full Autopilot run. Starting a run can use AI credits and act on connected
 services under your existing approval settings. Starting or stopping a run
 prompts for confirmation; scripts must pass `--yes`.
+
+Use `autopilot findings list` and `autopilot findings get <findingId>` to
+review findings. To merge a finding's pull request, pass the reviewed
+commit as `--head-sha <sha>` and confirm with `--yes`. If the branch moved,
+review the new commit before retrying.
 
 Use `notra auth login` or an account API key, not an organization API key.
 Status needs `autopilot.read`; starting or stopping needs `autopilot.write` and

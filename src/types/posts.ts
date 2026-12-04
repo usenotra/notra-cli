@@ -70,6 +70,8 @@ export type CreatePostGenerationRequest = {
   lookbackWindow?: string;
   brandVoiceId?: string;
   brandIdentityId?: string | null;
+  brief?: string;
+  pullRequest?: { owner: string; repo: string; number: number };
   repositoryIds?: string[];
   linearIntegrationIds?: string[];
   integrations?: { github?: string[]; linear?: string[] };
@@ -88,4 +90,5 @@ export type UpdatePostBody = {
   slug?: string | null;
   markdown?: string;
   status?: "draft" | "published";
+  metadata?: { authorIds: string[] };
 };

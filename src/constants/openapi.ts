@@ -1229,6 +1229,166 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "getGeoShoppingBrands",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/shopping/brands",
+    "summary": "Get brand visibility in ChatGPT Shopping",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "days",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "scanId",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "promptId",
+        "in": "query",
+        "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoShoppingIssues",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/shopping/issues",
+    "summary": "Get ChatGPT Shopping price and stock issues",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "days",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "scanId",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "promptId",
+        "in": "query",
+        "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoShoppingMerchants",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/shopping/merchants",
+    "summary": "Get merchant share in ChatGPT Shopping",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "days",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "scanId",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "promptId",
+        "in": "query",
+        "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoShoppingProducts",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/shopping/products",
+    "summary": "Get products ChatGPT Shopping shows",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "days",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "scanId",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "promptId",
+        "in": "query",
+        "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "getGeoTrafficJourney",
     "method": "GET",
     "path": "/v1/projects/{projectId}/geo/traffic/journeys/{journeyId}",
@@ -2177,6 +2337,66 @@ export const OPENAPI_OPERATIONS = [
     "summary": "List chats",
     "tag": "Chats",
     "parameters": [],
+    "hasBody": false
+  },
+  {
+    "id": "listCitedSourceScores",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/shelf-sources/scores",
+    "summary": "Rank cited sources and outreach targets",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "days",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "to",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "class",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "opportunity",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "minScore",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "sort",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "urlLimit",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": false
   },
   {
@@ -5922,6 +6142,154 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "getGeoShoppingBrands": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365,
+        "description": "Rolling window size in days. Ignored when `from` is set. Defaults to 30 days."
+      },
+      "from": {
+        "type": "string",
+        "format": "date",
+        "description": "First UTC day to include (YYYY-MM-DD). Replaces `days`. Without `to`, the window runs through today."
+      },
+      "to": {
+        "type": "string",
+        "format": "date",
+        "description": "Last UTC day to include (YYYY-MM-DD). Only used together with `from`; ignored when `from` is not set."
+      },
+      "scanId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers sampled in this scan."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers to this tracked prompt."
+      }
+    }
+  },
+  "getGeoShoppingIssues": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365,
+        "description": "Rolling window size in days. Ignored when `from` is set. Defaults to 30 days."
+      },
+      "from": {
+        "type": "string",
+        "format": "date",
+        "description": "First UTC day to include (YYYY-MM-DD). Replaces `days`. Without `to`, the window runs through today."
+      },
+      "to": {
+        "type": "string",
+        "format": "date",
+        "description": "Last UTC day to include (YYYY-MM-DD). Only used together with `from`; ignored when `from` is not set."
+      },
+      "scanId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers sampled in this scan."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers to this tracked prompt."
+      }
+    }
+  },
+  "getGeoShoppingMerchants": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365,
+        "description": "Rolling window size in days. Ignored when `from` is set. Defaults to 30 days."
+      },
+      "from": {
+        "type": "string",
+        "format": "date",
+        "description": "First UTC day to include (YYYY-MM-DD). Replaces `days`. Without `to`, the window runs through today."
+      },
+      "to": {
+        "type": "string",
+        "format": "date",
+        "description": "Last UTC day to include (YYYY-MM-DD). Only used together with `from`; ignored when `from` is not set."
+      },
+      "scanId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers sampled in this scan."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers to this tracked prompt."
+      }
+    }
+  },
+  "getGeoShoppingProducts": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365,
+        "description": "Rolling window size in days. Ignored when `from` is set. Defaults to 30 days."
+      },
+      "from": {
+        "type": "string",
+        "format": "date",
+        "description": "First UTC day to include (YYYY-MM-DD). Replaces `days`. Without `to`, the window runs through today."
+      },
+      "to": {
+        "type": "string",
+        "format": "date",
+        "description": "Last UTC day to include (YYYY-MM-DD). Only used together with `from`; ignored when `from` is not set."
+      },
+      "scanId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers sampled in this scan."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Include only answers to this tracked prompt."
+      }
+    }
+  },
   "getGeoTrafficJourney": {
     "parameters": {
       "projectId": {
@@ -6831,6 +7199,88 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
   "listChats": {
     "parameters": {}
   },
+  "listCitedSourceScores": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365,
+        "description": "Rolling window size in days. Ignored when `from` is set. Defaults to 30 days."
+      },
+      "from": {
+        "type": "string",
+        "format": "date",
+        "description": "First UTC day to include (YYYY-MM-DD). Replaces `days`. Without `to`, the window runs through today."
+      },
+      "to": {
+        "type": "string",
+        "format": "date",
+        "description": "Last UTC day to include (YYYY-MM-DD). Also applies without `from`: it cuts off the `days` window, which still counts back from today. Omit to include today."
+      },
+      "class": {
+        "type": "string",
+        "description": "Only return domains of these source classes, comma-separated. One or more of: owned, competitor, ugc, reference, regulator, marketplace, news, blog_review. For pages you can pitch, use `blog_review,news`."
+      },
+      "opportunity": {
+        "type": "string",
+        "enum": [
+          "outreach_target",
+          "community",
+          "owned",
+          "ignore"
+        ],
+        "description": "Only return domains with this opportunity, for example `outreach_target`."
+      },
+      "minScore": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Only return domains scoring at least this much (0-100).",
+            "type": "number"
+          },
+          {
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Only return domains scoring at least this much (0-100).",
+            "type": "null"
+          }
+        ]
+      },
+      "sort": {
+        "type": "string",
+        "enum": [
+          "opportunity_score",
+          "score",
+          "citations",
+          "engines",
+          "prompts",
+          "last_cited"
+        ],
+        "default": "score",
+        "description": "Sort order, highest first. opportunity_score: what to work on first. score: how consistently answers cite it. Defaults to `score`."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200,
+        "default": 50,
+        "description": "Domains to return, up to 200."
+      },
+      "urlLimit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 3,
+        "description": "Scored URLs to return per domain in `topUrls`, most cited first, up to 50. Defaults to 3."
+      }
+    }
+  },
   "listCommentedPosts": {
     "parameters": {
       "link": {
@@ -7682,6 +8132,11 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "maxLength": 2048,
           "format": "uri",
           "description": "Existing page the article should refresh instead of creating a competing page."
+        },
+        "wait": {
+          "type": "boolean",
+          "default": true,
+          "description": "Wait for the planner before responding. Set to `false` to get the brief back at once with status `planning`, then poll getGeoContentBrief until it is `draft` (`writing` with autoApprove) or `failed`, with the reason in `error`."
         }
       },
       "required": [
@@ -8052,7 +8507,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "type": "string",
           "minLength": 2,
           "maxLength": 2000,
-          "description": "What to change. Posted as a comment on the pull request, and Autopilot changes the branch"
+          "description": "What to change. Stays in Notra: the pull request gets a comment naming who asked, and Autopilot changes the branch"
         }
       },
       "required": [
@@ -8332,7 +8787,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "false stops its schedule"
+          "description": "false stops it running with the daily Autopilot run"
         }
       },
       "required": [
@@ -9728,6 +10183,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "trackWithoutSearch": {
           "type": "boolean",
           "description": "Also scan search-capable models without web search. Omit to keep the stored value (default false)."
+        },
+        "shoppingTracking": {
+          "type": "boolean",
+          "description": "Sample ChatGPT shopping results for every tracked prompt on each scan when `openai/chatgpt` is tracked. Each prompt is asked 3 times in total and the 2 extra answers count as AI answers. Omit to keep the stored value (default false)."
         },
         "pausedAutoPromptIds": {
           "type": "array",

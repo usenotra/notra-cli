@@ -1,12 +1,19 @@
+import { Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
 
 export default class GeoTrafficSetup extends NotraCommand {
   static override description = 'Get AI traffic ingest installation snippets.';
 
-  public async run(): Promise<void> {
-    await this.parse(GeoTrafficSetup);
+  static override flags = {
+    'project-id': Flags.string({ description: "Use this project's web key instead of the oldest project's key." }),
+  };
 
-    const response = await this.geo().request('GET', '/v1/geo/ingest/setup', {});
+  public async run(): Promise<void> {
+    const { flags } = await this.parse(GeoTrafficSetup);
+
+    const response = await this.geo().request('GET', '/v1/geo/ingest/setup', {
+      query: { projectId: flags['project-id'] },
+    });
 
     if (this.emitJson()) {
       this.printJson(response);

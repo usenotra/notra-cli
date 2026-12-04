@@ -43,6 +43,25 @@ describe('curated API commands end to end', () => {
           return Response.json({ error: 'Optional unavailable' }, { status: 503 });
         }
         if (url.pathname === '/v1/posts/generate') return Response.json(POST_GENERATION_RESPONSE);
+        if (url.pathname === '/v1/posts/post_1' && request.method === 'PATCH') {
+          return Response.json({ organization: POST_GENERATION_RESPONSE.organization, post: {
+            id: 'post_1', title: 'Post', slug: null, content: '', htmlUrl: null, markdown: null, rawHtml: null,
+            recommendations: null, contentType: 'blog_post', sourceMetadata: null, status: 'draft', createdAt: '', updatedAt: '',
+          } });
+        }
+        if (url.pathname.endsWith('/geo/settings') && request.method === 'GET') {
+          return Response.json({ settings: {
+            companyName: 'Acme', aliases: [], languages: ['en'], engines: ['openai/chatgpt'],
+            enforceZdr: false, nonZdrApprovedEngines: [], enabled: true, scanIntervalHours: 24,
+          } });
+        }
+        if (url.pathname.endsWith('/geo/visibility/competitor-share')) {
+          return Response.json({
+            configured: true, organization: POST_GENERATION_RESPONSE.organization,
+            points: [{ brand: 'Acme', mentions: 4 }, { brand: 'Other', mentions: 6 }],
+            timeseries: [{ brand: 'Acme', mentions: 4 }, { brand: 'Other', mentions: 6 }],
+          });
+        }
         if (url.pathname.endsWith('/stream')) {
           if (streamPayload !== undefined) return new Response('{"type":"pending"}\n' + streamPayload);
           if (streamHang) return new Response(new ReadableStream({ start(controller) {
@@ -212,6 +231,81 @@ describe('curated API commands end to end', () => {
         integrations: { github: ['repo_1'], linear: ['linear_1'] },
       });
     }
+  });
+
+  test('post generation accepts a single pull request and a writing brief', async () => {
+    const pullRequest = { owner: 'acme', repo: 'blog', number: 42 };
+    const result = await run(['posts', 'generate', '--body-file', '-', '--brief', 'Explain the migration'], true,
+      JSON.stringify({ contentType: 'changelog', pullRequest }));
+    expect(result.code, result.stdout).toBe(0);
+    expect(lastBody).toEqual({ contentType: 'changelog', pullRequest, brief: 'Explain the migration' });
+
+    const before = requests;
+    const invalid = await run(['posts', 'generate', '--body-file', '-', '--github-integration', 'repo_1'], true,
+      JSON.stringify({ contentType: 'changelog', pullRequest }));
+    expect(invalid.code).toBe(2);
+    expect(requests).toBe(before);
+  });
+
+  test('post updates can replace or clear credited authors', async () => {
+    for (const [flags, authorIds] of [
+      [['--author-id', 'site:jamie', '--author-id', 'member_1'], ['site:jamie', 'member_1']],
+      [['--clear-authors'], []],
+    ] as const) {
+      const result = await run(['posts', 'update', 'post_1', ...flags], true);
+      expect(result.code, result.stdout).toBe(0);
+      expect(lastBody).toEqual({ metadata: { authorIds } });
+    }
+  });
+
+  test('traffic setup can request the web key for a particular project', async () => {
+    const result = await run(['geo', 'traffic', 'setup', '--project-id', 'project_1'], true);
+    expect(result.code, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ path: '/v1/geo/ingest/setup', query: { projectId: 'project_1' } });
+  });
+
+  test('partial GEO settings only fetch and send the missing required fields', async () => {
+    const before = requests;
+    const result = await run(['geo', 'settings', 'update', 'project_1', '--config-file', '-'], true,
+      JSON.stringify({ enabled: false, domains: ['www.example.com'] }));
+    expect(result.code, result.stdout).toBe(0);
+    expect(requests - before).toBe(2);
+    expect(lastBody).toEqual({
+      companyName: 'Acme', aliases: [], languages: ['en'], engines: ['openai/chatgpt'],
+      enforceZdr: false, nonZdrApprovedEngines: [], enabled: false, scanIntervalHours: 24,
+      domains: ['www.example.com'],
+    });
+  });
+
+  test('competitor summaries keep the share denominator across all brands', async () => {
+    const result = await run(['geo', 'visibility', 'competitor-share', 'project_1', '--brand', 'acme', '--include-trends'], true);
+    expect(result.code, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      configured: true, organization: POST_GENERATION_RESPONSE.organization, totalBrands: 2, totalMentions: 10,
+      points: [{ brand: 'Acme', mentions: 4, share: 0.4 }],
+      otherBrands: { count: 1, mentions: 6, share: 0.6 },
+      timeseries: [{ brand: 'Acme', mentions: 4 }],
+    });
+  });
+
+  test('live publishing, billed GEO runs and guarded merges cannot run without confirmation', async () => {
+    const before = requests;
+    for (const command of [
+      ['sites', 'publish-design', 'site_1'],
+      ['geo', 'personas', 'run', 'project_1', 'persona_1'],
+      ['geo', 'briefs', 'approve', 'project_1', 'brief_1'],
+      ['autopilot', 'findings', 'merge', 'finding_1', '--head-sha', 'abcdef123456'],
+      ['api', 'call', 'publishSite', '--param', 'siteId=site_1', '--body-file', '-'],
+      ['api', 'request', 'POST', '/v1/sites/site_1/publish'],
+    ]) {
+      const result = await run(command, true, '{}');
+      expect(result.code, result.stdout).toBe(2);
+      expect(result.stdout + result.stderr).toContain('Confirmation required');
+    }
+    const missingHead = await run(['autopilot', 'findings', 'merge', 'finding_1', '--yes'], true);
+    expect(missingHead.code, missingHead.stdout).toBe(2);
+    expect(missingHead.stdout + missingHead.stderr).toContain('headSha');
+    expect(requests).toBe(before);
   });
 
   test('integration flags replace legacy or stored selectors without losing the other source', async () => {

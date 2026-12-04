@@ -121,6 +121,8 @@ const createPostGenerationSchema = z
     lookbackWindow: z.enum(LOOKBACK_WINDOWS).optional(),
     brandVoiceId: z.string().min(1).optional(),
     brandIdentityId: z.string().min(1).nullable().optional(),
+    brief: z.string().min(1).max(4000).optional(),
+    pullRequest: z.object({ owner: z.string().min(1), repo: z.string().min(1), number: z.int().min(1) }).strict().optional(),
     repositoryIds: z.array(z.string().min(1)).optional(),
     linearIntegrationIds: z.array(z.string().min(1)).optional(),
     integrations: z
@@ -207,6 +209,13 @@ const createPostGenerationSchema = z
         message: 'Provide only one Linear source selector: integrations.linear or linearIntegrationIds.',
       });
     }
+    if (request.pullRequest && (githubSelectors || request.linearIntegrationIds?.length || request.integrations?.linear?.length || request.selectedItems)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['pullRequest'],
+        message: 'A single pull request cannot be combined with other source selectors or selected items.',
+      });
+    }
   });
 
 const updatePostBodySchema = z
@@ -215,6 +224,7 @@ const updatePostBodySchema = z
     slug: z.string().nullable().optional(),
     markdown: z.string().optional(),
     status: z.enum(POST_STATUSES).optional(),
+    metadata: z.object({ authorIds: z.array(z.string().min(1).max(64)).max(5) }).optional(),
   })
   .strict()
   .refine(

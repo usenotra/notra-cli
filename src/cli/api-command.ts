@@ -1,7 +1,6 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../base-command';
 import { BILLABLE_OPERATION_IDS } from '../constants/billing';
-import { API_ACTION_CONFIRMATIONS } from '../constants/api-commands';
 import { ExitCode } from '../constants/exit';
 import { STREAM_TAIL_INDEX_HEADER } from '../constants/http';
 import type { ApiCommandOptions } from '../types/api-command';
@@ -13,6 +12,7 @@ import {
   readOperationBody,
 } from '../utils/api-command';
 import { operationBodySchema } from '../schemas/api-command';
+import { getOperationConfirmation } from '../utils/api-confirmation';
 import { confirmAction } from '../utils/confirm';
 import { parseChatStream } from '../utils/chat-stream';
 import { pollJob } from '../utils/poll';
@@ -23,6 +23,9 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
   const definitions = operationFlags(spec);
   const bodyValidator = options.bodySchema ?? (spec.schema.body ? operationBodySchema(id) : undefined);
   const response = options.response ?? 'json';
+  const confirmation = options.confirm === false && !BILLABLE_OPERATION_IDS.has(id)
+    ? undefined
+    : getOperationConfirmation(spec.operation) ?? (options.confirm ? `${spec.operation.summary}?` : undefined);
   for (const [name, value] of Object.entries(options.defaults ?? {})) {
     const definition = definitions[name];
     if (!definition) throw new Error(`Unknown default flag for ${id}: ${name}`);
@@ -45,11 +48,8 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
       const { args, flags } = await this.parse(ApiCommand);
       const body = bodyValidator ? await readOperationBody(spec, flags, bodyValidator) : undefined;
       const prepared = prepareOperation(spec, args, flags, body);
-      if (BILLABLE_OPERATION_IDS.has(id) || (options.confirm ?? spec.operation.method === 'DELETE')) {
-        const confirmed = await confirmAction(
-          API_ACTION_CONFIRMATIONS[id] ?? `${spec.operation.summary}?`,
-          { yes: flags.yes === true },
-        );
+      if (confirmation) {
+        const confirmed = await confirmAction(confirmation, { yes: flags.yes === true });
         if (!confirmed) {
           this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
         }
