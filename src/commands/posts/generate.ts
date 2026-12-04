@@ -35,6 +35,7 @@ export default class PostsGenerate extends NotraCommand {
       multiple: true,
     }),
     timezone: Flags.string({ description: 'IANA timezone for source activity.' }),
+    brief: Flags.string({ description: 'What the post should cover.' }),
     'body-file': Flags.string({ description: 'Full generation request as JSON, or "-" for stdin. Flags override it.' }),
     wait: Flags.boolean({ description: 'Wait for the job to finish before returning.' }),
     'poll-interval': Flags.integer({
@@ -61,6 +62,7 @@ export default class PostsGenerate extends NotraCommand {
     if (flags.brand) requestInput.brandIdentityId = flags.brand;
     if (flags['brand-voice']) requestInput.brandVoiceId = flags['brand-voice'];
     if (flags.lookback) requestInput.lookbackWindow = flags.lookback;
+    if (flags.brief !== undefined) requestInput.brief = flags.brief;
     if (flags['github-integration']?.length || flags['linear-integration']?.length) {
       const integrations: Record<string, unknown> = isRecord(requestInput.integrations)
         ? { ...requestInput.integrations } : {};

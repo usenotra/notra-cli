@@ -22,6 +22,8 @@ describe('curated API commands end to end', () => {
   let streamHang = false;
   let streamPayload: string | undefined;
   const root = join(import.meta.dir, '../..');
+  const publicWebKey = 'public-project-test-key';
+  const webSnippet = `<script src="https://example.com/notra.js" data-key="${publicWebKey}"></script>`;
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'notra-cli-test-'));
@@ -43,6 +45,31 @@ describe('curated API commands end to end', () => {
           return Response.json({ error: 'Optional unavailable' }, { status: 503 });
         }
         if (url.pathname === '/v1/posts/generate') return Response.json(POST_GENERATION_RESPONSE);
+        if (url.pathname === '/v1/posts/post_1' && request.method === 'PATCH') {
+          return Response.json({ organization: POST_GENERATION_RESPONSE.organization, post: {
+            id: 'post_1', title: 'Post', slug: null, content: '', htmlUrl: null, markdown: null, rawHtml: null,
+            recommendations: null, contentType: 'blog_post', sourceMetadata: null, status: 'draft', createdAt: '', updatedAt: '',
+          } });
+        }
+        if (url.pathname === '/v1/geo/ingest/setup') {
+          const projectSelected = url.searchParams.get('projectId') === 'project_1';
+          return Response.json({
+            snippets: { Next: 'Read NOTRA_GEO_TOKEN from the environment.' },
+            ...(projectSelected ? { webKey: publicWebKey, webSnippet } : {}),
+          });
+        }
+        if (url.pathname.endsWith('/geo/visibility/competitor-share')) {
+          const points = Array.from({ length: 50 }, (_, i) => ({ brand: `Brand ${i}`, mentions: i === 0 ? 3 : 2 }));
+          return Response.json({
+            configured: true, organization: POST_GENERATION_RESPONSE.organization,
+            points,
+            timeseries: [
+              ...points.map(({ brand }) => ({ brand, day: '2026-12-01', mentions: 2 })),
+              { brand: 'Brand 0', day: '2026-12-02', mentions: 1 },
+              { brand: 'Acme', day: '2026-12-02', mentions: 1 },
+            ],
+          });
+        }
         if (url.pathname.endsWith('/stream')) {
           if (streamPayload !== undefined) return new Response('{"type":"pending"}\n' + streamPayload);
           if (streamHang) return new Response(new ReadableStream({ start(controller) {
@@ -212,6 +239,109 @@ describe('curated API commands end to end', () => {
         integrations: { github: ['repo_1'], linear: ['linear_1'] },
       });
     }
+  });
+
+  test('post generation accepts a single pull request and a writing brief', async () => {
+    const pullRequest = { owner: 'acme', repo: 'blog', number: 42 };
+    const result = await run(['posts', 'generate', '--body-file', '-', '--brief', 'Explain the migration'], true,
+      JSON.stringify({ contentType: 'changelog', pullRequest }));
+    expect(result.code, result.stdout).toBe(0);
+    expect(lastBody).toEqual({ contentType: 'changelog', pullRequest, brief: 'Explain the migration' });
+
+    const before = requests;
+    const invalid = await run(['posts', 'generate', '--body-file', '-', '--github-integration', 'repo_1'], true,
+      JSON.stringify({ contentType: 'changelog', pullRequest }));
+    expect(invalid.code).toBe(2);
+    expect(requests).toBe(before);
+  });
+
+  test('post updates can replace or clear credited authors', async () => {
+    for (const [flags, authorIds] of [
+      [['--author-id', 'site:jamie', '--author-id', 'member_1'], ['site:jamie', 'member_1']],
+      [['--clear-authors'], []],
+    ] as const) {
+      const result = await run(['posts', 'update', 'post_1', ...flags], true);
+      expect(result.code, result.stdout).toBe(0);
+      expect(lastBody).toEqual({ metadata: { authorIds } });
+    }
+  });
+
+  test('traffic setup can request the web key for a particular project', async () => {
+    const result = await run(['geo', 'traffic', 'setup', '--project-id', 'project_1'], true);
+    expect(result.code, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ webKey: publicWebKey, webSnippet });
+  });
+
+  test('interactive traffic setup prints public browser setup even without --json', async () => {
+    const child = Bun.spawn([
+      'node', '--import', 'data:text/javascript,process.stdout.isTTY=true',
+      'dist/run.js', 'geo', 'traffic', 'setup', '--project-id', 'project_1', '--base-url', server.url.href,
+    ], {
+      cwd: root, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+      env: { ...process.env, HOME: directory, XDG_CONFIG_HOME: directory, NOTRA_API_KEY: 'test_key', NOTRA_ORGANIZATION_ID: undefined },
+    });
+    child.stdin.end();
+    const result = await readCliProcess(child);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain(`Public website analytics key: ${publicWebKey}`);
+    expect(result.stdout).toContain(webSnippet);
+    expect(result.stdout).toContain('Read NOTRA_GEO_TOKEN from the environment.');
+  });
+
+  test('GEO settings sends only an explicit full document and never fills values from stale reads', async () => {
+    const before = requests;
+    const args = ['geo', 'settings', 'update', 'project_1', '--config-file', '-'];
+    const partial = await run(args, true,
+      JSON.stringify({ enabled: false, domains: ['www.example.com'] }));
+    expect(partial.code, partial.stdout).toBe(2);
+    expect(partial.stdout).toContain('requires a complete settings document');
+    expect(requests).toBe(before);
+    const body = {
+      companyName: 'Acme', aliases: [], languages: ['en'], engines: ['openai/chatgpt'],
+      enforceZdr: false, nonZdrApprovedEngines: [], enabled: false, scanIntervalHours: 24,
+      domains: ['www.example.com'],
+    };
+    const full = await run(args, true, JSON.stringify(body));
+    expect(full.code, full.stdout).toBe(0);
+    expect(requests - before).toBe(1);
+    expect(JSON.parse(full.stdout)).toMatchObject({ method: 'PATCH', body });
+  });
+
+  test('competitor summaries keep the share denominator across all brands', async () => {
+    const result = await run(['geo', 'visibility', 'competitor-share', 'project_1', '--brand', 'acme', '--include-trends'], true);
+    expect(result.code, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      configured: true, organization: POST_GENERATION_RESPONSE.organization, totalBrands: 51, totalMentions: 102,
+      points: [{ brand: 'Acme', mentions: 1, share: 0.0098, trend: [
+        { day: '2026-12-01', value: 0 }, { day: '2026-12-02', value: 0.5 },
+      ] }],
+      otherBrands: { count: 50, mentions: 101, share: 0.9902 },
+      timeseries: [{ brand: 'Acme', day: '2026-12-02', mentions: 1 }],
+    });
+  });
+
+  test('live publishing, billed GEO runs and guarded merges cannot run without confirmation', async () => {
+    const before = requests;
+    for (const command of [
+      ['sites', 'publish-design', 'site_1'],
+      ['geo', 'personas', 'run', 'project_1', 'persona_1'],
+      ['geo', 'briefs', 'approve', 'project_1', 'brief_1'],
+      ['geo', 'name-collisions', 'dismiss', 'project_1', 'collision_1'],
+      ['geo', 'personas', 'restore', 'project_1', 'persona_1'],
+      ['autopilot', 'findings', 'merge', 'finding_1', '--head-sha', 'abcdef123456'],
+      ['autopilot', 'findings', 'hold', 'finding_1'],
+      ['autopilot', 'rules', 'add', '--text', 'Do not write about pricing'],
+      ['api', 'call', 'publishSite', '--param', 'siteId=site_1', '--body-file', '-'],
+      ['api', 'request', 'POST', '/v1/sites/site_1/publish'],
+    ]) {
+      const result = await run(command, true, '{}');
+      expect(result.code, result.stdout).toBe(2);
+      expect(result.stdout + result.stderr).toContain('Confirmation required');
+    }
+    const missingHead = await run(['autopilot', 'findings', 'merge', 'finding_1', '--yes'], true);
+    expect(missingHead.code, missingHead.stdout).toBe(2);
+    expect(missingHead.stdout + missingHead.stderr).toContain('headSha');
+    expect(requests).toBe(before);
   });
 
   test('integration flags replace legacy or stored selectors without losing the other source', async () => {
