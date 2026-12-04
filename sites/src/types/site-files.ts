@@ -64,6 +64,7 @@ export interface SlotCommonData {
   area: SlotArea;
   /** The page's language tag, like `en` or, on a translation, `de`. */
   language: string;
+  posts: SlotPost[];
 }
 
 /** The kind of page being rendered, passed to header.mdx, footer.mdx and page-wide slots. */

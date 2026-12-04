@@ -63,6 +63,7 @@ export const EN_STRINGS: SiteStrings = {
   backTo: "Back to {section}",
   backToBlog: "Back to blog",
   morePosts: "More posts",
+  relatedPosts: "Related posts",
   previous: "Previous",
   next: "Next",
   previousEntry: "Previous entry",
