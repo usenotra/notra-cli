@@ -164,6 +164,9 @@ or use `notra geo visibility competitor-share <projectId> --summary` for
 each leading brand's share of all mentions. Run `notra geo --help` to browse
 the complete command tree.
 
+`notra geo settings update <projectId> --config-file <file>` requires a
+complete settings document. The API does not support atomic partial updates.
+
 ### Content and workspace workflows
 
 | Command group | Available workflows |

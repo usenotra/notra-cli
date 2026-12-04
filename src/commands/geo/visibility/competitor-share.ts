@@ -5,8 +5,7 @@ import { apiResponseDecoder } from '../../../utils/parse-api-response';
 
 const competitorShareSchema = z.object({
   configured: z.boolean(),
-  points: z.array(z.object({ brand: z.string(), mentions: z.number(), trend: z.unknown().optional() })),
-  timeseries: z.array(z.looseObject({ brand: z.string() })),
+  timeseries: z.array(z.looseObject({ brand: z.string(), day: z.string(), mentions: z.number() })),
   organization: z.unknown(),
 });
 
@@ -40,23 +39,39 @@ export default class GeoVisibilityCompetitorShare extends NotraCommand {
       return;
     }
 
-    const { configured, points, timeseries, organization } = apiResponseDecoder(competitorShareSchema, 'competitor share')(response);
-    const totalMentions = points.reduce((total, point) => total + point.mentions, 0);
-    const share = (mentions: number) => totalMentions ? Math.round(mentions / totalMentions * 10_000) / 10_000 : 0;
+    const { configured, timeseries, organization } = apiResponseDecoder(competitorShareSchema, 'competitor share')(response);
+    const totals = new Map<string, number>();
+    const daily = new Map<string, { mentions: number; byBrand: Map<string, number> }>();
+    let totalMentions = 0;
+    for (const { brand, day, mentions } of timeseries) {
+      totals.set(brand, (totals.get(brand) ?? 0) + mentions);
+      totalMentions += mentions;
+      if (flags['include-trends']) {
+        const bucket = daily.get(day) ?? { mentions: 0, byBrand: new Map<string, number>() };
+        bucket.mentions += mentions;
+        bucket.byBrand.set(brand, (bucket.byBrand.get(brand) ?? 0) + mentions);
+        daily.set(day, bucket);
+      }
+    }
+    const share = (mentions: number, total: number) => total ? Math.round(mentions / total * 10_000) / 10_000 : 0;
     const brands = new Set(flags.brand?.map((brand) => brand.toLowerCase()));
-    const ranked = points.filter(({ brand }) => !brands.size || brands.has(brand.toLowerCase()))
-      .sort((left, right) => right.mentions - left.mentions)
+    const ranked = [...totals].filter(([brand]) => !brands.size || brands.has(brand.toLowerCase()))
+      .sort(([leftBrand, left], [rightBrand, right]) => right - left || leftBrand.localeCompare(rightBrand))
       .slice(0, flags.limit ?? 10);
-    const otherMentions = totalMentions - ranked.reduce((total, point) => total + point.mentions, 0);
-    const returned = new Set(ranked.map(({ brand }) => brand));
+    const otherMentions = totalMentions - ranked.reduce((total, [, mentions]) => total + mentions, 0);
+    const returned = new Set(ranked.map(([brand]) => brand));
+    const days = [...daily].sort(([left], [right]) => left.localeCompare(right));
     this.printJson({
       configured,
-      totalBrands: points.length,
+      totalBrands: totals.size,
       totalMentions,
-      points: ranked.map(({ brand, mentions, trend }) => ({
-        brand, mentions, share: share(mentions), ...(flags['include-trends'] ? { trend } : {}),
+      points: ranked.map(([brand, mentions]) => ({
+        brand, mentions, share: share(mentions, totalMentions),
+        ...(flags['include-trends'] ? {
+          trend: days.map(([day, bucket]) => ({ day, value: share(bucket.byBrand.get(brand) ?? 0, bucket.mentions) })),
+        } : {}),
       })),
-      otherBrands: { count: points.length - ranked.length, mentions: otherMentions, share: share(otherMentions) },
+      otherBrands: { count: totals.size - ranked.length, mentions: otherMentions, share: share(otherMentions, totalMentions) },
       ...(flags['include-trends'] ? { timeseries: timeseries.filter(({ brand }) => returned.has(brand)) } : {}),
       organization,
     });
