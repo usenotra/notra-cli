@@ -53,6 +53,10 @@ export interface PostCardProps {
   priority?: boolean;
 }
 
+export interface RelatedPostsProps {
+  entries: BlogEntry[];
+}
+
 export interface PostPaginationProps {
   next?: BlogEntry;
   previous?: BlogEntry;
