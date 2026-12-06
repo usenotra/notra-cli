@@ -1,6 +1,7 @@
 export type OAuthCallback = {
   redirectUri: string;
   code: Promise<string>;
+  startTimeout: (timeoutMs: number) => void;
   close: () => void;
 };
 

@@ -1,13 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { OAUTH_LOGIN_TIMEOUT_MS } from '../constants/auth';
 import { OAuthAuthorizationError } from '../lib/workos';
 import type { OAuthCallback } from '../types/oauth';
 
 export async function startOAuthCallback(
   state: string,
   preferredRedirectUri?: string,
-  timeoutMs = OAUTH_LOGIN_TIMEOUT_MS,
 ): Promise<OAuthCallback> {
   let preferredPort = 0;
   if (preferredRedirectUri) {
@@ -77,16 +75,19 @@ export async function startOAuthCallback(
   }
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Could not start the local OAuth callback.');
-  const timeout = setTimeout(() => {
-    settled = true;
-    rejectCode(new OAuthAuthorizationError(
-      'authorization_timeout',
-      'Timed out waiting for browser authorization. No new session was saved.',
-    ));
-  }, timeoutMs);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   return {
     redirectUri: `http://127.0.0.1:${address.port}/callback`,
     code,
+    startTimeout(timeoutMs) {
+      timeout ??= setTimeout(() => {
+        settled = true;
+        rejectCode(new OAuthAuthorizationError(
+          'authorization_timeout',
+          'Timed out waiting for browser authorization. No new session was saved.',
+        ));
+      }, timeoutMs);
+    },
     close() {
       clearTimeout(timeout);
       server.closeAllConnections();

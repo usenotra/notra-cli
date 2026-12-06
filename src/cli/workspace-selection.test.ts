@@ -149,11 +149,12 @@ describe('workspace selection for account API keys', () => {
         CLAUDE_CODE_REMOTE: undefined, CURSOR_BACKGROUND_AGENT: undefined, CODEX_CLOUD: undefined,
       });
       expect(result.code).toBe(2);
-      const { error } = JSON.parse(result.stdout);
+      const { error, guidance } = JSON.parse(result.stdout);
       expect(error).toContain('Your OAuth session is bound to the workspace chosen at sign-in.');
-      if (ci === 'true') expect(error).not.toContain('notra auth login');
-      else expect(error).toContain('notra auth login');
-      expect(error).toContain('NOTRA_API_KEY');
+      if (ci === 'true') expect(guidance).not.toContain('notra auth login');
+      else expect(guidance).not.toContain('your CI secrets');
+      expect(guidance).toContain('Notra account API key');
+      expect(guidance).toContain('NOTRA_API_KEY');
     }
     expect(headers).toEqual([]);
   });

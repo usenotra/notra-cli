@@ -4,7 +4,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { NotraCommand } from '../../base-command';
 import { AGENT_LOGIN_TIMEOUT_MS, MILLISECONDS_PER_SECOND, OAUTH_LOGIN_TIMEOUT_MS } from '../../constants/auth';
-import { ExitCode } from '../../constants/exit';
+import { NOTRA_API_KEY_ENV_VAR } from '../../constants/config';
 import { clearConfigValue, getConfigValue, getOAuthRedirectUri, getStoredAuth } from '../../lib/config';
 import {
   exchangeAuthorizationCode,
@@ -16,7 +16,7 @@ import {
 import { openInBrowser } from '../../utils/browser';
 import { startOAuthCallback } from '../../utils/oauth-callback';
 import { withAuthLock } from '../../utils/auth-lock';
-import { AGENT_BROWSER_GUIDANCE, apiKeyGuidance, authContext, authGuidance, hasAuthTerminal, SSH_CALLBACK_GUIDANCE } from '../../utils/auth-context';
+import { AGENT_BROWSER_GUIDANCE, apiKeyGuidance, authContext, authGuidance, AuthGuidanceError, hasAuthTerminal, SSH_CALLBACK_GUIDANCE } from '../../utils/auth-context';
 
 export default class AuthLogin extends NotraCommand {
   static override description =
@@ -49,7 +49,13 @@ export default class AuthLogin extends NotraCommand {
         'non-interactive': 'Browser sign-in is unavailable without an interactive terminal or a detected coding agent.',
         headless: 'No local browser display was detected.',
       }[context];
-      this.error(`${reason}\n${authGuidance(context)}`, { exit: ExitCode.Auth });
+      throw new AuthGuidanceError(reason, authGuidance(context));
+    }
+    if (this.hasApiKeyOverride()) {
+      throw new AuthGuidanceError(
+        'An API key override is set.',
+        `To use the API key, run the command you wanted without signing in. For browser sign-in, unset \`${NOTRA_API_KEY_ENV_VAR}\` and omit \`--api-key\` first so saved OAuth credentials can take effect.`,
+      );
     }
 
     const issuer = getOAuthIssuer();
@@ -57,7 +63,7 @@ export default class AuthLogin extends NotraCommand {
     const codeVerifier = randomBytes(32).toString('base64url');
     const timeoutMs = context === 'agent' ? AGENT_LOGIN_TIMEOUT_MS : OAUTH_LOGIN_TIMEOUT_MS;
     const expiresIn = timeoutMs / MILLISECONDS_PER_SECOND;
-    const callback = await startOAuthCallback(state, getOAuthRedirectUri(issuer), timeoutMs);
+    const callback = await startOAuthCallback(state, getOAuthRedirectUri(issuer));
     const json = this.emitJson();
     const useSpinner = !json && context !== 'agent' && Boolean(process.stderr.isTTY);
     let spinner: ReturnType<typeof ora> | undefined;
@@ -80,6 +86,7 @@ export default class AuthLogin extends NotraCommand {
         `Waiting up to ${expiresIn} seconds for approval.`,
         ...(!manualRemote ? [`Or stop this command and use an API key: ${keyGuidance}`] : []),
       ];
+      callback.startTimeout(timeoutMs);
       if (json) {
         this.printJson({
           status: 'pending',

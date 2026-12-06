@@ -69,13 +69,20 @@ export class MissingApiKeyError extends Error {
   }
 }
 
+export type CredentialSource = 'flag' | 'env' | 'oauth' | 'config';
+
+export function resolveCredential(overrides: ClientOverrides = {}): { token: string; source: CredentialSource } | undefined {
+  if (overrides.apiKey !== undefined) return { token: overrides.apiKey, source: 'flag' };
+  const env = process.env[NOTRA_API_KEY_ENV_VAR];
+  if (env !== undefined) return { token: env, source: 'env' };
+  const accessToken = getStoredAuth()?.accessToken;
+  if (accessToken !== undefined) return { token: accessToken, source: 'oauth' };
+  const key = getApiKey();
+  if (key !== undefined) return { token: key, source: 'config' };
+}
+
 export function resolveBearerToken(overrides: ClientOverrides = {}): string | undefined {
-  return (
-    overrides.apiKey ??
-    process.env[NOTRA_API_KEY_ENV_VAR] ??
-    getStoredAuth()?.accessToken ??
-    getApiKey()
-  );
+  return resolveCredential(overrides)?.token;
 }
 
 // Precedence: --org (alias --organization-id), then NOTRA_ORGANIZATION_ID, then the
@@ -91,7 +98,7 @@ export function resolveOrganizationId(overrides: ClientOverrides = {}): string |
 }
 
 export function usesOAuthSession(overrides: ClientOverrides = {}): boolean {
-  return !overrides.apiKey && !process.env[NOTRA_API_KEY_ENV_VAR] && Boolean(getStoredAuth());
+  return resolveCredential(overrides)?.source === 'oauth';
 }
 
 export function buildClient(overrides: ClientOverrides = {}): NotraClient {
