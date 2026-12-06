@@ -28,8 +28,9 @@ describe('OAuth loopback callback', () => {
   });
 
   test('times out while waiting for authorization', async () => {
-    const callback = await startOAuthCallback('expected-state', undefined, 20);
+    const callback = await startOAuthCallback('expected-state');
     try {
+      callback.startTimeout(20);
       await expect(callback.code).rejects.toMatchObject({ code: 'authorization_timeout' });
     } finally { callback.close(); }
   });

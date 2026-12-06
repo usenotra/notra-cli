@@ -142,9 +142,20 @@ describe('workspace selection for account API keys', () => {
       accessToken: 'oauth_token', refreshToken: 'refresh', accessTokenExpiresAt: Date.now() + 3_600_000,
       organizationId: 'org_acme', authClientId: 'client', authIssuer: 'https://oauth.usenotra.com',
     }));
-    const result = await run(['workspaces', 'use', 'beta'], { NOTRA_API_KEY: undefined });
-    expect(result.code).toBe(2);
-    expect(JSON.parse(result.stdout).error).toContain('notra auth login');
+    for (const ci of ['false', 'true']) {
+      const result = await run(['workspaces', 'use', 'beta'], {
+        NOTRA_API_KEY: undefined, CI: ci, GITHUB_ACTIONS: ci,
+        SSH_CONNECTION: undefined, SSH_CLIENT: undefined, SSH_TTY: undefined,
+        CLAUDE_CODE_REMOTE: undefined, CURSOR_BACKGROUND_AGENT: undefined, CODEX_CLOUD: undefined,
+      });
+      expect(result.code).toBe(2);
+      const { error, guidance } = JSON.parse(result.stdout);
+      expect(error).toContain('Your OAuth session is bound to the workspace chosen at sign-in.');
+      if (ci === 'true') expect(guidance).not.toContain('notra auth login');
+      else expect(guidance).not.toContain('your CI secrets');
+      expect(guidance).toContain('Notra account API key');
+      expect(guidance).toContain('NOTRA_API_KEY');
+    }
     expect(headers).toEqual([]);
   });
 

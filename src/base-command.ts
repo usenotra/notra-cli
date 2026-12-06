@@ -10,12 +10,13 @@ import {
   buildClient,
   MissingApiKeyError,
   resolveBearerToken,
+  resolveCredential,
   resolveOrganizationId,
   usesOAuthSession,
   type NotraClient,
 } from './lib/client';
 import { getBaseUrl } from './lib/config';
-import { HttpClient } from './lib/http-client';
+import { ApiError, HttpClient } from './lib/http-client';
 import { ensureFreshAccessToken } from './lib/workos';
 import { renderJson, renderNdjson, sanitizeTerminalText } from './utils/output';
 import { toFriendlyError } from './utils/errors';
@@ -61,9 +62,12 @@ export abstract class NotraCommand extends Command {
   public override async init(): Promise<void> {
     await super.init();
     if (!this.requiresFreshAccessToken) return;
-    const overrides = readGlobalArgv();
-    if (overrides.apiKey) return;
+    if (this.hasApiKeyOverride()) return;
     await ensureFreshAccessToken();
+  }
+
+  protected hasApiKeyOverride(): boolean {
+    return readGlobalArgv().apiKey !== undefined || process.env[NOTRA_API_KEY_ENV_VAR] !== undefined;
   }
 
   protected override async parse<const Constructor extends CommandConstructor>(
@@ -128,12 +132,15 @@ export abstract class NotraCommand extends Command {
   }
 
   public override async catch(err: unknown): Promise<unknown> {
-    const friendly = toFriendlyError(err);
+    const source = err instanceof ApiError && err.statusCode === 401
+      ? resolveCredential(readGlobalArgv())?.source : undefined;
+    const friendly = toFriendlyError(err, source);
     if (this.emitJson()) {
-      this.printJson({ error: friendly.message, detail: friendly.detail });
+      this.printJson({ error: friendly.message, detail: friendly.detail, guidance: friendly.guidance });
     } else {
       this.logToStderr(chalk.red('✗ ') + sanitizeTerminalText(friendly.message));
       if (friendly.detail) this.logToStderr(chalk.dim(sanitizeTerminalText(friendly.detail)));
+      if (friendly.guidance) this.logToStderr(sanitizeTerminalText(friendly.guidance));
     }
     process.exit(friendly.exitCode);
   }
@@ -153,7 +160,7 @@ function readGlobalArgv(): ClientOverrides & { json: boolean } {
   const json = argv.includes('--json');
   return {
     json,
-    apiKey: extractFlag(argv, '--api-key') ?? process.env[NOTRA_API_KEY_ENV_VAR],
+    apiKey: extractFlag(argv, '--api-key'),
     baseUrl: extractFlag(argv, '--base-url') ?? process.env[NOTRA_BASE_URL_ENV_VAR],
   };
 }
