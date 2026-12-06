@@ -1,6 +1,7 @@
 import { AGENT_LOGIN_TIMEOUT_MS, MILLISECONDS_PER_SECOND } from '../constants/auth';
 import { NOTRA_API_KEY_ENV_VAR } from '../constants/config';
 import { ExitCode } from '../constants/exit';
+import { hasBrowserBridge } from './browser';
 
 type AuthContext = 'ci' | 'ssh' | 'cloud' | 'agent' | 'non-interactive' | 'headless' | 'terminal';
 
@@ -32,7 +33,7 @@ export function authContext(terminal = hasAuthTerminal(), env = process.env): Au
     enabled(env.CURSOR_BACKGROUND_AGENT) || env.CURSOR_AGENT_WORKER_ID || env.CURSOR_WORKER_POOL_NAME ||
     enabled(env.CODEX_CLOUD) || enabled(env.NOTRA_CLOUD_SANDBOX)
   ) return 'cloud';
-  const bridgedBrowser = Boolean(env.BROWSER?.trim());
+  const bridgedBrowser = hasBrowserBridge(env.BROWSER);
   if (!bridgedBrowser && (env.SSH_CONNECTION || env.SSH_CLIENT || env.SSH_TTY)) return 'ssh';
   if (
     enabled(env.CURSOR_AGENT) || enabled(env.CLAUDE_CODE_CHILD_SESSION) || enabled(env.CLAUDECODE) ||

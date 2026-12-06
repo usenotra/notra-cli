@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readCliProcess } from '../utils/cli-test';
 
@@ -10,8 +10,11 @@ const agentEnvs = [
   ['Cursor', { CURSOR_AGENT: '1' }],
   ['Claude Code', { CLAUDE_CODE_CHILD_SESSION: '1' }],
   ['Codex', { CODEX_CI: '1', CODEX_THREAD_ID: 'test-thread' }],
-  ['Cursor Remote-SSH with a bridged browser', { CURSOR_AGENT: '1', SSH_CONNECTION: 'test', BROWSER: '/vscode/browser.sh' }],
 ] as const;
+
+const cursorBridgeEnv = {
+  CURSOR_AGENT: '1', SSH_CONNECTION: 'test', BROWSER: '/home/user/.cursor-server/bin/test/bin/helpers/browser.sh',
+};
 
 describe('environment-aware authentication', () => {
   let home: string;
@@ -109,7 +112,7 @@ describe('environment-aware authentication', () => {
     return callback;
   }
 
-  test.each(agentEnvs)('%s hands off an auth URL and completes when the user approves', async (_name, env) => {
+  async function checkAgentLogin(env: Record<string, string>) {
     const child = spawn(['auth', 'login'], env);
     await withLogin(child, async (line, remaining) => {
       const pending = JSON.parse(line);
@@ -126,6 +129,14 @@ describe('environment-aware authentication', () => {
       expect(await child.exited).toBe(0);
       expect(requests).toEqual(['/oauth2/register', '/oauth2/token']);
     });
+  }
+
+  test.each(agentEnvs)('%s hands off an auth URL and completes when the user approves', async (_name, env) => {
+    await checkAgentLogin(env);
+  });
+
+  test.skipIf(process.platform === 'win32')('Cursor Remote-SSH hands off an auth URL with a known browser bridge', async () => {
+    await checkAgentLogin(cursorBridgeEnv);
   });
 
   test.each([
@@ -196,21 +207,36 @@ describe('environment-aware authentication', () => {
 
   test.skipIf(process.platform === 'win32')('a terminal uses its configured browser bridge', async () => {
     const hook = await preload('process.stdout.isTTY = true;');
-    const browser = join(home, 'browser');
+    const browser = join(home, 'editor install', '.vscode-server', 'bin', 'test', 'bin', 'helpers', 'browser.sh');
     const log = join(home, 'opened');
-    await writeFile(browser, '#!/bin/sh\nprintf "%s" "$1" > "$BROWSER_LOG.tmp" && mv "$BROWSER_LOG.tmp" "$BROWSER_LOG"\n', { mode: 0o700 });
-    const child = spawn(['auth', 'login'], { SSH_TTY: 'test', BROWSER: browser, BROWSER_LOG: log }, hook);
+    await mkdir(dirname(browser), { recursive: true });
+    await writeFile(browser, '#!/bin/sh\nprintf "%s\\n" "$@" > "$BROWSER_LOG.tmp" && mv "$BROWSER_LOG.tmp" "$BROWSER_LOG"\n', { mode: 0o700 });
+    const child = spawn(['auth', 'login'], {
+      SSH_TTY: 'test', BROWSER: String.raw`"${browser}" --private-window 'Work Profile' escaped\ space '$HOME'`, BROWSER_LOG: log,
+    }, hook);
     await withLogin(child, async (line) => {
       expect(line).toStartWith('Auth URL: ');
       const url = line.slice('Auth URL: '.length);
       const file = Bun.file(log);
       for (let attempt = 0; attempt < 30 && !await file.exists(); attempt++) await sleep(20);
-      expect(await readFile(log, 'utf8')).toBe(url);
+      expect((await readFile(log, 'utf8')).trimEnd().split('\n')).toEqual([
+        '--private-window', 'Work Profile', 'escaped space', '$HOME', url,
+      ]);
       const callback = oauthCallback(url);
       callback.searchParams.set('code', 'test-code');
       expect((await fetch(callback)).status).toBe(200);
       expect(await child.exited).toBe(0);
     });
+  });
+
+  test('an interactive SSH shell with an ordinary browser does not start OAuth', async () => {
+    const hook = await preload('process.stdout.isTTY = true;');
+    const result = await run(['auth', 'login'], { SSH_TTY: 'test', DISPLAY: ':1', BROWSER: 'lynx' }, hook);
+    expect(result.code).toBe(3);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('NOTRA_API_KEY');
+    expect(result.stderr).toContain('127.0.0.1 on the remote host');
+    expect(requests).toEqual([]);
   });
 
   test.each([

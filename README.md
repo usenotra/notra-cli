@@ -121,6 +121,9 @@ and sets it where Notra runs. Never paste the key into chat.
 If the sandbox does not identify itself, set `NOTRA_CLOUD_SANDBOX=1` to disable
 browser sign-in and get sandbox-specific guidance. To switch from an API key to
 OAuth, unset `NOTRA_API_KEY` and omit `--api-key` before signing in.
+On Linux and macOS, `BROWSER` can set an executable and arguments for interactive
+sign-in. In SSH sessions, Notra only treats the known VS Code and Cursor server
+browser helpers as bridges; other `BROWSER` values do not change the SSH guidance.
 
 The hosted device-code page currently does not preserve the external-auth
 context with Notra's Standalone Connect login, so the CLI uses the same
