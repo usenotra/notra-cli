@@ -64,7 +64,7 @@ import { apiResponseDecoder } from '../utils/parse-api-response';
 
 export class MissingApiKeyError extends Error {
   constructor() {
-    super('Not signed in. Run `notra auth login`, set `NOTRA_API_KEY`, or pass `--api-key`.');
+    super('Not signed in.');
     this.name = 'MissingApiKeyError';
   }
 }

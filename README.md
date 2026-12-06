@@ -106,8 +106,18 @@ tokens or embedding client secrets.
 The CLI automatically registers and caches a public Connect client. No WorkOS
 dashboard setup is needed when dynamic client registration is enabled.
 Use `notra auth login --no-browser` to open the printed URL manually **on the
-same computer**. For SSH/headless use, forward the printed callback port or
-use an organization-scoped API key. The callback closes after ten minutes.
+same computer**. In a regular terminal, the callback closes after ten minutes.
+
+| Environment | How to authenticate |
+|---|---|
+| Cursor, Claude Code, or Codex on your machine | The agent keeps `notra auth login` running and gives you the auth URL. Approve it in a browser on the machine running Notra within 90 seconds. If it times out, no new session is saved. |
+| Non-interactive shell with no detected agent | Browser sign-in exits immediately. Set `NOTRA_API_KEY` or sign in from an interactive terminal on a machine with a browser. |
+| SSH | Set `NOTRA_API_KEY` on the remote host. The OAuth callback goes to `127.0.0.1` on that host, not on your laptop. Only use `--no-browser` from an interactive SSH terminal if the browser can reach the callback, for example through a forwarded port. |
+| Cloud sandbox | Add `NOTRA_API_KEY` as a sandbox secret. |
+| CI | Add `NOTRA_API_KEY` as a CI secret and expose it to the job. Browser sign-in is disabled. |
+
+The user creates the [Notra API key](https://www.usenotra.com/docs/api/getting-started#create-an-api-key)
+and sets it where Notra runs. Never paste the key into chat.
 
 The hosted device-code page currently does not preserve the external-auth
 context with Notra's Standalone Connect login, so the CLI uses the same
@@ -394,7 +404,7 @@ for example, `notra posts get <postId> --markdown` always prints Markdown.
 
 `notra auth login --json` streams newline-delimited JSON (NDJSON), with one
 compact object per line. The `pending` event contains `flow: "authorization_code"`,
-`authorizationUrl` and `expiresIn`, followed by either a `ready` event or an
+`authorizationUrl`, `expiresIn` (seconds), and a `guidance` array, followed by either a `ready` event or an
 `error` event. JSON mode does not open the browser automatically.
 
 ## Config

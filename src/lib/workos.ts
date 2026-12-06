@@ -225,7 +225,7 @@ export async function ensureFreshAccessToken(): Promise<void> {
 
 export class SessionExpiredError extends Error {
   constructor() {
-    super('Your session has expired. Run `notra auth login` to sign in again.');
+    super('Your session has expired.');
     this.name = 'SessionExpiredError';
   }
 }

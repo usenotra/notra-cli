@@ -6,6 +6,7 @@ import { ExitCode } from '../../constants/exit';
 import { clearConfigValue, setConfigValue } from '../../lib/config';
 import { workspacesResponseSchema } from '../../schemas/workspaces';
 import { withAuthLock } from '../../utils/auth-lock';
+import { authGuidance } from '../../utils/auth-context';
 import { apiResponseDecoder } from '../../utils/parse-api-response';
 import { sanitizeTerminalText } from '../../utils/output';
 
@@ -45,7 +46,7 @@ export default class WorkspacesUse extends NotraCommand {
     }
     if (this.usesOAuthSession()) {
       this.error(
-        'Your OAuth session is bound to the workspace chosen at sign-in. Run `notra auth login` and pick another workspace, or use an account API key.',
+        `Your OAuth session is bound to the workspace chosen at sign-in. To switch without signing in again, use an account API key.\n${authGuidance()}`,
         { exit: ExitCode.Usage },
       );
     }

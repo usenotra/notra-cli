@@ -6,6 +6,7 @@ export const OAUTH_WORKSPACE_CLAIM = 'urn:notra:workspace';
 export const OAUTH_CLIENT_NAME = 'Notra CLI';
 export const OAUTH_CLIENT_URI = 'https://github.com/usenotra/notra-cli';
 export const OAUTH_LOGIN_TIMEOUT_MS = 600_000;
+export const AGENT_LOGIN_TIMEOUT_MS = 90_000;
 export const AUTHORIZATION_CODE_GRANT_TYPE = 'authorization_code';
 
 export const REFRESH_TOKEN_GRANT_TYPE = 'refresh_token';

@@ -53,7 +53,7 @@ export async function startOAuthCallback(
     if (error) {
       settled = true;
       response.writeHead(400).end('Login was not authorized. You can close this tab.');
-      rejectCode(new OAuthAuthorizationError(error, 'Login was not authorized. Run `notra auth login` again.'));
+      rejectCode(new OAuthAuthorizationError(error, 'Login was not authorized.'));
     } else if (authorizationCode && url.searchParams.getAll('code').length === 1) {
       settled = true;
       response.end('Authorization received. Return to the terminal to check that login completed.');
@@ -81,7 +81,7 @@ export async function startOAuthCallback(
     settled = true;
     rejectCode(new OAuthAuthorizationError(
       'authorization_timeout',
-      'Timed out waiting for browser authorization. Run `notra auth login` again.',
+      'Timed out waiting for browser authorization. No new session was saved.',
     ));
   }, timeoutMs);
   return {

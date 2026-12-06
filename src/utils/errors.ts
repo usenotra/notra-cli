@@ -16,6 +16,7 @@ import type { FriendlyError } from '../types/errors';
 import { ApiResponseDecodeError } from './parse-api-response';
 import { OAuthConnectionError } from '../lib/oauth-errors';
 import { sanitizeTerminalText } from './output';
+import { authGuidance } from './auth-context';
 
 export function toFriendlyError(err: unknown): FriendlyError {
   if (err instanceof OAuthConnectionError) {
@@ -28,13 +29,13 @@ export function toFriendlyError(err: unknown): FriendlyError {
     };
   }
   if (err instanceof MissingApiKeyError || err instanceof SessionExpiredError) {
-    return { message: err.message, exitCode: ExitCode.Auth };
+    return { message: err.message, detail: authGuidance(), exitCode: ExitCode.Auth };
   }
 
   if (err instanceof OAuthAuthorizationError || err instanceof TokenRefreshError) {
     return {
       message: err.message,
-      detail: err.code,
+      detail: err instanceof OAuthAuthorizationError ? `${err.code}\n${authGuidance()}` : err.code,
       exitCode: ExitCode.Auth,
     };
   }
@@ -43,9 +44,10 @@ export function toFriendlyError(err: unknown): FriendlyError {
     const forbiddenError = toForbiddenError(err);
     if (forbiddenError) return forbiddenError;
     const status = err.code ? `HTTP ${err.statusCode} (${err.code})` : `HTTP ${err.statusCode}`;
+    const detail = err.retryAfter ? `${status}; retry after ${err.retryAfter}` : status;
     return {
       message: err.message,
-      detail: err.retryAfter ? `${status}; retry after ${err.retryAfter}` : status,
+      detail: err.statusCode === 401 ? `${detail}\n${authGuidance()}` : detail,
       exitCode: mapStatus(err.statusCode),
     };
   }
