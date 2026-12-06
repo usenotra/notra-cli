@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 
-export function starterSiteFiles(name: string, date: string): Record<string, string> {
+function starterSiteFiles(name: string, date: string): Record<string, string> {
   return {
     'blog.json': `${JSON.stringify(
       {

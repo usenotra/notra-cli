@@ -24,7 +24,7 @@ export function getOperation(id: string): OperationWithSchema {
   };
 }
 
-export function apiFlagName(name: string): string {
+function apiFlagName(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
 
@@ -57,7 +57,7 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
   return flags;
 }
 
-export function bodyFlagName(spec: OperationWithSchema, name: string): string {
+function bodyFlagName(spec: OperationWithSchema, name: string): string {
   // Updating a skill can rename it; its current name is already a positional argument.
   return spec.operation.parameters.some((parameter) => parameter.in === 'path' && parameter.name === name)
     ? `new-${apiFlagName(name)}` : apiFlagName(name);
@@ -75,7 +75,7 @@ function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition
   return Flags.string({ description: type === 'object' || type === 'array' ? `${description} Pass JSON.` : description });
 }
 
-export function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
+function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
   const type = Array.isArray(schema.type) ? schema.type.find((entry) => entry !== 'null') : schema.type;
   return type ?? schema.anyOf?.map(schemaType).find((entry) => entry !== 'null');
 }
@@ -85,7 +85,7 @@ function allowsNull(schema: JSONSchema.JSONSchema): boolean {
   return schema.type === 'null' || (schema.anyOf ?? []).some((entry) => typeof entry !== 'boolean' && allowsNull(entry));
 }
 
-export function parseSchemaValue(value: unknown, input: JSONSchema._JSONSchema): unknown {
+function parseSchemaValue(value: unknown, input: JSONSchema._JSONSchema): unknown {
   const schema = typeof input === 'boolean' ? {} : input;
   const type = schemaType(schema);
   if (typeof value !== 'string') return value;

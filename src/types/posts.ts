@@ -32,7 +32,7 @@ export type ListPostsResponse = {
 export type PostResponse = { organization: Organization; post: Post | null };
 export type PostMutationResponse = { organization: Organization; post: Post };
 
-export type PostGenerationEvent = {
+type PostGenerationEvent = {
   id: string;
   jobId: string;
   type: string;
@@ -40,7 +40,7 @@ export type PostGenerationEvent = {
   createdAt: string;
   metadata: Record<string, unknown> | null;
 };
-export type PostGenerationJob = {
+type PostGenerationJob = {
   id: string;
   organizationId: string;
   status: "queued" | "running" | "completed" | "failed" | (string & {});

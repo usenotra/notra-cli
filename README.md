@@ -462,6 +462,7 @@ bun run dev -- posts list --help
 bun run openapi:sync http://localhost:3000/openapi.json
 bun run test
 bun run typecheck
+bun run knip
 ```
 
 Source is TypeScript with extensionless imports (`moduleResolution: Bundler`). A

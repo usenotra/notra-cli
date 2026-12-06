@@ -1,4 +1,4 @@
-export type FlagKind = "string" | "integer" | "boolean";
+type FlagKind = "string" | "integer" | "boolean";
 
 export type FlagDefinition<Value = unknown> = {
   kind: FlagKind;

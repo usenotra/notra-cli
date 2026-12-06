@@ -36,6 +36,7 @@
     "openapi:sync": "bun ./scripts/sync-openapi.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
+    "knip": "knip",
     "prepack": "bun run build"
   },
   "dependencies": {
@@ -71,6 +72,7 @@
     "hast-util-from-html": "2.0.3",
     "hast-util-to-mdast": "10.1.2",
     "ignore": "7.0.12",
+    "knip": "6.53.0",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-gfm": "3.1.0",
     "mdast-util-mdx": "3.0.0",
