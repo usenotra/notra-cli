@@ -137,7 +137,7 @@ async function installToolchain(sitesDir: string, dependencies: Record<string, s
   return target;
 }
 
-export async function sitesRuntimePath(): Promise<string> {
+async function sitesRuntimePath(): Promise<string> {
   const override = process.env[NOTRA_SITES_RUNTIME_ENV_VAR];
   if (override) return resolve(override);
   const sitesDir = shippedSitesDir();

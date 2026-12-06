@@ -28,7 +28,7 @@ export type UpdateBrandIdentityBody = {
   language?: string | null;
   isDefault?: true;
 };
-export type BrandIdentityGenerationJob = {
+type BrandIdentityGenerationJob = {
   id: string;
   organizationId: string;
   brandIdentityId: string;

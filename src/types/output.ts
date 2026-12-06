@@ -1,4 +1,4 @@
-export type TableColumn<T> = {
+type TableColumn<T> = {
   header: string;
   get: (row: T) => string;
 };

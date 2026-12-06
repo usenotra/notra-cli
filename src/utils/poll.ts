@@ -3,7 +3,7 @@ import ora, { type Ora } from 'ora';
 import { TERMINAL_GENERATION_STATUSES } from '../constants/generation';
 import type { PollOptions } from '../types/poll';
 
-export class PollTimeoutError extends Error {
+class PollTimeoutError extends Error {
   constructor(elapsedMs: number) {
     super(`Polling timed out after ${Math.round(elapsedMs / 1000)}s.`);
     this.name = 'PollTimeoutError';

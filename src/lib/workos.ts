@@ -165,7 +165,7 @@ export async function refreshWithRefreshToken(
   return { ...authentication, refresh_token: authentication.refresh_token ?? refreshToken };
 }
 
-export function getAccessTokenExpiry(accessToken: string): number | undefined {
+function getAccessTokenExpiry(accessToken: string): number | undefined {
   const exp = readTokenPayload(accessToken)?.exp;
   return typeof exp === 'number' && Number.isFinite(exp) ? exp * MILLISECONDS_PER_SECOND : undefined;
 }

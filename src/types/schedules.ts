@@ -1,6 +1,6 @@
 import type { Organization } from "./common";
 
-export type ScheduleCron = {
+type ScheduleCron = {
   frequency: string;
   hour: number;
   minute: number;
@@ -9,9 +9,9 @@ export type ScheduleCron = {
   intervalDays?: number;
   anchorDate?: string;
 };
-export type ScheduleNotify = { slack: boolean; email: boolean };
-export type ScheduleTargets = { repositoryIds?: string[]; linearIntegrationIds?: string[] };
-export type ScheduleOutputConfig = {
+type ScheduleNotify = { slack: boolean; email: boolean };
+type ScheduleTargets = { repositoryIds?: string[]; linearIntegrationIds?: string[] };
+type ScheduleOutputConfig = {
   publishDestination?: string;
   brandVoiceId?: string;
   instructions?: string;

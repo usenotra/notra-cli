@@ -6,7 +6,7 @@ export type CreateGitHubIntegrationRequest = {
   branch?: string | null;
   token?: string | null;
 };
-export type Integration = {
+type Integration = {
   id: string;
   displayName: string;
   owner?: string | null;

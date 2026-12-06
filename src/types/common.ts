@@ -15,7 +15,7 @@ export type Pagination = {
 };
 
 export type DeletionResponse = { id: string; organization: Organization };
-export type DisabledAutomation = { id: string; name: string };
+type DisabledAutomation = { id: string; name: string };
 export type CascadingDeletionResponse = DeletionResponse & {
   disabledSchedules: DisabledAutomation[];
   disabledEvents: DisabledAutomation[];
