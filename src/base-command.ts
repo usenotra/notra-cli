@@ -99,6 +99,13 @@ export abstract class NotraCommand extends Command {
     return this.api();
   }
 
+  protected async freshAuthenticatedApi(): Promise<HttpClient> {
+    const overrides = this.clientOverrides();
+    if (!overrides.apiKey) await ensureFreshAccessToken();
+    if (!resolveBearerToken(overrides)) throw new MissingApiKeyError();
+    return createHttpClient(overrides, true);
+  }
+
   protected api(): HttpClient {
     if (!this._apiClient) {
       this._apiClient = createHttpClient(this.clientOverrides(), true);
