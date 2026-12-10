@@ -9,7 +9,7 @@ type ScheduleCron = {
   intervalDays?: number;
   anchorDate?: string;
 };
-type ScheduleNotify = { slack: boolean; email: boolean };
+type ScheduleNotify = { slack: boolean; email: boolean; slackFullText?: boolean };
 type ScheduleTargets = { repositoryIds?: string[]; linearIntegrationIds?: string[] };
 type ScheduleOutputConfig = {
   publishDestination?: string;

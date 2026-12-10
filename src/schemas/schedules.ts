@@ -139,7 +139,7 @@ const outputConfigFields = {
   publishDestination: z.enum(PUBLISH_DESTINATIONS),
   brandVoiceId: z.string().trim().min(1),
   instructions: z.string().trim().min(1).max(2000),
-  notify: z.object({ slack: z.boolean(), email: z.boolean() }).strict(),
+  notify: z.object({ slack: z.boolean(), email: z.boolean(), slackFullText: z.boolean().optional() }).strict(),
 };
 
 const createScheduleBodySchema = z

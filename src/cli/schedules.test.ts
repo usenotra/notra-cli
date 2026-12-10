@@ -65,6 +65,26 @@ test('update can change Linear targets and clear output settings', async () => {
   expect(last?.body).toEqual(body);
 });
 
+test('update and create pass Slack full-text settings through unchanged', async () => {
+  const outputConfig = { notify: { slack: true, email: false, slackFullText: true } };
+  const updated = await run(['schedules', 'update', 'schedule_1', '--config-file', '-'], JSON.stringify({ outputConfig }));
+  expect(updated.code, updated.stdout + updated.stderr).toBe(0);
+  expect(last?.body).toEqual({ outputConfig });
+
+  const body = {
+    name: 'Weekly Linear recap',
+    sourceType: 'cron',
+    sourceConfig: { cron: { frequency: 'weekly', hour: 9, minute: 0, dayOfWeek: 1 } },
+    targets: { linearIntegrationIds: ['lin_1'] },
+    outputType: 'blog_post',
+    enabled: true,
+    outputConfig,
+  };
+  const created = await run(['schedules', 'create', '--config-file', '-'], JSON.stringify(body));
+  expect(created.code, created.stdout + created.stderr).toBe(0);
+  expect((last?.body as { outputConfig?: unknown }).outputConfig).toEqual(outputConfig);
+});
+
 test('update without fields fails locally', async () => {
   const result = await run(['schedules', 'update', 'schedule_1', '--config-file', '-'], '{}');
   expect(result.code).toBe(2);

@@ -209,6 +209,15 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "createGeoHandoff",
+    "method": "POST",
+    "path": "/v1/geo/handoffs",
+    "summary": "Hand a GEO setup to a person for approval",
+    "tag": "GEO hand-offs",
+    "parameters": [],
+    "hasBody": true
+  },
+  {
     "id": "createGeoPrompt",
     "method": "POST",
     "path": "/v1/projects/{projectId}/geo/prompts",
@@ -889,6 +898,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "getGeoBingWebmaster",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/bing-webmaster",
+    "summary": "Get Bing Webmaster Tools data",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "getGeoContentBrief",
     "method": "GET",
     "path": "/v1/projects/{projectId}/geo/briefs/{briefId}",
@@ -934,6 +958,21 @@ export const OPENAPI_OPERATIONS = [
         "name": "to",
         "in": "query",
         "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoHandoff",
+    "method": "GET",
+    "path": "/v1/geo/handoffs/{handoffId}",
+    "summary": "Read a hand-off's status",
+    "tag": "GEO hand-offs",
+    "parameters": [
+      {
+        "name": "handoffId",
+        "in": "path",
+        "required": true
       }
     ],
     "hasBody": false
@@ -1147,6 +1186,36 @@ export const OPENAPI_OPERATIONS = [
       },
       {
         "name": "scanId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoSearchConsole",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/search-console",
+    "summary": "Get Google Search Console data",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoSearchConsoleAiPerformance",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/search-console/ai-performance",
+    "summary": "Get Google AI Overviews and AI Mode performance",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
         "in": "path",
         "required": true
       }
@@ -3278,6 +3347,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "replaceGeoHandoffClaim",
+    "method": "POST",
+    "path": "/v1/geo/handoffs/{handoffId}/claim",
+    "summary": "Replace an expired claim link",
+    "tag": "GEO hand-offs",
+    "parameters": [
+      {
+        "name": "handoffId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
     "id": "replyToPostComment",
     "method": "POST",
     "path": "/v1/posts/{postId}/comments/{threadId}/replies",
@@ -4574,6 +4658,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                 "email": {
                   "type": "boolean",
                   "description": "Email the workspace owners after a successful run."
+                },
+                "slackFullText": {
+                  "type": "boolean",
+                  "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                 }
               },
               "required": [
@@ -4601,6 +4689,305 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "outputType",
         "enabled"
       ]
+    }
+  },
+  "createGeoHandoff": {
+    "parameters": {},
+    "body": {
+      "type": "object",
+      "properties": {
+        "agentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Shown on the review page."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "shortlist",
+            "other"
+          ],
+          "default": "other"
+        },
+        "claimUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "format": "uri",
+          "description": "The verification_uri of a claim attempt for the calling agent registration. Required until the registration is claimed."
+        },
+        "handoff": {
+          "type": "object",
+          "properties": {
+            "brand": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Brand or product name."
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "maxItems": 10,
+                  "default": [],
+                  "description": "Other names answers use for the brand."
+                },
+                "domains": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "The brand's own domains. URLs are accepted and reduced to the host."
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "What the brand sells and to whom."
+                }
+              },
+              "required": [
+                "name",
+                "domains"
+              ],
+              "additionalProperties": false
+            },
+            "competitors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "domain": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "type": "string"
+                      },
+                      {
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "maxItems": 8,
+                    "default": []
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 200,
+              "default": []
+            },
+            "nameCollisions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "A different company or product with the same name."
+                  },
+                  "domain": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "description": "Its domain. Required before the collision can be saved; entries without one are shown on the review page to complete.",
+                        "type": "string"
+                      },
+                      {
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "description": "Its domain. Required before the collision can be saved; entries without one are shown on the review page to complete.",
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "terms": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "maxItems": 8,
+                    "default": [],
+                    "description": "Words that only appear around the other company."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 20,
+              "default": []
+            },
+            "prompts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The agent's own id for the prompt (such as p01). Returned with the Notra prompt id after approval."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "best",
+                      "persona",
+                      "alternatives",
+                      "vs",
+                      "price",
+                      "howto",
+                      "branded",
+                      "other"
+                    ],
+                    "description": "Prompt type. Mapped to Notra's intent; branded, vs and alternatives prompts are marked branded."
+                  },
+                  "words": {
+                    "type": "string",
+                    "enum": [
+                      "category",
+                      "buyer"
+                    ],
+                    "description": "category: asked in the category's own words. buyer: a buyer describing the problem."
+                  },
+                  "branded": {
+                    "type": "boolean",
+                    "description": "Names a tracked brand. Branded prompts are scanned but left out of visibility rates. Detected from the text when omitted."
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 500
+            },
+            "markets": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "maxItems": 10,
+              "default": [],
+              "description": "Countries or markets, such as UK or Germany. Notra tracks languages, so markets are mapped to languages."
+            },
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "maxItems": 4,
+              "default": [],
+              "description": "Languages to track, by name (German) or code (de). The first one is the prompt language."
+            },
+            "engines": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "maxItems": 20,
+              "default": [],
+              "description": "Engines to track, such as chatgpt, gemini, perplexity, google_ai_overview, google_ai_mode, copilot or claude, or Notra engine ids. Empty uses Notra's defaults."
+            },
+            "cadence": {
+              "type": "string",
+              "enum": [
+                "daily",
+                "every_other_day",
+                "weekly"
+              ],
+              "description": "How often to scan. Weekly when omitted."
+            },
+            "plan": {
+              "type": "object",
+              "properties": {
+                "tier": {
+                  "type": "string",
+                  "enum": [
+                    "starter",
+                    "growth",
+                    "scale"
+                  ]
+                },
+                "interval": {
+                  "type": "string",
+                  "enum": [
+                    "month",
+                    "year"
+                  ],
+                  "default": "month"
+                }
+              },
+              "additionalProperties": false,
+              "description": "The plan the review page preselects when the workspace has none. The person can change it."
+            },
+            "startScan": {
+              "type": "boolean",
+              "default": true,
+              "description": "Start the first scan right after approval. The review page shows the answers it uses and the person can turn it off."
+            }
+          },
+          "required": [
+            "brand",
+            "prompts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "handoff"
+      ],
+      "additionalProperties": false
     }
   },
   "createGeoPrompt": {
@@ -5312,6 +5699,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                 "email": {
                   "type": "boolean",
                   "description": "Email the workspace owners after a successful run."
+                },
+                "slackFullText": {
+                  "type": "boolean",
+                  "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                 }
               },
               "required": [
@@ -5463,11 +5854,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
               "geo.scan.completed",
               "geo.scan.failed",
               "geo.alert.triggered",
-              "autopilot.run.finished"
+              "autopilot.run.finished",
+              "feedback.received"
             ]
           },
           "minItems": 1,
-          "maxItems": 14
+          "maxItems": 15
         }
       },
       "required": [
@@ -5891,6 +6283,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "getGeoBingWebmaster": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
   "getGeoContentBrief": {
     "parameters": {
       "projectId": {
@@ -5927,6 +6328,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "type": "string",
         "format": "date",
         "description": "Last UTC day to include (YYYY-MM-DD). Only used together with `from`; ignored when `from` is not set."
+      }
+    }
+  },
+  "getGeoHandoff": {
+    "parameters": {
+      "handoffId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
       }
     }
   },
@@ -6092,6 +6502,24 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "pattern": "^[A-Za-z0-9_-]{1,100}$"
       },
       "scanId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "getGeoSearchConsole": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "getGeoSearchConsoleAiPerformance": {
+    "parameters": {
+      "projectId": {
         "type": "string",
         "minLength": 1,
         "pattern": "^[A-Za-z0-9_-]{1,100}$"
@@ -7071,6 +7499,16 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
               },
               "enabled": {
                 "type": "boolean"
+              },
+              "wording": {
+                "type": "string",
+                "enum": [
+                  "category",
+                  "buyer"
+                ]
+              },
+              "branded": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -7334,7 +7772,8 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "new",
           "triaged",
           "resolved",
-          "archived"
+          "archived",
+          "spam"
         ],
         "description": "Triage status."
       },
@@ -8094,7 +8533,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "type": "string",
           "minLength": 3,
           "maxLength": 200,
-          "description": "What the article should target. Replaced by the source prompt when sourceKind is gap, prompt or search_console."
+          "description": "What the article should target. Replaced by the source prompt when sourceKind is gap, prompt or search_console, and by the answer's question when it is sentiment."
         },
         "autoApprove": {
           "type": "boolean",
@@ -8143,13 +8582,14 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
             "gap",
             "prompt",
             "search_console",
-            "ai_search"
+            "ai_search",
+            "sentiment"
           ]
         },
         "sourceId": {
           "type": "string",
           "minLength": 1,
-          "description": "Gap, prompt or search-console suggestion id. An open brief for the same source is reused instead of planning a new one."
+          "description": "Gap, prompt or search-console suggestion id, or for sentiment the check id of a negative answer, which the brief then answers. An open brief for the same source is reused instead of planning a new one."
         },
         "existingPageUrl": {
           "type": "string",
@@ -8443,6 +8883,29 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "description": "The gap's id from listGeoContentGaps. Send with sourceKind instead of briefId."
         }
       }
+    }
+  },
+  "replaceGeoHandoffClaim": {
+    "parameters": {
+      "handoffId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "claimUrl": {
+          "type": "string",
+          "maxLength": 4096,
+          "format": "uri"
+        }
+      },
+      "required": [
+        "claimUrl"
+      ],
+      "additionalProperties": false
     }
   },
   "replyToPostComment": {
@@ -9748,6 +10211,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                 "email": {
                   "type": "boolean",
                   "description": "Email the workspace owners after a successful run."
+                },
+                "slackFullText": {
+                  "type": "boolean",
+                  "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                 }
               },
               "required": [
@@ -9794,7 +10261,8 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
             "new",
             "triaged",
             "resolved",
-            "archived"
+            "archived",
+            "spam"
           ],
           "description": "Triage status."
         }
@@ -10082,11 +10550,31 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       "properties": {
         "enabled": {
           "type": "boolean"
+        },
+        "wording": {
+          "anyOf": [
+            {
+              "enum": [
+                "category",
+                "buyer",
+                null
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "category",
+                "buyer",
+                null
+              ],
+              "type": "null"
+            }
+          ]
+        },
+        "branded": {
+          "type": "boolean"
         }
       },
-      "required": [
-        "enabled"
-      ],
       "additionalProperties": false
     }
   },
@@ -10181,6 +10669,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           },
           "minItems": 1,
           "maxItems": 4
+        },
+        "promptLanguage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Language the project's prompts are written in, as an English language name such as German. Scans run prompts as written in this language and translate them into the other tracked languages. It is added to `languages` when missing. Omit to keep the stored value."
         },
         "engines": {
           "type": "array",
@@ -10866,6 +11360,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                         "email": {
                           "type": "boolean",
                           "description": "Email the workspace owners after a successful run."
+                        },
+                        "slackFullText": {
+                          "type": "boolean",
+                          "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                         }
                       },
                       "required": [
@@ -10884,6 +11382,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                         "email": {
                           "type": "boolean",
                           "description": "Email the workspace owners after a successful run."
+                        },
+                        "slackFullText": {
+                          "type": "boolean",
+                          "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                         }
                       },
                       "required": [
@@ -10968,6 +11470,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                         "email": {
                           "type": "boolean",
                           "description": "Email the workspace owners after a successful run."
+                        },
+                        "slackFullText": {
+                          "type": "boolean",
+                          "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                         }
                       },
                       "required": [
@@ -10986,6 +11492,10 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
                         "email": {
                           "type": "boolean",
                           "description": "Email the workspace owners after a successful run."
+                        },
+                        "slackFullText": {
+                          "type": "boolean",
+                          "description": "Include the generated text in the Slack message, not only a link to it. Off when absent; the dashboard turns it on for new automations."
                         }
                       },
                       "required": [
