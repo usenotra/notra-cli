@@ -1203,6 +1203,16 @@ export const OPENAPI_OPERATIONS = [
         "name": "projectId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "minPosition",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "maxPosition",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -6514,6 +6524,16 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "type": "string",
         "minLength": 1,
         "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "minPosition": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Only return queries whose average position is at least this, such as 5."
+      },
+      "maxPosition": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Only return queries whose average position is at most this. Positions are averages, so 20 includes 20.9. Use 5 and 20 together for queries close to the top of page one."
       }
     }
   },
