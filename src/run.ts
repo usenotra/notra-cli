@@ -81,15 +81,20 @@ async function hasTopic(topic: string): Promise<boolean> {
 }
 
 async function printTopicHelp(topic: string): Promise<void> {
-  const files = await commandFiles(commandsRoot);
+  const entries = await readdir(join(commandsRoot, ...topic.split(' ')), { withFileTypes: true });
   const prefix = topic ? `${topic} ` : '';
-  const descendants = files
-    .map((file) => relative(commandsRoot, file).replace(/\.(?:js|ts)$/, '').split('/').join(' '))
-    .filter((name) => name.startsWith(prefix))
-    .sort();
-  const commands = topic
-    ? immediateChildren(descendants, prefix)
-    : rootEntries(descendants);
+  const children = new Map<string, boolean>();
+  const suffix = extension();
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      children.set(entry.name, true);
+    } else if (entry.name.endsWith(suffix)) {
+      const name = entry.name.slice(0, -suffix.length);
+      if (!children.has(name)) children.set(name, false);
+    }
+  }
+  const commands = [...children].sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, nested]) => `${prefix}${name}${nested ? ' <command>' : ''}`);
   console.log(topic ? `Usage: notra ${topic} <command> [flags]\n` : 'Usage: notra <command> [flags]\n');
   console.log('Commands:');
   for (const command of commands) console.log(`  ${command}`);
@@ -100,41 +105,6 @@ async function printTopicHelp(topic: string): Promise<void> {
   console.log('  --json                     Print machine-readable JSON');
   console.log('  --help, -h                 Show help');
   console.log('  --version, -v              Show version');
-}
-
-function rootEntries(commands: ReadonlyArray<string>): string[] {
-  const entries = new Map<string, { count: number; nested: boolean }>();
-  for (const command of commands) {
-    const parts = command.split(' ');
-    const root = parts[0];
-    if (!root) continue;
-    const previous = entries.get(root);
-    entries.set(root, {
-      count: (previous?.count ?? 0) + 1,
-      nested: previous?.nested === true || parts.length > 1,
-    });
-  }
-  return [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) =>
-    entry.nested || entry.count > 1 ? `${name} <command>` : name,
-  );
-}
-
-function immediateChildren(commands: ReadonlyArray<string>, prefix: string): string[] {
-  const entries = new Map<string, { count: number; nested: boolean }>();
-  for (const command of commands) {
-    const remainder = command.slice(prefix.length);
-    const parts = remainder.split(' ');
-    const child = parts[0];
-    if (!child) continue;
-    const previous = entries.get(child);
-    entries.set(child, {
-      count: (previous?.count ?? 0) + 1,
-      nested: previous?.nested === true || parts.length > 1,
-    });
-  }
-  return [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([name, entry]) =>
-    entry.nested || entry.count > 1 ? `${prefix}${name} <command>` : `${prefix}${name}`,
-  );
 }
 
 async function suggestCommand(attempted: string): Promise<string | undefined> {
