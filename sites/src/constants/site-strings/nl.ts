@@ -66,6 +66,7 @@ export const NL_STRINGS: SiteStrings = {
   backTo: "Terug naar {section}",
   backToBlog: "Terug naar de blog",
   morePosts: "Meer berichten",
+  relatedPosts: "Gerelateerde berichten",
   previous: "Vorige",
   next: "Volgende",
   previousEntry: "Vorige update",

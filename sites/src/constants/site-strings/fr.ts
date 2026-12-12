@@ -66,6 +66,7 @@ export const FR_STRINGS: SiteStrings = {
   backTo: "Retour à {section}",
   backToBlog: "Retour au blog",
   morePosts: "Plus d’articles",
+  relatedPosts: "Articles similaires",
   previous: "Précédent",
   next: "Suivant",
   previousEntry: "Entrée précédente",

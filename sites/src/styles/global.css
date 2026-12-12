@@ -714,7 +714,8 @@ body {
 
 /* Changelog minimap: a rail of short lines, fixed to the far left of the window and vertically centered
    (port of the UI registry's chat minimap). The line of the entry being read is lit and
-   a little longer. Only shown when the gutter exists and the device can hover; phones get the plain list. */
+   a little longer. Only shown when the gutter exists and the device can hover; phones get the plain list.
+   It is only visible while the entries are behind it, so it never sits on the hero or the footer. */
 .changelog-minimap {
   --minimap-rest: 0.75rem;
   --minimap-item: 2rem;
@@ -723,7 +724,22 @@ body {
   left: 1.5rem;
   z-index: 30;
   display: none;
+  opacity: 0;
+  visibility: hidden;
+  translate: -0.5rem -50%;
+  transition:
+    opacity 200ms ease-out,
+    translate 200ms ease-out,
+    visibility 0s 200ms;
+}
+
+.changelog-minimap[data-visible] {
+  opacity: 1;
+  visibility: visible;
   translate: 0 -50%;
+  transition:
+    opacity 200ms ease-out,
+    translate 200ms ease-out;
 }
 
 @media (width >= 64rem) and (hover: hover) {
@@ -851,6 +867,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .changelog-minimap,
+  .changelog-minimap[data-visible],
   .changelog-minimap-nav,
   .changelog-minimap-item,
   .changelog-minimap-item::before,

@@ -26,7 +26,7 @@ export interface ChangelogEntryProps {
   layout?: "timeline" | "cards" | "compact";
 }
 
-export interface ChangelogMinimapItem {
+interface ChangelogMinimapItem {
   anchor: string;
   title: string;
   date: string;
@@ -51,6 +51,10 @@ export interface PostCardProps {
   showAuthor?: boolean;
   tile?: boolean;
   priority?: boolean;
+}
+
+export interface RelatedPostsProps {
+  entries: BlogEntry[];
 }
 
 export interface PostPaginationProps {

@@ -26,7 +26,7 @@ export interface TagLinksProps {
   class?: string;
 }
 
-export type AreaTag = SiteTag<BlogEntry | ChangelogEntry>;
+type AreaTag = SiteTag<BlogEntry | ChangelogEntry>;
 
 export type TagPageProps =
   | { kind: "index"; tags: AreaTag[] }

@@ -5,12 +5,13 @@ import { slotCommonData } from "../lib/slot-data";
 
 const { name, data = {}, class: className } = Astro.props;
 const Component = slotComponent(name);
+const common = Component ? await slotCommonData() : undefined;
 ---
 
 {
   Component ? (
     <div data-slot={name} class={className}>
-      <Component {...slotCommonData()} {...data} />
+      <Component {...common} {...data} />
     </div>
   ) : (
     <slot />

@@ -1101,6 +1101,7 @@ var siteBlogSchema = z2.object({
     authorCard: z2.boolean().default(true),
     readingTime: z2.boolean().default(true),
     pagination: z2.boolean().default(true),
+    related: z2.boolean().default(false),
     width: z2.enum(["narrow", "wide"]).default("wide"),
     header: z2.enum(["stacked", "compact"]).default("stacked"),
     cover: z2.boolean().default(true)
@@ -1109,6 +1110,7 @@ var siteBlogSchema = z2.object({
     authorCard: true,
     readingTime: true,
     pagination: true,
+    related: false,
     width: "wide",
     header: "stacked",
     cover: true
@@ -5079,6 +5081,7 @@ var DE_STRINGS = {
   backTo: "Zurück zu {section}",
   backToBlog: "Zurück zum Blog",
   morePosts: "Weitere Beiträge",
+  relatedPosts: "Ähnliche Beiträge",
   previous: "Zurück",
   next: "Weiter",
   previousEntry: "Vorheriger Eintrag",
@@ -5161,6 +5164,7 @@ var EN_STRINGS = {
   backTo: "Back to {section}",
   backToBlog: "Back to blog",
   morePosts: "More posts",
+  relatedPosts: "Related posts",
   previous: "Previous",
   next: "Next",
   previousEntry: "Previous entry",
@@ -5246,6 +5250,7 @@ var ES_STRINGS = {
   backTo: "Volver a {section}",
   backToBlog: "Volver al blog",
   morePosts: "Más artículos",
+  relatedPosts: "Artículos relacionados",
   previous: "Anterior",
   next: "Siguiente",
   previousEntry: "Entrada anterior",
@@ -5331,6 +5336,7 @@ var FR_STRINGS = {
   backTo: "Retour à {section}",
   backToBlog: "Retour au blog",
   morePosts: "Plus d’articles",
+  relatedPosts: "Articles similaires",
   previous: "Précédent",
   next: "Suivant",
   previousEntry: "Entrée précédente",
@@ -5416,6 +5422,7 @@ var IT_STRINGS = {
   backTo: "Torna a {section}",
   backToBlog: "Torna al blog",
   morePosts: "Altri articoli",
+  relatedPosts: "Articoli correlati",
   previous: "Precedente",
   next: "Successivo",
   previousEntry: "Voce precedente",
@@ -5501,6 +5508,7 @@ var NL_STRINGS = {
   backTo: "Terug naar {section}",
   backToBlog: "Terug naar de blog",
   morePosts: "Meer berichten",
+  relatedPosts: "Gerelateerde berichten",
   previous: "Vorige",
   next: "Volgende",
   previousEntry: "Vorige update",
@@ -5586,6 +5594,7 @@ var PT_STRINGS = {
   backTo: "Voltar para {section}",
   backToBlog: "Voltar ao blog",
   morePosts: "Mais artigos",
+  relatedPosts: "Artigos relacionados",
   previous: "Anterior",
   next: "Próximo",
   previousEntry: "Entrada anterior",
@@ -6099,7 +6108,7 @@ var TRANSLATED_TEXT_ASSET = /\.(?:css|js|mjs)$/;
 
 // compiler/content-images.ts
 import { createHash } from "node:crypto";
-import { mkdir as mkdir2, readFile as readFile2, stat, writeFile as writeFile2 } from "node:fs/promises";
+import { copyFile, mkdir as mkdir2, readFile as readFile2, stat, writeFile as writeFile2 } from "node:fs/promises";
 import { basename, extname, join as join3, relative, resolve } from "node:path";
 
 // compiler/constants/content-images.ts
@@ -6208,7 +6217,8 @@ function findContentImages(html) {
       hasSizes: attribute(token.attrs, "sizes") !== undefined,
       hasDimensions: hasWidth && hasHeight,
       hasAnyDimension: hasWidth || hasHeight,
-      deferrable
+      hasDecoding: attribute(token.attrs, "decoding") !== undefined,
+      deferrable: deferrable && attribute(token.attrs, "fetchpriority")?.toLowerCase() !== "high"
     });
   });
   parser.on("endTag", (token) => {
@@ -6236,7 +6246,10 @@ function addedAttributes(image, info) {
   let { loading } = image;
   if (loading === undefined && image.deferrable) {
     loading = "lazy";
-    added += ' loading="lazy" decoding="async"';
+    added += ' loading="lazy"';
+    if (!image.hasDecoding) {
+      added += ' decoding="async"';
+    }
   }
   const { variants } = info;
   const original = variants?.at(-1);
@@ -6287,7 +6300,7 @@ function outputFile(outDir, src, mounts) {
 function assetsUrl(src, mounts) {
   return joinMountPath(mountOf(decodeURI(src), mounts) ?? "/", CONTENT_IMAGES_DIR);
 }
-async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
+async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, encoded) {
   const data = await readFile2(file);
   const metadata = await sharp(data).metadata();
   const width = metadata.autoOrient?.width ?? metadata.width;
@@ -6301,7 +6314,7 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
   if (widths.length === 0) {
     return none;
   }
-  const hash = createHash("sha256").update(CONTENT_IMAGE_SETTINGS_VERSION).update(data).digest("hex").slice(0, 10);
+  const hash = createHash("sha256").update(CONTENT_IMAGE_SETTINGS_VERSION).update(data).digest("hex");
   const stem = basename(file, extname(file)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "image";
   const encoding = CONTENT_IMAGE_LOSSLESS_FORMATS.has(metadata.format ?? "") ? CONTENT_IMAGE_WEBP.lossless : CONTENT_IMAGE_WEBP.lossy;
   const keepProfile = Boolean(metadata.icc && CONTENT_IMAGE_RGB_SPACES.has(metadata.space ?? ""));
@@ -6316,21 +6329,40 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
       }
       break;
     }
-    let output;
-    try {
+    const name = `${stem}-${hash.slice(0, 10)}-${target}.webp`;
+    const destination = join3(directory, name);
+    const key = `${hash}-${target}`;
+    const encode = async () => {
       const pipeline = sharp(data).timeout({ seconds: CONTENT_IMAGE_ENCODE_TIMEOUT_SECONDS }).autoOrient().resize({ width: target, withoutEnlargement: true });
-      output = await (keepProfile ? pipeline.keepIccProfile() : pipeline).webp(encoding).toBuffer();
+      const output = await (keepProfile ? pipeline.keepIccProfile() : pipeline).webp(encoding).toBuffer();
+      if (output.byteLength >= data.byteLength) {
+        return null;
+      }
+      await writeFile2(destination, output);
+      return destination;
+    };
+    try {
+      let pending = encoded.get(key);
+      if (!pending) {
+        pending = encode().catch((error) => {
+          encoded.delete(key);
+          throw error;
+        });
+        encoded.set(key, pending);
+      }
+      const source = await pending;
+      if (!source) {
+        break;
+      }
+      if (source !== destination) {
+        await copyFile(source, destination);
+      }
     } catch (error) {
       if (candidates.length === 0) {
         throw error;
       }
       break;
     }
-    if (output.byteLength >= data.byteLength) {
-      break;
-    }
-    const name = `${stem}-${hash}-${target}.webp`;
-    await writeFile2(join3(directory, name), output);
     candidates.push({ url: `${baseUrl}/${name}`, width: target });
   }
   if (candidates.length === 0) {
@@ -6383,6 +6415,7 @@ async function optimizeContentImages(params) {
     return result;
   }
   const budget = params.budget ?? CONTENT_IMAGE_BUDGET;
+  const encoded = new Map;
   const infos = new Map;
   const failed = [];
   const queue = [...sources].slice(0, budget.maxImages);
@@ -6398,7 +6431,7 @@ async function optimizeContentImages(params) {
         if (!(await stat(file).catch(() => null))?.isFile()) {
           continue;
         }
-        const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now);
+        const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now, encoded);
         if (made.outOfTime) {
           infos.set(src, { variants: null, size: made.size });
           skippedForBudget += 1;
