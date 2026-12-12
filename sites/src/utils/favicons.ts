@@ -3,7 +3,7 @@ import type { SiteConfig } from "@notra/sites-core/types/site-config";
 
 import { FAVICON_HOST } from "../constants/favicons";
 
-export function faviconHost(url: string): string | null {
+function faviconHost(url: string): string | null {
   if (!URL.canParse(url)) {
     return null;
   }

@@ -5,6 +5,7 @@ import { t } from "../lib/i18n";
 // Port of the chat minimap from the Notra UI registry: one line per entry, the entry being read is lit,
 // hovering grows the line (and its neighbours a little) and opens one shared preview card.
 // The up and down buttons step through the entries and only show while the minimap is hovered.
+// It fades in once the entries reach it and out after the last one, so it never sits on the hero or footer.
 const { items } = Astro.props;
 const chevron = "M.75 5.25 5 1l4.25 4.25";
 ---
@@ -102,6 +103,9 @@ const chevron = "M.75 5.25 5 1l4.25 4.25";
         current = items.length - 1;
       }
       items.forEach((item, index) => item.toggleAttribute("data-active", index === current));
+      const entries = root.parentElement?.getBoundingClientRect();
+      const box = root.getBoundingClientRect();
+      root.toggleAttribute("data-visible", !entries || (entries.top <= box.top && entries.bottom >= box.bottom));
       for (const button of buttons) {
         const next = current + Number(button.dataset.minimapNav);
         button.disabled = next < 0 || next >= items.length;

@@ -31,12 +31,12 @@ export interface SiteConsentAnalytics {
   umami?: { websiteId: string; scriptUrl?: string; hostUrl?: string };
 }
 
-export interface SiteConsentCustomScript {
+interface SiteConsentCustomScript {
   fileName: string;
   category: (typeof C15T_SCRIPT_CATEGORIES)[number];
 }
 
-export interface SiteConsentOptions {
+interface SiteConsentOptions {
   ui: "react";
   colorScheme: "none";
   presentation: Pick<SiteC15t, "prompt" | "preferences">;

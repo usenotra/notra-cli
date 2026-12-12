@@ -96,7 +96,7 @@ function uprightFaces(role: FontRole): FontFace[] {
 }
 
 /** The file the browser downloads for a role's upright text, when one is declared. */
-export function roleFace(role: FontRole): FontFace | undefined {
+function roleFace(role: FontRole): FontFace | undefined {
   return uprightFaces(role).find((face) =>
     coversWeight(face.weight, role.weight)
   );

@@ -6,7 +6,7 @@ export interface TocProps {
   minItems?: number;
 }
 
-export interface TocItem {
+interface TocItem {
   slug: string;
   text: string;
 }

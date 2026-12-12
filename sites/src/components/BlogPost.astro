@@ -13,12 +13,14 @@ import { strings, t, tCount } from "../lib/i18n";
 import { splitString } from "../utils/site-language";
 import { isoDate } from "../utils/dates";
 import { readingMinutes } from "../utils/reading-time";
+import { relatedPosts } from "../utils/related-posts";
 import AuthorCard from "./AuthorCard.astro";
 import AuthorList from "./AuthorList.astro";
 import BackLink from "./BackLink.astro";
 import CopyArticle from "./CopyArticle.astro";
 import Icon from "./Icon.astro";
 import PostPagination from "./PostPagination.astro";
+import RelatedPosts from "./RelatedPosts.astro";
 import SiteSlot from "./SiteSlot.astro";
 import TagLinks from "./TagLinks.astro";
 import Toc from "./Toc.astro";
@@ -27,7 +29,7 @@ const { entry } = Astro.props;
 const { Content, headings } = await render(entry);
 const options = blogOptions.post;
 const image = options.cover ? assetUrl(entry.data.image) : undefined;
-const entries = options.pagination || entry.data.hidden ? await getBlogEntries() : [];
+const entries = options.pagination || options.related || entry.data.hidden ? await getBlogEntries() : [];
 const listedEntries = entry.data.hidden ? entries : undefined;
 const resolvedAuthors = authorsOf(entry, listedEntries);
 const authors = options.authorCard ? resolvedAuthors : [];
@@ -36,6 +38,7 @@ const updated =
 const index = entries.findIndex((other) => other.id === entry.id);
 const next = index > 0 ? entries[index - 1] : undefined;
 const previous = index >= 0 ? entries[index + 1] : undefined;
+const related = options.related ? relatedPosts(entry, entries) : [];
 const post = slotPost(entry, resolvedAuthors);
 const tags = entryTags(entry, listedEntries);
 const hasSidebarSlot = Boolean(slotComponent("sidebar"));
@@ -163,6 +166,7 @@ const metaItems = [
         </div>
         <SiteSlot name="after-post" data={{ post }} class="mt-12" />
         {!compact && !wide && <SiteSlot name="sidebar" data={{ post }} class="mt-12" />}
+        {options.related && <RelatedPosts entries={related} />}
         {options.pagination && <PostPagination next={next} previous={previous} />}
   </div>
 </article>
