@@ -190,7 +190,7 @@ complete settings document. The API does not support atomic partial updates.
 | `posts` | Manage posts and credited authors, generate from activity or a single pull request, open a draft pull request, read agent reach, and manage publishing schedules |
 | `sites` | Inspect and deploy remote sites, manage authors and sections, publish design changes to production, or publish a saved post through a pull request |
 | `sites preview`, `sites preview-status` | Preview a saved post on a Notra Site without a branch or pull request; rerun to rebuild it; `preview-status --watch` waits until the latest build is live |
-| `sites publish-post`, `sites publication-status` | Queue the job that opens or updates a saved post's pull request on a Notra Site; `publish-post` waits until it succeeded or failed and exits with 1 on failure (`--no-wait` prints the queued job, whose pull request fields are `null` until the job has them); `publication-status --watch` follows a job |
+| `sites publish-post`, `sites publication-status` | `publish-post` queues the job that opens or updates a saved post's pull request on a Notra Site, waits until it succeeded or failed, and exits with 1 on failure (`--no-wait` prints the queued job, whose pull request fields are `null` until known); `publication-status` reads that job, and `--watch` follows it |
 | `comments` | Find posts with open comments (also by preview link), read threads, reply, resolve |
 | `schedules` | List, create from GitHub and/or Linear integrations, update only the fields you send, delete; run once now, list recent runs |
 | `autopilot` | Inspect or update settings, review briefs and runs, manage findings and standing rules, and start, stop, enable or delete custom workflows |

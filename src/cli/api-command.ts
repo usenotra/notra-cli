@@ -4,6 +4,7 @@ import { BILLABLE_OPERATION_IDS } from '../constants/billing';
 import { ExitCode } from '../constants/exit';
 import { STREAM_TAIL_INDEX_HEADER } from '../constants/http';
 import type { ApiCommandOptions } from '../types/api-command';
+import type { ApiRequestOptions } from '../types/http';
 import {
   getOperation,
   operationArgs,
@@ -79,9 +80,14 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
         }
         return;
       }
-      const read = () => client.request(spec.operation.method, prepared.path, request);
-      const poll = (fetch: () => Promise<unknown>, follow: NonNullable<ApiCommandOptions['watch']>) => pollJob({
-        fetch,
+      const pollClient = async () => options.public || options.unscoped ? client : this.refreshedApi();
+      const poll = (
+        method: typeof spec.operation.method,
+        path: string,
+        init: ApiRequestOptions,
+        follow: NonNullable<ApiCommandOptions['watch']>,
+      ) => pollJob({
+        fetch: async () => (await pollClient()).request(method, path, init),
         status: follow.status,
         describe: follow.describe,
         intervalMs: Number(flags['poll-interval']) * 1000,
@@ -89,11 +95,12 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
       });
       const { watch, wait } = options;
       const following = watch && flags.watch ? watch : wait && flags.wait ? wait : undefined;
-      let result = watch && flags.watch ? await poll(read, watch) : await read();
+      let result = watch && flags.watch
+        ? await poll(spec.operation.method, prepared.path, request, watch)
+        : await client.request(spec.operation.method, prepared.path, request);
       if (wait && flags.wait && wait.status(result) === 'running') {
-        const path = wait.path(args, body);
         if (!this.emitJson()) this.logToStderr(wait.describe(result));
-        result = await poll(() => client.request('GET', path, { timeoutMs: request.timeoutMs }), wait);
+        result = await poll('GET', wait.path(args, body), { timeoutMs: request.timeoutMs }, wait);
       }
       if (following && following.status(result) === 'failed') process.exitCode = ExitCode.Generic;
       if (options.render && !this.emitJson()) {

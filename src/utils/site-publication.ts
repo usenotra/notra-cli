@@ -9,7 +9,7 @@ export function sitePublicationWatchStatus(result: unknown): WatchStatus {
   const { jobId, status, pullRequestNumber } = result as SitePublicationSnapshot;
   if (status === 'queued' || status === 'running') return 'running';
   if (status === 'failed') return 'failed';
-  if (status === 'succeeded' || (jobId === undefined && typeof pullRequestNumber === 'number')) return 'completed';
+  if (status === 'succeeded' || (jobId == null && typeof pullRequestNumber === 'number')) return 'completed';
   return 'failed';
 }
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readCliProcess } from '../utils/cli-test';
@@ -17,6 +17,7 @@ const queued = {
 let server: ReturnType<typeof Bun.serve>;
 let home: string;
 let requests: string[] = [];
+let tokens: Array<string | null> = [];
 let reads = 0;
 
 beforeAll(async () => {
@@ -25,11 +26,16 @@ beforeAll(async () => {
     port: 0,
     fetch(request) {
       const { pathname } = new URL(request.url);
+      if (pathname === '/oauth2/token') {
+        return Response.json({ access_token: 'refreshed-access', refresh_token: 'refreshed-refresh', expires_in: 3600 });
+      }
       requests.push(`${request.method} ${pathname}`);
+      tokens.push(request.headers.get('authorization'));
       const site = pathname.split('/')[3];
       if (request.method === 'POST') {
         // Before usenotra/notra#3755 the call answered 200 with the pull request.
         if (site === 'site_sync') return Response.json({ organization, ...pullRequest });
+        if (site === 'site_sync_null') return Response.json({ organization, jobId: null, status: null, error: null, ...pullRequest });
         return Response.json(queued, { status: 202 });
       }
       reads += 1;
@@ -47,12 +53,13 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-async function run(args: string[]) {
+async function run(args: string[], { oauth = false } = {}) {
   requests = [];
+  tokens = [];
   reads = 0;
   const child = Bun.spawn([process.execPath, 'src/run.ts', ...args, '--base-url', server.url.href, '--json'], {
     stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home, NOTRA_API_KEY: 'test_key', NOTRA_BASE_URL: undefined, NOTRA_ORGANIZATION_ID: undefined },
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home, NOTRA_API_KEY: oauth ? undefined : 'test_key', NOTRA_BASE_URL: undefined, NOTRA_ORGANIZATION_ID: undefined },
   });
   child.stdin.end();
   const result = await readCliProcess(child);
@@ -82,6 +89,29 @@ test('publish-post still accepts the synchronous 200 with the pull request', asy
   expect(result.code, result.stderr).toBe(0);
   expect(result.json).toEqual({ organization, ...pullRequest });
   expect(requests).toEqual(['POST /v1/sites/site_sync/publications']);
+});
+
+test('a synchronous 200 that sends null job fields is done, not failed', async () => {
+  const result = await run(['sites', 'publish-post', 'site_sync_null', '--post-id', 'post_1']);
+  expect(result.code, result.stderr).toBe(0);
+  expect(requests).toEqual(['POST /v1/sites/site_sync_null/publications']);
+});
+
+test('publish-post refreshes an OAuth token that expires while it waits', async () => {
+  const { path } = (await run(['config', 'path'])).json as { path: string };
+  await writeFile(path, JSON.stringify({
+    accessToken: 'startup-access', refreshToken: 'startup-refresh',
+    // Fresh at startup, inside the one-minute refresh leeway a second later.
+    accessTokenExpiresAt: Date.now() + 60_500,
+    authClientId: 'client_test', authIssuer: server.url.origin,
+  }));
+  try {
+    const result = await run(['sites', 'publish-post', 'site_async', '--post-id', 'post_1', '--poll-interval', '1'], { oauth: true });
+    expect(result.code, result.stderr).toBe(0);
+    expect(tokens).toEqual(['Bearer startup-access', 'Bearer startup-access', 'Bearer refreshed-access']);
+  } finally {
+    await rm(path, { force: true });
+  }
 });
 
 test('publish-post exits non-zero when the job fails, and prints why', async () => {

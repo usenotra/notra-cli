@@ -106,6 +106,16 @@ export abstract class NotraCommand extends Command {
     return this._apiClient;
   }
 
+  // A poll can outlive a short-lived OAuth access token, so refresh it and
+  // rebuild the client before each read.
+  protected async refreshedApi(): Promise<HttpClient> {
+    if (this.requiresFreshAccessToken && !this.hasApiKeyOverride()) {
+      await ensureFreshAccessToken();
+      this._apiClient = undefined;
+    }
+    return this.authenticatedApi();
+  }
+
   // For workspace discovery: a stale selected workspace must not block
   // listing the workspaces the credentials can still reach.
   protected unscopedAuthenticatedApi(): HttpClient {
