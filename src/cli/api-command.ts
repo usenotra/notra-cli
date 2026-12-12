@@ -33,6 +33,15 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
   }
   if (options.watch) {
     definitions.watch = Flags.boolean({ description: 'Poll until it is done or failed.' });
+  }
+  if (options.wait) {
+    definitions.wait = Flags.boolean({
+      default: true,
+      allowNo: true,
+      description: 'Wait until the queued job is done or failed. --no-wait prints the job right away.',
+    });
+  }
+  if (options.watch || options.wait) {
     definitions['poll-interval'] = Flags.integer({ default: 3, min: 1, description: 'Seconds between polls.' });
     definitions['timeout-mins'] = Flags.integer({ default: 10, min: 1, description: 'Stop watching after this many minutes.' });
   }
@@ -71,17 +80,22 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
         return;
       }
       const read = () => client.request(spec.operation.method, prepared.path, request);
-      const { watch } = options;
-      const result = watch && flags.watch
-        ? await pollJob({
-          fetch: read,
-          status: watch.status,
-          describe: watch.describe,
-          intervalMs: Number(flags['poll-interval']) * 1000,
-          timeoutMs: Number(flags['timeout-mins']) * 60 * 1000,
-        })
-        : await read();
-      if (watch && flags.watch && watch.status(result) === 'failed') process.exitCode = ExitCode.Generic;
+      const poll = (fetch: () => Promise<unknown>, follow: NonNullable<ApiCommandOptions['watch']>) => pollJob({
+        fetch,
+        status: follow.status,
+        describe: follow.describe,
+        intervalMs: Number(flags['poll-interval']) * 1000,
+        timeoutMs: Number(flags['timeout-mins']) * 60 * 1000,
+      });
+      const { watch, wait } = options;
+      const following = watch && flags.watch ? watch : wait && flags.wait ? wait : undefined;
+      let result = watch && flags.watch ? await poll(read, watch) : await read();
+      if (wait && flags.wait && wait.status(result) === 'running') {
+        const path = wait.path(args, body);
+        if (!this.emitJson()) this.logToStderr(wait.describe(result));
+        result = await poll(() => client.request('GET', path, { timeoutMs: request.timeoutMs }), wait);
+      }
+      if (following && following.status(result) === 'failed') process.exitCode = ExitCode.Generic;
       if (options.render && !this.emitJson()) {
         this.log(options.render(result));
         return;

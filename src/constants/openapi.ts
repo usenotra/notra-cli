@@ -2196,6 +2196,26 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "getSitePublication",
+    "method": "GET",
+    "path": "/v1/sites/{siteId}/publications/{postId}",
+    "summary": "Get a post's publication",
+    "tag": "Sites",
+    "parameters": [
+      {
+        "name": "siteId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "postId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "getSkill",
     "method": "GET",
     "path": "/v1/skills/{name}",
@@ -7375,6 +7395,20 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "getSitePostPreview": {
+    "parameters": {
+      "siteId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "postId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "getSitePublication": {
     "parameters": {
       "siteId": {
         "type": "string",

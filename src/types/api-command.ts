@@ -27,6 +27,13 @@ export type ApiCommandOptions = {
     status: (result: unknown) => WatchStatus;
     describe: (result: unknown) => string;
   };
+  // Adds --no-wait: by default, read `path` after the call until the job it
+  // queued is completed or failed.
+  wait?: {
+    path: (args: Record<string, string | undefined>, body: unknown) => string;
+    status: (result: unknown) => WatchStatus;
+    describe: (result: unknown) => string;
+  };
 };
 
 export type WatchStatus = 'completed' | 'failed' | 'running';
