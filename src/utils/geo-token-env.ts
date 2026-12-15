@@ -9,7 +9,11 @@ export const geoTokenEnvFileFlag = Flags.string({
 });
 
 /** Saves the issued token to an env file; the token is never printed. */
-export async function saveGeoTokenToEnvFile(response: unknown, filePath: string): Promise<void> {
+export async function saveGeoTokenToEnvFile(
+  response: unknown,
+  filePath: string,
+  projectId?: string,
+): Promise<void> {
   const token = typeof response === 'object' && response !== null
     ? Reflect.get(response, 'token') : undefined;
   if (typeof token !== 'string' || token === '') {
@@ -19,8 +23,9 @@ export async function saveGeoTokenToEnvFile(response: unknown, filePath: string)
     await setEnvFileValue(filePath, GEO_TOKEN_ENV, token);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    const project = projectId ? ` --project ${projectId}` : '';
     throw new Error(
-      `Could not write ${filePath}: ${reason}. Run \`notra geo traffic token --env-file <path>\` to save the current token.`,
+      `Could not write ${filePath}: ${reason}. Run \`notra geo traffic token${project} --env-file <path>\` to save the current token.`,
     );
   }
 }

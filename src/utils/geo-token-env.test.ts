@@ -23,7 +23,8 @@ test('explains how to recover when the file cannot be written', async () => {
   const message = await saveGeoTokenToEnvFile(
     { token: 'ntt_lost' },
     join(directory, 'missing', '.env'),
+    'project_1',
   ).then(() => '', (cause: unknown) => (cause as Error).message);
-  expect(message).toContain('notra geo traffic token --env-file');
+  expect(message).toContain('notra geo traffic token --project project_1 --env-file');
   expect(message).not.toContain('ntt_lost');
 });

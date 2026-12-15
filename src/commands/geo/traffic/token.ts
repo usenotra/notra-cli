@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
+import { assertEnvFileWritable } from '../../../utils/env-file';
 import { geoTokenEnvFileFlag, GEO_TOKEN_ENV, saveGeoTokenToEnvFile } from '../../../utils/geo-token-env';
 import { redactGeoToken } from '../../../utils/redact-geo-token';
 
@@ -16,13 +17,14 @@ export default class GeoTrafficToken extends NotraCommand {
 
   public async run(): Promise<void> {
     const { flags } = await this.parse(GeoTrafficToken);
+    const envFile = flags['env-file'];
+    if (envFile !== undefined) await assertEnvFileWritable(envFile);
     const response = await this.geo().request('POST', '/v1/geo/ingest/token', {
       query: { projectId: flags.project },
     });
 
-    const envFile = flags['env-file'];
-    if (envFile) {
-      await saveGeoTokenToEnvFile(response, envFile);
+    if (envFile !== undefined) {
+      await saveGeoTokenToEnvFile(response, envFile, flags.project);
       if (this.emitJson()) {
         this.printJson({ envFile, envName: GEO_TOKEN_ENV });
         return;

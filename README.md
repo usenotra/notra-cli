@@ -386,7 +386,8 @@ notra geo traffic rotate-token --project <projectId> --env-file .env.local
 `--env-file` writes the token to the file as `NOTRA_GEO_TOKEN` without printing
 it, so a coding agent can set up AI traffic or MCP analytics without the token
 passing through its context. An existing `NOTRA_GEO_TOKEN` line is replaced and
-every other line is kept; a new file is created readable by you only. Add the
+every other line is kept. The file is rewritten readable by you only, and the
+CLI checks it can write it before it issues or rotates anything. Add the
 same value at your hosting provider. Without `--env-file`, the token stays
 hidden unless you pass `--show-token`.
 
