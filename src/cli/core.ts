@@ -204,7 +204,7 @@ export function parseArgv(
       }
     }
     if (provided.has(name) && definition.dependsOn) {
-      const missing = definition.dependsOn.find((other) => !provided.has(other));
+      const missing = definition.dependsOn.find((other) => !provided.has(other) || flags[other] === false);
       if (missing) {
         throw new Errors.CLIError(`--${name} requires --${missing}.`, { exit: 2 });
       }

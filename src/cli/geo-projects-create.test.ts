@@ -52,8 +52,10 @@ describe('geo projects create', () => {
   });
 
   test('rejects --website-url without --analytics-only before any request', async () => {
-    const result = await run(['--website-url', 'https://acme.com']);
-    expect(result.code).not.toBe(0);
-    expect(bodies).toEqual([]);
+    for (const args of [['--website-url', 'https://acme.com'], ['--analytics-only=false', '--website-url', 'https://acme.com']]) {
+      const result = await run(args);
+      expect(result.code, args.join(' ')).toBe(2);
+      expect(bodies).toEqual([]);
+    }
   });
 });
