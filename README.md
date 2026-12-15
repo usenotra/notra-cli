@@ -357,6 +357,24 @@ actions. Optional sections have a five-second timeout and become warnings when
 unavailable; a failed visibility overview still fails the command. Stored
 sentiment analysis does not start a billed analysis run.
 
+### Analytics setup
+
+```bash
+notra geo projects create --name acme.com --analytics-only --website-url https://acme.com
+notra geo traffic setup --project-id <projectId>
+notra geo traffic status --project-id <projectId>
+notra geo traffic track-domain <projectId> --host acme.dev
+```
+
+`--analytics-only` saves a project for website, AI traffic, and MCP analytics
+without the website analysis, and needs no GEO plan. `--website-url` links the
+brand identity on that host or creates one. `setup` returns the install
+snippets and coding-agent prompts. After deploying, `status` reports whether
+notra.js page views, AI crawler requests, and MCP server requests have arrived,
+plus `rejectedHosts`: hosts that sent events but aren't tracked. Add one that
+belongs to the site with `track-domain`. A project created with
+`--analytics-only` can't take extra domains until GEO tracking is set up.
+
 ### Web analytics (private beta)
 
 ```bash

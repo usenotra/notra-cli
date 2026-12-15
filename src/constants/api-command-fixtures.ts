@@ -95,6 +95,8 @@ export const API_COMMAND_FIXTURES: ReadonlyArray<ApiCommandFixture> = [
   { command: 'geo traffic web-breakdowns', path: '/v1/projects/project_1/geo/traffic/web/breakdowns', args: ['project_1', '--from', '2026-10-01', '--to', '2026-10-31', '--host', 'docs.example.com'], query: { from: '2026-10-01', to: '2026-10-31', host: 'docs.example.com' } },
   { command: 'geo traffic journey-stats', path: '/v1/projects/project_1/geo/traffic/journey-stats', args: ['project_1', '--days', '7'], query: { days: '7' } },
   { command: 'geo traffic imports', path: '/v1/projects/project_1/geo/traffic/imports', args: ['project_1'] },
+  { command: 'geo traffic status', path: '/v1/geo/ingest/status', args: ['--project-id', 'project_1'], query: { projectId: 'project_1' } },
+  { command: 'geo traffic track-domain', path: '/v1/projects/project_1/geo/traffic/tracked-domains', method: 'POST', args: ['project_1', '--host', 'acme.dev'], body: { host: 'acme.dev' } },
   { command: 'geo engines', path: '/v1/projects/project_1/geo/engines', args: ['project_1'] },
   { command: 'geo gaps update', path: '/v1/projects/project_1/geo/gaps/prompt_1', method: 'PATCH', args: ['project_1', 'prompt_1', '--no-ignored'], body: { ignored: false } },
   { command: 'geo briefs update', path: '/v1/projects/project_1/geo/briefs/brief_1', method: 'PATCH', args: ['project_1', 'brief_1', '--working-title', 'Pricing guide', '--questions-to-answer', 'What does it cost?'], body: { workingTitle: 'Pricing guide', questionsToAnswer: ['What does it cost?'] } },

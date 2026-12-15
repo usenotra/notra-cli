@@ -16,6 +16,7 @@ export type FlagDefinition<Value = unknown> = {
   env?: string;
   allowNo?: boolean;
   exclusive?: readonly string[];
+  dependsOn?: readonly string[];
   helpGroup?: string;
   readonly __value?: Value;
 };
