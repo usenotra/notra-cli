@@ -203,6 +203,12 @@ export function parseArgv(
         throw new Errors.CLIError(`--${name} cannot be used with --${conflict}.`, { exit: 2 });
       }
     }
+    if (provided.has(name) && definition.dependsOn) {
+      const missing = definition.dependsOn.find((other) => !provided.has(other));
+      if (missing) {
+        throw new Errors.CLIError(`--${name} requires --${missing}.`, { exit: 2 });
+      }
+    }
   }
 
   const args: Record<string, string | undefined> = {};

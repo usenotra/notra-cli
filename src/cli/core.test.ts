@@ -91,6 +91,11 @@ describe('parseArgv', () => {
     expect(result.flags.tag).toEqual(['news']);
     expect('force' in result.flags).toBe(false);
   });
+  test('rejects a flag given without the flag it depends on', () => {
+    const flags = { only: Flags.boolean(), url: Flags.string({ dependsOn: ['only'] }) };
+    expect(() => parseArgv(['--url', 'https://acme.com'], {}, flags)).toThrow('--url requires --only.');
+    expect(parseArgv(['--only', '--url', 'https://acme.com'], {}, flags).flags).toEqual({ only: true, url: 'https://acme.com' });
+  });
   test('resolves long flag aliases to the canonical flag', () => {
     const flags = { org: Flags.string({ aliases: ['organization-id'] }) };
     expect(parseArgv(['--organization-id', 'acme'], {}, flags).flags).toEqual({ org: 'acme' });

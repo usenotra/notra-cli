@@ -68,6 +68,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "addGeoTrackedDomain",
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/geo/traffic/tracked-domains",
+    "summary": "Track another domain",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
     "id": "approveGeoContentBrief",
     "method": "POST",
     "path": "/v1/projects/{projectId}/geo/briefs/{briefId}/approve",
@@ -1461,6 +1476,21 @@ export const OPENAPI_OPERATIONS = [
       },
       {
         "name": "promptId",
+        "in": "query",
+        "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getGeoTrackingStatus",
+    "method": "GET",
+    "path": "/v1/geo/ingest/status",
+    "summary": "Check the tracking install",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
         "in": "query",
         "required": false
       }
@@ -4186,6 +4216,29 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       ]
     }
   },
+  "addGeoTrackedDomain": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Domain to track, such as a host listed in rejectedHosts by GET /geo/ingest/status. Subdomains are included."
+        }
+      },
+      "required": [
+        "host"
+      ]
+    }
+  },
   "approveGeoContentBrief": {
     "parameters": {
       "projectId": {
@@ -5571,6 +5624,16 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "startScan": {
           "type": "boolean",
           "description": "Turn on recurring scans and start the first one now. Scans use AI credits. Defaults to false, which saves tracking as disabled; enable it later with the settings endpoint."
+        },
+        "analyticsOnly": {
+          "type": "boolean",
+          "description": "Save the project for website, AI traffic and MCP analytics only, like adding a website from the dashboard's analytics pages: no website analysis, prompts or GEO settings, and no GEO plan needed. Can't be combined with startScan."
+        },
+        "websiteUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "With analyticsOnly, the site to track instead of brandSettingsId. Links the brand identity on that host, or creates one without a website analysis. Ingest accepts events from this host and its subdomains."
         }
       },
       "required": [
@@ -6770,6 +6833,16 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "minLength": 1,
         "pattern": "^[A-Za-z0-9_-]{1,100}$",
         "description": "Include only answers to this tracked prompt."
+      }
+    }
+  },
+  "getGeoTrackingStatus": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$",
+        "description": "Project to check. Omit for the organization's oldest project."
       }
     }
   },
