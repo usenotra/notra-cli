@@ -376,6 +376,20 @@ lists history imports from Plausible, Cloudflare, or Vercel; start imports in
 the dashboard. Workspaces without `web-analytics` access get HTTP 403, which
 the CLI reports as a private beta error with exit code 3.
 
+### Tracking token
+
+```bash
+notra geo traffic token --project <projectId> --env-file .env.local
+notra geo traffic rotate-token --project <projectId> --env-file .env.local
+```
+
+`--env-file` writes the token to the file as `NOTRA_GEO_TOKEN` without printing
+it, so a coding agent can set up AI traffic or MCP analytics without the token
+passing through its context. An existing `NOTRA_GEO_TOKEN` line is replaced and
+every other line is kept; a new file is created readable by you only. Add the
+same value at your hosting provider. Without `--env-file`, the token stays
+hidden unless you pass `--show-token`.
+
 ### Complete API access
 
 The curated commands above optimize common workflows. The `api` commands expose

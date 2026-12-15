@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
 import { confirmDestructive } from '../../../utils/confirm';
+import { geoTokenEnvFileFlag, GEO_TOKEN_ENV, saveGeoTokenToEnvFile } from '../../../utils/geo-token-env';
 import { redactGeoToken } from '../../../utils/redact-geo-token';
 
 export default class GeoTrafficRotateToken extends NotraCommand {
@@ -13,6 +14,7 @@ export default class GeoTrafficRotateToken extends NotraCommand {
     'show-token': Flags.boolean({
       description: 'Print the issued token. Treat output as a secret.',
     }),
+    'env-file': geoTokenEnvFileFlag,
   };
 
   public async run(): Promise<void> {
@@ -29,6 +31,17 @@ export default class GeoTrafficRotateToken extends NotraCommand {
     const response = await this.geo().request('POST', '/v1/geo/ingest/rotate-token', {
       query: { projectId: flags.project },
     });
+
+    const envFile = flags['env-file'];
+    if (envFile) {
+      await saveGeoTokenToEnvFile(response, envFile);
+      if (this.emitJson()) {
+        this.printJson({ envFile, envName: GEO_TOKEN_ENV });
+        return;
+      }
+      this.printSuccess(`Traffic ingest token rotated and saved to ${envFile} as ${GEO_TOKEN_ENV}.`);
+      return;
+    }
 
     if (this.emitJson() || flags['show-token']) {
       this.printJson(flags['show-token'] ? response : redactGeoToken(response));
