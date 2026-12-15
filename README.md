@@ -379,17 +379,20 @@ the CLI reports as a private beta error with exit code 3.
 ### Tracking token
 
 ```bash
-notra geo traffic token --project <projectId> --env-file .env.local
-notra geo traffic rotate-token --project <projectId> --env-file .env.local
+notra geo traffic token --project <projectId> --save-env .env.local
+notra geo traffic rotate-token --project <projectId> --save-env .env.local
 ```
 
-`--env-file` writes the token to the file as `NOTRA_GEO_TOKEN` without printing
+`--save-env` writes the token to the file as `NOTRA_GEO_TOKEN` without printing
 it, so a coding agent can set up AI traffic or MCP analytics without the token
-passing through its context. An existing `NOTRA_GEO_TOKEN` line is replaced and
-every other line is kept. The file is rewritten readable by you only, and the
-CLI checks it can write it before it issues or rotates anything. Add the
-same value at your hosting provider. Without `--env-file`, the token stays
-hidden unless you pass `--show-token`.
+passing through its context. An existing `NOTRA_GEO_TOKEN` line is replaced in
+place and every other byte of the file is kept; otherwise the line is appended.
+A symlinked file is updated at its target. A new file is created readable by you
+only; an existing file keeps its permissions, with a warning when other users
+can read it. The CLI checks that it can update the file before it issues or
+rotates anything. Add the same value at your hosting provider. Without
+`--save-env`, the token stays hidden unless you pass `--show-token`. The flag
+isn't called `--env-file` because Node.js reads that flag itself.
 
 ### Complete API access
 

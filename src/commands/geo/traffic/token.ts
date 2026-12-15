@@ -1,7 +1,7 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
-import { assertEnvFileWritable } from '../../../utils/env-file';
-import { geoTokenEnvFileFlag, GEO_TOKEN_ENV, saveGeoTokenToEnvFile } from '../../../utils/geo-token-env';
+import { sanitizeTerminalText } from '../../../utils/output';
+import { assertEnvFileWritable, geoTokenEnvFileFlag, GEO_TOKEN_ENV, saveGeoTokenToEnvFile } from '../../../utils/geo-token-env';
 import { redactGeoToken } from '../../../utils/redact-geo-token';
 
 export default class GeoTrafficToken extends NotraCommand {
@@ -12,27 +12,34 @@ export default class GeoTrafficToken extends NotraCommand {
     'show-token': Flags.boolean({
       description: 'Print the issued token. Treat output as a secret.',
     }),
-    'env-file': geoTokenEnvFileFlag,
+    'save-env': geoTokenEnvFileFlag,
   };
 
   public async run(): Promise<void> {
     const { flags } = await this.parse(GeoTrafficToken);
-    const envFile = flags['env-file'];
+    const envFile = flags['save-env'];
     if (envFile !== undefined) await assertEnvFileWritable(envFile);
-    const response = await this.geo().request('POST', '/v1/geo/ingest/token', {
+    const request = () => this.geo().request('POST', '/v1/geo/ingest/token', {
       query: { projectId: flags.project },
     });
 
     if (envFile !== undefined) {
-      await saveGeoTokenToEnvFile(response, envFile, flags.project);
+      const { readableByOthers } = await saveGeoTokenToEnvFile(envFile, request, {
+        projectId: flags.project,
+        rotated: false,
+      });
       if (this.emitJson()) {
-        this.printJson({ envFile, envName: GEO_TOKEN_ENV });
+        this.printJson({ envFile, envName: GEO_TOKEN_ENV, readableByOthers });
         return;
       }
-      this.printSuccess(`Traffic ingest token issued and saved to ${envFile} as ${GEO_TOKEN_ENV}.`);
+      this.printSuccess(`Traffic ingest token issued and saved to ${sanitizeTerminalText(envFile)} as ${GEO_TOKEN_ENV}.`);
+      if (readableByOthers) {
+        this.logToStderr(`${sanitizeTerminalText(envFile)} is readable by other users on this machine. Run \`chmod 600\` on it to keep the token private.`);
+      }
       return;
     }
 
+    const response = await request();
     if (this.emitJson() || flags['show-token']) {
       this.printJson(flags['show-token'] ? response : redactGeoToken(response));
       return;
