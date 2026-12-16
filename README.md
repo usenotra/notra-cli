@@ -230,11 +230,16 @@ An organization key only accepts its own workspace there (any other gives a
 
 ### Autopilot
 
+Find project IDs with `notra geo projects list --json`. If the workspace runs
+Autopilot on more than one project, pass `--project-id` to each Autopilot
+command except `outreach mailbox show` and `outreach mailbox disconnect`,
+which apply to the whole workspace. With one project you can omit it.
+
 ```bash
-notra autopilot status
-notra autopilot run --kind links --yes
-notra autopilot run-workflow workflow_123 --yes
-notra autopilot stop run_123 --yes
+notra autopilot status --project-id project_123
+notra autopilot run --project-id project_123 --kind links --yes
+notra autopilot run-workflow workflow_123 --project-id project_123 --yes
+notra autopilot stop run_123 --project-id project_123 --yes
 ```
 
 Use `status` to find run and workflow IDs. Without `--kind`, `run` starts the
@@ -247,10 +252,60 @@ review findings. To merge a finding's pull request, pass the reviewed
 commit as `--head-sha <sha>` and confirm with `--yes`. If the branch moved,
 review the new commit before retrying.
 
-Use `notra auth login` or an account API key, not an organization API key.
-Status needs `autopilot.read`; starting or stopping needs `autopilot.write` and
-a workspace owner or admin. If you signed in before Autopilot was added, sign in
-again to grant its permissions.
+Status and settings need `autopilot.read` and accept organization API keys.
+Starting or stopping runs, changing settings, and viewing Slack or publishing
+choices require a workspace owner or admin using `notra auth login` or an
+account API key. Changes need `autopilot.write`. If you signed in before
+Autopilot was added, sign in again to grant its permissions.
+
+### Autopilot settings
+
+Read the current settings and `canManage` before editing. Add one `--options`
+value to see available sites and repositories (`publishing`), timezones and
+hours (`schedule`), credits (`usage`), or Slack channels (`slack`). For Slack,
+select a workspace with `--integration-id` and add `--channel-id` to see who
+you can mention.
+
+```bash
+notra autopilot settings show --project-id project_123 --json
+notra autopilot settings show --project-id project_123 --options publishing
+notra autopilot settings show --project-id project_123 --options slack \
+  --integration-id integration_123 --channel-id C123
+```
+
+`update` changes only the fields you send and prompts for confirmation.
+Use `--yes` in scripts after reviewing the change. The brief runs at the
+specified hour in the workspace timezone. Changing `--timezone` affects all
+projects and Automations.
+
+```bash
+notra autopilot settings update --project-id project_123 --daily-brief --brief-hour 9 --yes
+notra autopilot settings update --project-id project_123 --no-daily-brief --yes
+notra autopilot settings update --project-id project_123 \
+  --jobs '{"links":true,"commits":false}' --approvals '{"posts":"ask"}' --yes
+notra autopilot settings update --project-id project_123 --site-id site_123 --yes
+notra autopilot settings update --project-id project_123 --site-id null \
+  --repository '{"owner":"acme","name":"docs","branch":"main"}' --content-path content/blog --yes
+notra autopilot settings update --project-id project_123 \
+  --slack '{"integrationId":"integration_123","channelId":"C123"}' --yes
+```
+
+A linked site sets the repository and folder. Unlink it with `--site-id null`
+before or while selecting a repository. `--repository null` clears the
+repository, and `--slack null` disconnects the Slack brief. Using `"channelId":"me"`
+instead of a channel ID sends a welcome DM to the verified caller and selects
+that conversation for the brief.
+
+Use `--body-file` for nested settings or empty lists. For example, to clear
+the reviewers and brief mentions:
+
+```bash
+echo '{"reviewers":[],"slackBriefMentions":[]}' | notra autopilot settings update --project-id project_123 --body-file - --yes
+```
+
+Only when `show` returns `canResetOnboarding: true`, use `notra autopilot
+settings update --project-id project_123 --reset-onboarding` to pause
+Autopilot and restart setup. Confirm explicitly and send no other settings.
 
 ### Autopilot outreach
 
