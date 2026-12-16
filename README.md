@@ -230,7 +230,8 @@ An organization key only accepts its own workspace there (any other gives a
 
 ### Autopilot
 
-Find project IDs with `notra geo projects list --json`. If the workspace runs
+Find project IDs with `notra geo projects list --json` (requires `projects.read`)
+or ask the user for the ID. If the workspace runs
 Autopilot on more than one project, pass `--project-id` to each Autopilot
 command except `outreach mailbox show` and `outreach mailbox disconnect`,
 which apply to the whole workspace. With one project you can omit it.
@@ -253,9 +254,10 @@ commit as `--head-sha <sha>` and confirm with `--yes`. If the branch moved,
 review the new commit before retrying.
 
 Status and settings need `autopilot.read` and accept organization API keys.
-Starting or stopping runs, changing settings, and viewing Slack or publishing
-choices require a workspace owner or admin using `notra auth login` or an
-account API key. Changes need `autopilot.write`. If you signed in before
+Changing settings and viewing Slack or publishing choices require a workspace
+owner or admin using `notra auth login` or an account API key. Changes need
+`autopilot.write`. An organization key granted `autopilot.write` by an owner
+or admin can also start or stop runs. If you signed in before
 Autopilot was added, sign in again to grant its permissions.
 
 ### Autopilot settings
