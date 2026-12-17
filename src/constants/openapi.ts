@@ -13450,6 +13450,13 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
               "type": "null"
             }
           ]
+        },
+        "confirm": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "description": "Required when turning hostedSiteEnabled off or changing frontendOrigin, since either sends the Site's visitors elsewhere. Ask the user first; without it the request gets a 400."
         }
       },
       "additionalProperties": false

@@ -512,6 +512,9 @@ describe('curated API commands end to end', () => {
       ['api', 'call', 'dismissAutopilotFinding', '--param', 'findingId=finding_1', '--body-file', '-'],
       ['sites', 'settings', 'site_1', '--no-hosted-site-enabled'],
       ['alerts', 'delete', 'alert_1'],
+      ['alerts', 'create', '--name', 'Drop', '--source', '{"signal":"visibility_drop","threshold":10}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
+      ['alerts', 'update', 'alert_1', '--name', 'Drop', '--source', '{"signal":"visibility_drop","threshold":10}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
+      ['geo', 'search-console', 'select', 'project_1', '--site-url', 'sc-domain:acme.com'],
       ['geo', 'products', 'delete', 'project_1', 'product_1'],
       ['geo', 'translations', 'translate', 'project_1'],
       ['api', 'call', 'translateGeoPrompts', '--param', 'projectId=project_1', '--body-file', '-'],
@@ -537,6 +540,12 @@ describe('curated API commands end to end', () => {
       const result = await run(args);
       expect(result.code, result.stdout).toBe(0);
     }
+    const hostedOff = await run(['sites', 'settings', 'site_1', '--no-hosted-site-enabled', '--yes']);
+    expect(hostedOff.code, hostedOff.stdout).toBe(0);
+    expect(lastBody).toEqual({ hostedSiteEnabled: false, confirm: true });
+    const renamed = await run(['sites', 'settings', 'site_1', '--name', 'Blog', '--yes']);
+    expect(renamed.code, renamed.stdout).toBe(0);
+    expect(lastBody).toEqual({ name: 'Blog' });
     const before = requests;
     for (const args of [
       ['sites', 'settings', 'site_1'],
