@@ -19,4 +19,5 @@ export const BILLABLE_OPERATION_IDS: ReadonlySet<string> = new Set([
   'postChatMessage',
   'createAgentSession',
   'sendAgentSessionMessage',
+  'translateGeoPrompts',
 ]);

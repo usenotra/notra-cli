@@ -35,4 +35,11 @@ export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   postChatMessage: 'Send this chat message or approval? It uses AI credits, and agent tools may modify data or external services.',
   createAgentSession: 'Start this agent session? It uses AI credits, and agent tools may modify data or external services.',
   sendAgentSessionMessage: 'Continue this agent session? It uses AI credits, and agent tools may modify data or external services.',
+  updateSiteSettings: 'Change these Site settings? A new repository or branch rebuilds the Site, and turning off hosted pages sends visitors to your frontend.',
+  setGeoSearchConsoleData: 'Change Google Search data for this project? Turning it off drops its pending Search Console suggestions and keywords.',
+  translateGeoPrompts: 'Translate prompts now? It uses AI credits.',
+  disconnectGeoSearchConsole: 'Disconnect Google Search Console for the whole workspace? Reconnecting needs the dashboard.',
+  disconnectGeoBingWebmaster: 'Disconnect Bing Webmaster Tools for the whole workspace? Reconnecting needs the dashboard.',
+  deleteAlert: 'Delete this alert? It stops sending and cannot be restored.',
+  deleteGeoProduct: 'Delete this product? Its prompts stay tracked.',
 };

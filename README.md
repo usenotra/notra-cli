@@ -188,7 +188,8 @@ complete settings document. The API does not support atomic partial updates.
 | Command group | Available workflows |
 |---|---|
 | `posts` | Manage posts and credited authors, generate from activity or a single pull request, open a draft pull request, read agent reach, and manage publishing schedules |
-| `sites` | Inspect and deploy remote sites, manage authors and sections, publish design changes to production, or publish a saved post through a pull request |
+| `sites` | Inspect and deploy remote sites, manage authors and sections, change settings, publish design changes to production, or publish a saved post through a pull request |
+| `sites settings` | Change only the settings you pass: repository, branch, previews, branding, analytics or headless mode (`--headless-enabled`, `--no-hosted-site-enabled`, `--frontend-origin`). Owners and admins only; preview passwords, domains and content keys stay in the dashboard |
 | `sites preview`, `sites preview-status` | Preview a saved post on a Notra Site without a branch or pull request; rerun to rebuild it; `preview-status --watch` waits until the latest build is live |
 | `sites publish-post`, `sites publication-status` | `publish-post` queues the job that opens or updates a saved post's pull request on a Notra Site, waits until it succeeded or failed, and exits with 1 on failure (`--no-wait` prints the queued job, whose pull request fields are `null` until known); `publication-status` reads that job, and `--watch` follows it |
 | `comments` | Find posts with open comments (also by preview link), read threads, reply, resolve |
@@ -204,6 +205,8 @@ complete settings document. The API does not support atomic partial updates.
 | `skills` | List, get, create, update or rename, delete |
 | `feedback` | List, get, update triage status, submit with a key or to a public organization URL |
 | `agents` | List durable sessions, create, send messages or input responses, stream events |
+| `members list`, `members invitations` | Read members, their roles and project access, and pending invitations. Inviting, role changes and removals stay in the dashboard |
+| `alerts` | List GEO and feedback alerts, check `destinations` (Slack channel, members who can get emails), create, replace (`--no-enabled` pauses) or delete them. Writes need a member who sees every project |
 | `whoami`, `workspaces list`, `workspaces use` | Inspect the current workspace, discover accepted or pending memberships, pick the workspace for an account API key |
 
 Workspace discovery does not switch an OAuth session or an organization API
@@ -413,6 +416,28 @@ combines eight read-only signals into a bounded diagnosis with recommended next
 actions. Optional sections have a five-second timeout and become warnings when
 unavailable; a failed visibility overview still fails the command. Stored
 sentiment analysis does not start a billed analysis run.
+
+### GEO brand and search engines
+
+```bash
+notra geo languages <projectId>
+notra geo products list <projectId>
+notra geo products create <projectId> --name Changelog --niche "Release notes"
+notra geo competitors ignore <projectId> --name Initech --ignored
+notra geo translations list <projectId>
+notra geo translations select <projectId> German <promptId> --selected
+notra geo translations translate <projectId> --yes   # uses AI credits
+notra geo search-console select <projectId> --site-url sc-domain:acme.com
+notra geo search-console sync <projectId>
+notra geo bing sites <projectId>
+notra geo bing select <projectId> --site-url https://acme.com/
+notra geo search-console disconnect <projectId> --yes
+```
+
+Connecting Google or Bing stays in the dashboard. When nothing is connected,
+the error names the page to connect it on. `disconnect` removes the connection
+for the whole workspace, and `search-console data --no-enabled` drops the
+project's pending Search Console suggestions, so both ask for `--yes`.
 
 ### Analytics setup
 
