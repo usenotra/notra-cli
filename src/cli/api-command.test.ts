@@ -556,6 +556,13 @@ describe('curated API commands end to end', () => {
       const result = await run([...args, '--yes'], false, '{"previewPassword":"secret","confirm":false}');
       expect(result.code, result.stdout).toBe(2);
     }
+    for (const args of [
+      ['geo', 'translations', 'reset', 'project_1', '..', 'prompt_1'],
+      ['api', 'call', 'resetGeoPromptTranslation', '--param', 'projectId=project_1', '--param', 'language=..', '--param', 'promptId=prompt_1'],
+    ]) {
+      const result = await run([...args, '--yes']);
+      expect(result.code, result.stdout).toBe(2);
+    }
     const explicitFalse = await run(['geo', 'translations', 'translate', 'project_1', '--body-file', '-', '--yes'], false, '{"confirm":false}');
     expect(explicitFalse.code, explicitFalse.stdout).toBe(2);
     expect(requests).toBe(before);

@@ -113,7 +113,7 @@ export function prepareOperation(
     if (value === undefined && !parameter.required) continue;
     const schema = spec.schema.parameters[parameter.name] ?? {};
     const validated = parseApiRequest(fromJSONSchema(schema), parseSchemaValue(value, schema), `Invalid ${parameter.name}`);
-    if (parameter.in === 'path') path = path.replace(`{${parameter.name}}`, encodeURIComponent(String(validated)));
+    if (parameter.in === 'path') path = path.replace(`{${parameter.name}}`, pathSegment(parameter.name, String(validated)));
     else if (parameter.in === 'header') headers[parameter.name] = String(validated);
     else query[parameter.name] = validated as PreparedOperation['query'][string];
   }
@@ -136,4 +136,13 @@ export async function readOperationBody(
     }
   }
   return parseApiRequest(validator, body, `Invalid ${spec.operation.id} request`);
+}
+
+// `.` and `..` survive encodeURIComponent and would move the request to
+// another route, such as a parent resource's DELETE.
+export function pathSegment(name: string, value: string): string {
+  if (value === '.' || value === '..') {
+    throw new Errors.CLIError(`Invalid ${name}: "${value}" is not a valid path segment.`, { exit: ExitCode.Usage });
+  }
+  return encodeURIComponent(value);
 }
