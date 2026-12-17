@@ -138,6 +138,8 @@ describe('curated API commands end to end', () => {
       ['posts schedule', '--scheduled-at'],
       ['agents events', '--start-index'],
       ['autopilot run', '--kind'],
+      ['autopilot settings show', '--project-id'],
+      ['autopilot settings update', 'welcome DM'],
     ] as const) {
       for (const built of [false, true]) {
         const result = await run([...command.split(' '), '--help'], built);
@@ -538,6 +540,53 @@ describe('curated API commands end to end', () => {
       method: 'DELETE',
       path: '/v1/autopilot/outreach/pitches/pitch_1/later',
     });
+  });
+
+  test('Autopilot settings and option discovery are read-only and do not require confirmation', async () => {
+    for (const options of [undefined, 'publishing', 'schedule', 'usage']) {
+      const result = await run(['autopilot', 'settings', 'show', ...(options ? ['--options', options] : [])]);
+      expect(result.code, result.stdout).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        method: 'GET', path: '/v1/autopilot/settings', query: options ? { options } : {}, body: null,
+      });
+    }
+  });
+
+  test('Autopilot settings preserve empty lists, nested filters and field overrides from stdin', async () => {
+    const body = {
+      siteId: 'site_1', dailyBrief: false, draftEmails: 'always', slackBriefStyle: 'single', slackBriefMentions: [],
+      reviewers: [], releaseFilters: { paths: { 'acme/docs': ['docs/**'] }, excludedAuthors: [], repositories: ['acme/docs'] },
+    };
+    const result = await run(['autopilot', 'settings', 'update', '--body-file', '-', '--daily-brief', '--yes'], true, JSON.stringify(body));
+    expect(result.code, result.stdout).toBe(0);
+    expect(lastBody).toEqual({ ...body, dailyBrief: true });
+  });
+
+  test('Autopilot settings reject invalid inputs and unconfirmed changes before sending requests', async () => {
+    const before = requests;
+    for (const args of [
+      ['show', '--options', 'unknown'],
+      ['show', '--project-id', ''],
+      ['update'],
+      ['update', '--slack', '{"channelId":"me"}'],
+      ['update', '--repository', '{"owner":"acme","name":"docs"}'],
+      ['update', '--no-reset-onboarding'],
+      ['update', '--reset-onboarding', '--no-enabled'],
+      ['update', '--body-file', '-', '--site-id', 'null'],
+    ]) {
+      const result = await run(['autopilot', 'settings', ...args, '--yes'], false, '{"resetOnboarding":true}');
+      expect(result.code, result.stdout).toBe(2);
+    }
+    for (const args of [
+      ['autopilot', 'settings', 'update', '--reset-onboarding'],
+      ['api', 'call', 'updateAutopilotSettings', '--param', 'projectId=project_1', '--body-file', '-'],
+      ['api', 'request', 'PATCH', '/v1/autopilot/settings', '--body-file', '-'],
+    ]) {
+      const result = await run(args, false, '{"resetOnboarding":true}');
+      expect(result.code, result.stdout).toBe(2);
+      expect(JSON.parse(result.stdout).error).toContain('Confirmation required');
+    }
+    expect(requests).toBe(before);
   });
 
   test('Autopilot status needs no confirmation, but all run-control commands do', async () => {

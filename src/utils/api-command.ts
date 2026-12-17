@@ -66,7 +66,7 @@ function bodyFlagName(spec: OperationWithSchema, name: string): string {
 function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition {
   const schema = typeof input === 'boolean' ? {} : input;
   const type = schemaType(schema);
-  const description = schema.description ?? name;
+  const description = schema.description ?? schema.anyOf?.find((entry) => entry.description)?.description ?? name;
   if (type === 'boolean') return Flags.boolean({ description, allowNo: true });
   if (type === 'integer') return Flags.integer({ description, min: schema.minimum, max: schema.maximum });
   if (type === 'array' && isRecord(schema.items) && schema.items.type === 'string') {

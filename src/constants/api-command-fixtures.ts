@@ -2,11 +2,40 @@ import type { ApiCommandFixture } from '../types/cli-test';
 
 export const API_COMMAND_FIXTURES: ReadonlyArray<ApiCommandFixture> = [
   { command: 'autopilot status', path: '/v1/autopilot/status' },
+  { command: 'autopilot status', path: '/v1/autopilot/status', args: ['--project-id', 'project_1'], query: { projectId: 'project_1' } },
   { command: 'autopilot run', path: '/v1/autopilot/runs', method: 'POST', body: {} },
   { command: 'autopilot run', path: '/v1/autopilot/runs', method: 'POST', args: ['--kind', 'links'], body: { kind: 'links' } },
   { command: 'autopilot stop', path: '/v1/autopilot/runs/run_1/stop', method: 'POST', args: ['run_1'] },
   { command: 'autopilot run-workflow', path: '/v1/autopilot/workflows/workflow_1/run', method: 'POST', args: ['workflow_1'] },
+  {
+    command: 'autopilot settings show', path: '/v1/autopilot/settings',
+    args: ['--project-id', 'project_1', '--options', 'slack', '--integration-id', 'integration_1', '--channel-id', 'C123'],
+    query: { projectId: 'project_1', options: 'slack', integrationId: 'integration_1', channelId: 'C123' },
+  },
   { command: 'autopilot settings update', path: '/v1/autopilot/settings', method: 'PATCH', args: ['--no-enabled'], body: { enabled: false } },
+  {
+    command: 'autopilot settings update', path: '/v1/autopilot/settings', method: 'PATCH',
+    args: [
+      '--project-id', 'project_1', '--site-id', 'null', '--repository', '{"owner":"acme","name":"docs","branch":"main"}',
+      '--slack', '{"integrationId":"integration_1","channelId":"me"}', '--no-daily-brief', '--brief-hour', '0',
+      '--timezone', 'Europe/Berlin', '--jobs', '{"links":false}', '--approvals', '{"posts":"ask"}',
+    ],
+    query: { projectId: 'project_1' },
+    body: {
+      siteId: null, repository: { owner: 'acme', name: 'docs', branch: 'main' },
+      slack: { integrationId: 'integration_1', channelId: 'me' }, dailyBrief: false, briefHour: 0,
+      timezone: 'Europe/Berlin', jobs: { links: false }, approvals: { posts: 'ask' },
+    },
+  },
+  {
+    command: 'autopilot settings update', path: '/v1/autopilot/settings', method: 'PATCH',
+    args: ['--repository', 'null', '--slack', 'null', '--content-path', 'null', '--stale-pull-request-days', 'null'],
+    body: { repository: null, slack: null, contentPath: null, stalePullRequestDays: null },
+  },
+  {
+    command: 'autopilot settings update', path: '/v1/autopilot/settings', method: 'PATCH',
+    args: ['--project-id', 'project_1', '--reset-onboarding'], query: { projectId: 'project_1' }, body: { resetOnboarding: true },
+  },
   { command: 'autopilot findings list', path: '/v1/autopilot/findings', args: ['--status', 'proposed'], query: { status: 'proposed' } },
   { command: 'autopilot findings merge', path: '/v1/autopilot/findings/finding_1/merge', method: 'POST', args: ['finding_1', '--head-sha', 'abcdef123456', '--method', 'squash'], body: { headSha: 'abcdef123456', method: 'squash' } },
   { command: 'autopilot workflows set-enabled', path: '/v1/autopilot/workflows/workflow_1', method: 'PATCH', args: ['workflow_1', '--no-enabled'], body: { enabled: false } },

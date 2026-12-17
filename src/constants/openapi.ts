@@ -49,7 +49,13 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/autopilot/rules",
     "summary": "Add a standing rule",
     "tag": "Autopilot",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": true
   },
   {
@@ -133,6 +139,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -401,6 +412,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "ruleId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -416,6 +432,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "workflowId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -556,6 +577,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -680,6 +706,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "findingId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -735,6 +766,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -760,7 +796,13 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/autopilot/brief",
     "summary": "Get today's daily brief",
     "tag": "Autopilot",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": false
   },
   {
@@ -774,6 +816,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "findingId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -789,6 +836,41 @@ export const OPENAPI_OPERATIONS = [
         "name": "runId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "getAutopilotSettings",
+    "method": "GET",
+    "path": "/v1/autopilot/settings",
+    "summary": "Read Autopilot settings and available choices",
+    "tag": "Autopilot",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "options",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "integrationId",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "channelId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -799,7 +881,13 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/autopilot/status",
     "summary": "Get Autopilot status",
     "tag": "Autopilot",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": false
   },
   {
@@ -2027,6 +2115,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -2301,6 +2394,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "findingId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -2376,6 +2474,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -2416,6 +2519,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "limit",
         "in": "query",
         "required": false
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -2429,6 +2537,11 @@ export const OPENAPI_OPERATIONS = [
     "parameters": [
       {
         "name": "limit",
+        "in": "query",
+        "required": false
+      },
+      {
+        "name": "projectId",
         "in": "query",
         "required": false
       }
@@ -3043,6 +3156,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "search",
         "in": "query",
         "required": false
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -3248,7 +3366,13 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/autopilot/outreach/pitches",
     "summary": "Log an outreach contact",
     "tag": "Autopilot outreach",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": true
   },
   {
@@ -3262,6 +3386,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -3277,6 +3406,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -3292,6 +3426,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "findingId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -3467,6 +3606,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "findingId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -3632,6 +3776,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -3647,6 +3796,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "workflowId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -3657,7 +3811,13 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/autopilot/runs",
     "summary": "Start an Autopilot run",
     "tag": "Autopilot",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": true
   },
   {
@@ -3671,6 +3831,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "workflowId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -3716,6 +3881,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "runId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -3805,6 +3975,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -3815,7 +3990,13 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/autopilot/settings",
     "summary": "Update Autopilot settings",
     "tag": "Autopilot",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
+      }
+    ],
     "hasBody": true
   },
   {
@@ -4009,6 +4190,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "pitchId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": true
@@ -4134,6 +4320,11 @@ export const OPENAPI_OPERATIONS = [
         "name": "findingId",
         "in": "path",
         "required": true
+      },
+      {
+        "name": "projectId",
+        "in": "query",
+        "required": false
       }
     ],
     "hasBody": false
@@ -4170,7 +4361,14 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "addAutopilotRule": {
-    "parameters": {},
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    },
     "body": {
       "type": "object",
       "properties": {
@@ -4275,6 +4473,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -5969,6 +6173,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A rule's id from Autopilot status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -5980,6 +6190,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A custom workflow's id from Autopilot status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -6075,6 +6291,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -6157,6 +6379,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A finding's id from the finding list or status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -6207,6 +6435,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -6276,7 +6510,14 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "getAutopilotBrief": {
-    "parameters": {}
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    }
   },
   "getAutopilotFinding": {
     "parameters": {
@@ -6286,6 +6527,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A finding's id from the finding list or status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -6297,11 +6544,55 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A run's id from the run list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    }
+  },
+  "getAutopilotSettings": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      },
+      "options": {
+        "type": "string",
+        "enum": [
+          "slack",
+          "publishing",
+          "schedule",
+          "usage"
+        ],
+        "description": "Also list choices for one section. Slack and publishing require an owner or admin using an account key or OAuth."
+      },
+      "integrationId": {
+        "type": "string",
+        "minLength": 1,
+        "description": "For Slack: select a connected workspace. Defaults to the current one, then the first available."
+      },
+      "channelId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "For Slack: include the people who can be mentioned in this channel."
       }
     }
   },
   "getAutopilotStatus": {
-    "parameters": {}
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    }
   },
   "getBrandIdentity": {
     "parameters": {
@@ -7317,6 +7608,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -7533,6 +7830,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A finding's id from the finding list or status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -7701,6 +8004,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -7751,6 +8060,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maximum": 100,
         "default": 25,
         "description": "Newest first; at most 100"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -7761,6 +8076,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "minimum": 1,
         "maximum": 50,
         "default": 10
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -8307,6 +8628,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "type": "string",
         "maxLength": 200,
         "description": "Matches the contact, address, site, page title or subject"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -8467,7 +8794,14 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     "parameters": {}
   },
   "logOutreachPitch": {
-    "parameters": {},
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    },
     "body": {
       "type": "object",
       "properties": {
@@ -8564,6 +8898,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -8575,6 +8915,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -8586,6 +8932,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A finding's id from the finding list or status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -9112,6 +9464,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A finding's id from the finding list or status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -9362,6 +9720,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -9394,6 +9758,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A custom workflow's id from Autopilot status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -9411,7 +9781,14 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "startAutopilotRun": {
-    "parameters": {},
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    },
     "body": {
       "type": "object",
       "properties": {
@@ -9440,6 +9817,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "minLength": 1,
         "maxLength": 64,
         "description": "Custom workflow id from get_autopilot_status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -9468,6 +9851,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "minLength": 1,
         "maxLength": 64,
         "description": "The running Autopilot or custom workflow run, from get_autopilot_status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
@@ -9748,11 +10137,24 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   },
   "updateAutopilotSettings": {
-    "parameters": {},
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
+      }
+    },
     "body": {
       "type": "object",
       "properties": {
@@ -9762,7 +10164,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         },
         "dailyBrief": {
           "type": "boolean",
-          "description": "false stops the daily brief for the whole workspace; drafts are then emailed"
+          "description": "false stops the daily brief for this project; drafts are then emailed"
         },
         "briefHour": {
           "type": "integer",
@@ -9774,7 +10176,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
-          "description": "IANA timezone such as Europe/Berlin"
+          "description": "Workspace-wide IANA timezone such as Europe/Berlin, shared by Autopilot and Automations"
         },
         "jobs": {
           "type": "object",
@@ -9868,6 +10270,135 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
             }
           ],
           "description": "Days before an untouched draft pull request is closed; null never"
+        },
+        "siteId": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "A site with a blog from the publishing options. The site determines the repository and folder. Set null to unlink it.",
+              "type": "string"
+            },
+            {
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "A site with a blog from the publishing options. The site determines the repository and folder. Set null to unlink it.",
+              "type": "null"
+            }
+          ]
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "properties": {
+                "owner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "branch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "required": [
+                "owner",
+                "name",
+                "branch"
+              ],
+              "additionalProperties": false,
+              "description": "Choose a connected GitHub repository and branch from the publishing options, or null to clear it. Unlink any site first or in the same request.",
+              "type": "object"
+            },
+            {
+              "properties": {
+                "owner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "branch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "required": [
+                "owner",
+                "name",
+                "branch"
+              ],
+              "additionalProperties": false,
+              "description": "Choose a connected GitHub repository and branch from the publishing options, or null to clear it. Unlink any site first or in the same request.",
+              "type": "null"
+            }
+          ]
+        },
+        "slack": {
+          "anyOf": [
+            {
+              "properties": {
+                "integrationId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "channelId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "integrationId",
+                "channelId"
+              ],
+              "additionalProperties": false,
+              "description": "Use integrationId and channelId from the Slack options. The channelId me sends a welcome DM to the verified caller and selects that conversation. Use null to disconnect the brief.",
+              "type": "object"
+            },
+            {
+              "properties": {
+                "integrationId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "channelId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "integrationId",
+                "channelId"
+              ],
+              "additionalProperties": false,
+              "description": "Use integrationId and channelId from the Slack options. The channelId me sends a welcome DM to the verified caller and selects that conversation. Use null to disconnect the brief.",
+              "type": "null"
+            }
+          ]
+        },
+        "resetOnboarding": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "description": "Only if canResetOnboarding is true: pause this Autopilot and restart setup. Send alone after explicit confirmation."
         },
         "contentPath": {
           "anyOf": [
@@ -10883,6 +11414,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A pitch's id from the pitch list"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     },
     "body": {
@@ -11969,6 +12506,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 128,
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "A finding's id from the finding list or status"
+      },
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
     }
   }
