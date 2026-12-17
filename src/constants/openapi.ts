@@ -5077,8 +5077,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         },
         "enabled": {
           "type": "boolean",
-          "default": true,
-          "description": "false saves the alert paused."
+          "description": "false saves the alert paused. Omitted, a new alert is on and a replaced one keeps its state."
         }
       },
       "required": [
@@ -11140,8 +11139,7 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         },
         "enabled": {
           "type": "boolean",
-          "default": true,
-          "description": "false saves the alert paused."
+          "description": "false saves the alert paused. Omitted, a new alert is on and a replaced one keeps its state."
         }
       },
       "required": [

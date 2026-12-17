@@ -518,6 +518,7 @@ describe('curated API commands end to end', () => {
       ['geo', 'search-console', 'data', 'project_1', '--no-enabled'],
       ['geo', 'search-console', 'disconnect', 'project_1'],
       ['geo', 'bing', 'disconnect', 'project_1'],
+      ['geo', 'translations', 'reset', 'project_1', 'German', 'prompt_1'],
       ['api', 'request', 'DELETE', '/v1/projects/project_1/geo/bing-webmaster/connection'],
     ]) {
       const before = requests;
@@ -530,7 +531,7 @@ describe('curated API commands end to end', () => {
 
   test('settings reads and safe writes need no confirmation; invalid settings never reach the API', async () => {
     for (const args of [
-      ['members', 'list'], ['alerts', 'destinations'], ['geo', 'translations', 'reset', 'project_1', 'German', 'prompt_1'],
+      ['members', 'list'], ['alerts', 'destinations'],
       ['geo', 'search-console', 'sync', 'project_1'], ['geo', 'competitors', 'ignore', 'project_1', '--name', 'Initech', '--ignored'],
     ]) {
       const result = await run(args);
@@ -546,6 +547,8 @@ describe('curated API commands end to end', () => {
       const result = await run([...args, '--yes'], false, '{"previewPassword":"secret","confirm":false}');
       expect(result.code, result.stdout).toBe(2);
     }
+    const explicitFalse = await run(['geo', 'translations', 'translate', 'project_1', '--body-file', '-', '--yes'], false, '{"confirm":false}');
+    expect(explicitFalse.code, explicitFalse.stdout).toBe(2);
     expect(requests).toBe(before);
   });
 

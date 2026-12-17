@@ -42,4 +42,5 @@ export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   disconnectGeoBingWebmaster: 'Disconnect Bing Webmaster Tools for the whole workspace? Reconnecting needs the dashboard.',
   deleteAlert: 'Delete this alert? It stops sending and cannot be restored.',
   deleteGeoProduct: 'Delete this product? Its prompts stay tracked.',
+  resetGeoPromptTranslation: "Drop your edited translation? Scans go back to Notra's translation.",
 };

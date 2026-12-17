@@ -145,7 +145,7 @@ export const API_COMMAND_FIXTURES: ReadonlyArray<ApiCommandFixture> = [
   {
     command: 'alerts create', path: '/v1/alerts', method: 'POST',
     args: ['--name', 'Visibility drop', '--source', '{"signal":"visibility_drop","threshold":10}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
-    body: { name: 'Visibility drop', source: { signal: 'visibility_drop', projectId: null, threshold: 10 }, actions: { slack: true, email: false, webhook: false }, enabled: true },
+    body: { name: 'Visibility drop', source: { signal: 'visibility_drop', projectId: null, threshold: 10 }, actions: { slack: true, email: false, webhook: false } },
   },
   {
     command: 'alerts update', path: '/v1/alerts/alert_1', method: 'PUT',
