@@ -1,6 +1,6 @@
 import type { OpenApiOperation } from './openapi';
 import type { JSONSchema } from 'zod/v4/core';
-import type { ZodObject } from 'zod';
+import type { ZodType } from 'zod';
 import type { QueryValue } from './http';
 
 export type OperationRequestSchema = {
@@ -19,7 +19,7 @@ export type ApiCommandOptions = {
   // false skips the question for a DELETE that only undoes something.
   // Billable actions always ask.
   confirm?: boolean;
-  bodySchema?: ZodObject;
+  bodySchema?: ZodType;
   // Human-readable output for a terminal; JSON is printed otherwise.
   render?: (result: unknown) => string;
   // Adds --watch: re-read until the result is completed or failed.

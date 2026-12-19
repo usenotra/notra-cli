@@ -193,6 +193,15 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "createAlert",
+    "method": "POST",
+    "path": "/v1/alerts",
+    "summary": "Create an alert",
+    "tag": "Alerts",
+    "parameters": [],
+    "hasBody": true
+  },
+  {
     "id": "createBrandColor",
     "method": "POST",
     "path": "/v1/brand-identities/{brandIdentityId}/colors",
@@ -241,6 +250,21 @@ export const OPENAPI_OPERATIONS = [
     "summary": "Hand a GEO setup to a person for approval",
     "tag": "GEO hand-offs",
     "parameters": [],
+    "hasBody": true
+  },
+  {
+    "id": "createGeoProduct",
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/geo/products",
+    "summary": "Add a product",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
     "hasBody": true
   },
   {
@@ -402,6 +426,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "deleteAlert",
+    "method": "DELETE",
+    "path": "/v1/alerts/{alertId}",
+    "summary": "Delete an alert",
+    "tag": "Alerts",
+    "parameters": [
+      {
+        "name": "alertId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "deleteAutopilotRule",
     "method": "DELETE",
     "path": "/v1/autopilot/rules/{ruleId}",
@@ -505,6 +544,26 @@ export const OPENAPI_OPERATIONS = [
       },
       {
         "name": "name",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "deleteGeoProduct",
+    "method": "DELETE",
+    "path": "/v1/projects/{projectId}/geo/products/{productId}",
+    "summary": "Delete a product",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "productId",
         "in": "path",
         "required": true
       }
@@ -680,6 +739,36 @@ export const OPENAPI_OPERATIONS = [
     "parameters": [
       {
         "name": "endpointId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "disconnectGeoBingWebmaster",
+    "method": "DELETE",
+    "path": "/v1/projects/{projectId}/geo/bing-webmaster/connection",
+    "summary": "Disconnect Bing Webmaster Tools",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "disconnectGeoSearchConsole",
+    "method": "DELETE",
+    "path": "/v1/projects/{projectId}/geo/search-console/connection",
+    "summary": "Disconnect Google Search Console",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
         "in": "path",
         "required": true
       }
@@ -2499,6 +2588,24 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "listAlertDestinations",
+    "method": "GET",
+    "path": "/v1/alerts/destinations",
+    "summary": "List where alerts can go",
+    "tag": "Alerts",
+    "parameters": [],
+    "hasBody": false
+  },
+  {
+    "id": "listAlerts",
+    "method": "GET",
+    "path": "/v1/alerts",
+    "summary": "List alerts",
+    "tag": "Alerts",
+    "parameters": [],
+    "hasBody": false
+  },
+  {
     "id": "listAutopilotFindings",
     "method": "GET",
     "path": "/v1/autopilot/findings",
@@ -2732,6 +2839,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "listGeoBingWebmasterSites",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/bing-webmaster/sites",
+    "summary": "List Bing Webmaster Tools sites",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "listGeoChanges",
     "method": "GET",
     "path": "/v1/projects/{projectId}/geo/changes",
@@ -2807,6 +2929,21 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "listGeoLanguages",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/languages",
+    "summary": "List the languages a project can track",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "listGeoNameCollisions",
     "method": "GET",
     "path": "/v1/projects/{projectId}/geo/name-collisions",
@@ -2826,6 +2963,21 @@ export const OPENAPI_OPERATIONS = [
     "method": "GET",
     "path": "/v1/projects/{projectId}/geo/personas",
     "summary": "List GEO personas",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "listGeoProducts",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/products",
+    "summary": "List the brand's products",
     "tag": "GEO",
     "parameters": [
       {
@@ -2916,6 +3068,21 @@ export const OPENAPI_OPERATIONS = [
     "method": "GET",
     "path": "/v1/projects/{projectId}/geo/prompts/suggestions",
     "summary": "List prompt suggestions",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "listGeoPromptTranslations",
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/geo/prompts/translations",
+    "summary": "List prompt translations",
     "tag": "GEO",
     "parameters": [
       {
@@ -3127,6 +3294,24 @@ export const OPENAPI_OPERATIONS = [
     "path": "/v1/integrations",
     "summary": "List available integrations",
     "tag": "Content",
+    "parameters": [],
+    "hasBody": false
+  },
+  {
+    "id": "listInvitations",
+    "method": "GET",
+    "path": "/v1/invitations",
+    "summary": "List pending invitations",
+    "tag": "Members",
+    "parameters": [],
+    "hasBody": false
+  },
+  {
+    "id": "listMembers",
+    "method": "GET",
+    "path": "/v1/members",
+    "summary": "List workspace members",
+    "tag": "Members",
     "parameters": [],
     "hasBody": false
   },
@@ -3616,6 +3801,31 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "resetGeoPromptTranslation",
+    "method": "DELETE",
+    "path": "/v1/projects/{projectId}/geo/prompts/translations/{language}/{promptId}",
+    "summary": "Reset a prompt's translation",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "language",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "promptId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
     "id": "resolvePostComments",
     "method": "POST",
     "path": "/v1/posts/{postId}/comments/resolve",
@@ -3751,6 +3961,61 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "selectGeoBingWebmasterSite",
+    "method": "PUT",
+    "path": "/v1/projects/{projectId}/geo/bing-webmaster/site",
+    "summary": "Pick the project's Bing Webmaster Tools site",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
+    "id": "selectGeoPromptTranslation",
+    "method": "PUT",
+    "path": "/v1/projects/{projectId}/geo/prompts/translations/{language}/{promptId}/selected",
+    "summary": "Pick a prompt to scan in a language",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "language",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "promptId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
+    "id": "selectGeoSearchConsoleProperty",
+    "method": "PUT",
+    "path": "/v1/projects/{projectId}/geo/search-console/property",
+    "summary": "Pick the project's Search Console property",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
     "id": "sendAgentSessionMessage",
     "method": "POST",
     "path": "/v2/eve/v1/session/{sessionId}",
@@ -3801,6 +4066,36 @@ export const OPENAPI_OPERATIONS = [
         "name": "projectId",
         "in": "query",
         "required": false
+      }
+    ],
+    "hasBody": true
+  },
+  {
+    "id": "setGeoCompetitorIgnored",
+    "method": "PUT",
+    "path": "/v1/projects/{projectId}/geo/competitors/ignored",
+    "summary": "Hide a brand from competitor suggestions",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
+    "id": "setGeoSearchConsoleData",
+    "method": "PUT",
+    "path": "/v1/projects/{projectId}/geo/search-console/data",
+    "summary": "Turn the project's Google Search data on or off",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
       }
     ],
     "hasBody": true
@@ -3965,6 +4260,51 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": false
   },
   {
+    "id": "syncGeoBingWebmaster",
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/geo/bing-webmaster/sync",
+    "summary": "Sync Bing Webmaster Tools now",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "syncGeoSearchConsole",
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/geo/search-console/sync",
+    "summary": "Sync Search Console now",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": false
+  },
+  {
+    "id": "translateGeoPrompts",
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/geo/prompts/translations/translate",
+    "summary": "Translate missing prompts now",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
     "id": "undoLaterOutreachPitch",
     "method": "DELETE",
     "path": "/v1/autopilot/outreach/pitches/{pitchId}/later",
@@ -3983,6 +4323,21 @@ export const OPENAPI_OPERATIONS = [
       }
     ],
     "hasBody": false
+  },
+  {
+    "id": "updateAlert",
+    "method": "PUT",
+    "path": "/v1/alerts/{alertId}",
+    "summary": "Replace an alert",
+    "tag": "Alerts",
+    "parameters": [
+      {
+        "name": "alertId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
   },
   {
     "id": "updateAutopilotSettings",
@@ -4125,6 +4480,26 @@ export const OPENAPI_OPERATIONS = [
     "hasBody": true
   },
   {
+    "id": "updateGeoProduct",
+    "method": "PATCH",
+    "path": "/v1/projects/{projectId}/geo/products/{productId}",
+    "summary": "Rename a product or change its niche",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "productId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
     "id": "updateGeoPrompt",
     "method": "PATCH",
     "path": "/v1/projects/{projectId}/geo/prompts/{promptId}",
@@ -4133,6 +4508,31 @@ export const OPENAPI_OPERATIONS = [
     "parameters": [
       {
         "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "promptId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
+    "id": "updateGeoPromptTranslation",
+    "method": "PUT",
+    "path": "/v1/projects/{projectId}/geo/prompts/translations/{language}/{promptId}",
+    "summary": "Write a prompt's translation by hand",
+    "tag": "GEO",
+    "parameters": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true
+      },
+      {
+        "name": "language",
         "in": "path",
         "required": true
       },
@@ -4264,6 +4664,21 @@ export const OPENAPI_OPERATIONS = [
     "method": "PATCH",
     "path": "/v1/sites/{siteId}/sections",
     "summary": "Set the blog and changelog paths",
+    "tag": "Sites",
+    "parameters": [
+      {
+        "name": "siteId",
+        "in": "path",
+        "required": true
+      }
+    ],
+    "hasBody": true
+  },
+  {
+    "id": "updateSiteSettings",
+    "method": "PATCH",
+    "path": "/v1/sites/{siteId}/settings",
+    "summary": "Change a Site's settings",
     "tag": "Sites",
     "parameters": [
       {
@@ -4564,6 +4979,113 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       "required": [
         "message"
       ]
+    }
+  },
+  "createAlert": {
+    "parameters": {},
+    "body": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Name shown in the dashboard."
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "signal": {
+              "type": "string",
+              "enum": [
+                "visibility_drop",
+                "mention_lost",
+                "competitor_gain",
+                "citation_lost",
+                "scan_failed",
+                "scan_summary",
+                "feedback_received"
+              ],
+              "description": "What the alert watches. visibility_drop: the brand's mention rate fell by at least threshold points (default 10). mention_lost: at least threshold prompts stopped mentioning the brand. competitor_gain: a competitor appeared where the brand did not. citation_lost: the brand's site stopped being cited. scan_failed and scan_summary: a GEO scan failed or finished. feedback_received: agent feedback arrived; bugs and negative feedback go out right away."
+            },
+            "projectId": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "default": null,
+                  "description": "GEO project to watch. Omit or null to watch every project.",
+                  "type": "string"
+                },
+                {
+                  "minLength": 1,
+                  "default": null,
+                  "description": "GEO project to watch. Omit or null to watch every project.",
+                  "type": "null"
+                }
+              ]
+            },
+            "threshold": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Minimum change that fires the alert. Only for visibility_drop, mention_lost, competitor_gain and citation_lost."
+            },
+            "feedbackScope": {
+              "type": "string",
+              "enum": [
+                "important",
+                "all"
+              ],
+              "description": "feedback_received only: important or all."
+            }
+          },
+          "required": [
+            "signal"
+          ],
+          "additionalProperties": false,
+          "description": "What the alert watches."
+        },
+        "actions": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": "boolean"
+            },
+            "webhook": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "slack",
+            "email",
+            "webhook"
+          ],
+          "additionalProperties": false,
+          "description": "Where it goes. Turn on at least one. Check GET /v1/alerts/destinations first."
+        },
+        "emailRecipients": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 50,
+          "description": "User IDs from GET /v1/alerts/destinations to email instead of the owners. Members who left or can't see every project are dropped. Omit on update to keep the saved list."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "false saves the alert paused. Omitted, a new alert is on and a replaced one keeps its state."
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "actions"
+      ],
+      "additionalProperties": false
     }
   },
   "createBrandColor": {
@@ -5273,6 +5795,35 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       },
       "required": [
         "handoff"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "createGeoProduct": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Product name. Must differ from the others, ignoring case."
+        },
+        "niche": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "What the product does, in a few words."
+        }
+      },
+      "required": [
+        "name"
       ],
       "additionalProperties": false
     }
@@ -6165,6 +6716,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       ]
     }
   },
+  "deleteAlert": {
+    "parameters": {
+      "alertId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
   "deleteAutopilotRule": {
     "parameters": {
       "ruleId": {
@@ -6243,6 +6803,20 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "minLength": 1,
         "maxLength": 128,
         "description": "Competitor name. Matched case-insensitively."
+      }
+    }
+  },
+  "deleteGeoProduct": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "productId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
       }
     }
   },
@@ -6365,6 +6939,24 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       "endpointId": {
         "type": "string",
         "minLength": 1
+      }
+    }
+  },
+  "disconnectGeoBingWebmaster": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "disconnectGeoSearchConsole": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
       }
     }
   },
@@ -8023,6 +8615,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "listAlertDestinations": {
+    "parameters": {}
+  },
+  "listAlerts": {
+    "parameters": {}
+  },
   "listAutopilotFindings": {
     "parameters": {
       "status": {
@@ -8265,6 +8863,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "listGeoBingWebmasterSites": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
   "listGeoChanges": {
     "parameters": {
       "projectId": {
@@ -8310,6 +8917,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "listGeoLanguages": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
   "listGeoNameCollisions": {
     "parameters": {
       "projectId": {
@@ -8320,6 +8936,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "listGeoPersonas": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "listGeoProducts": {
     "parameters": {
       "projectId": {
         "type": "string",
@@ -8406,6 +9031,15 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "listGeoPromptSuggestions": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "listGeoPromptTranslations": {
     "parameters": {
       "projectId": {
         "type": "string",
@@ -8587,6 +9221,12 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
     }
   },
   "listIntegrations": {
+    "parameters": {}
+  },
+  "listInvitations": {
+    "parameters": {}
+  },
+  "listMembers": {
     "parameters": {}
   },
   "listOutreachPitches": {
@@ -9488,6 +10128,54 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       "additionalProperties": false
     }
   },
+  "resetGeoPromptTranslation": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "language": {
+        "type": "string",
+        "enum": [
+          "English",
+          "Spanish",
+          "French",
+          "German",
+          "Portuguese",
+          "Dutch",
+          "Italian",
+          "Japanese",
+          "Korean",
+          "Chinese",
+          "Arabic",
+          "Hindi",
+          "Russian",
+          "Turkish",
+          "Polish",
+          "Swedish",
+          "Danish",
+          "Norwegian",
+          "Finnish",
+          "Czech",
+          "Romanian",
+          "Hungarian",
+          "Greek",
+          "Thai",
+          "Vietnamese",
+          "Indonesian",
+          "Ukrainian",
+          "Hebrew"
+        ],
+        "description": "A tracked language other than the prompt language."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
   "resolvePostComments": {
     "parameters": {
       "postId": {
@@ -9670,6 +10358,115 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       ]
     }
   },
+  "selectGeoBingWebmasterSite": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "siteUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The property or site to use, exactly as the list endpoint returns it, such as `sc-domain:example.com` or `https://example.com/`."
+        }
+      },
+      "required": [
+        "siteUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "selectGeoPromptTranslation": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "language": {
+        "type": "string",
+        "enum": [
+          "English",
+          "Spanish",
+          "French",
+          "German",
+          "Portuguese",
+          "Dutch",
+          "Italian",
+          "Japanese",
+          "Korean",
+          "Chinese",
+          "Arabic",
+          "Hindi",
+          "Russian",
+          "Turkish",
+          "Polish",
+          "Swedish",
+          "Danish",
+          "Norwegian",
+          "Finnish",
+          "Czech",
+          "Romanian",
+          "Hungarian",
+          "Greek",
+          "Thai",
+          "Vietnamese",
+          "Indonesian",
+          "Ukrainian",
+          "Hebrew"
+        ],
+        "description": "A tracked language other than the prompt language."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "selected": {
+          "type": "boolean",
+          "description": "true scans the prompt in this language; false stops. Each language keeps at least one prompt and at most limit."
+        }
+      },
+      "required": [
+        "selected"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "selectGeoSearchConsoleProperty": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "siteUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The property or site to use, exactly as the list endpoint returns it, such as `sc-domain:example.com` or `https://example.com/`."
+        }
+      },
+      "required": [
+        "siteUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
   "sendAgentSessionMessage": {
     "parameters": {
       "sessionId": {
@@ -9772,6 +10569,57 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "enabled": {
           "type": "boolean",
           "description": "false stops it running with the daily Autopilot run"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "setGeoCompetitorIgnored": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Brand name from the competitor suggestions, matched ignoring case."
+        },
+        "ignored": {
+          "type": "boolean",
+          "description": "true hides it from competitor suggestions; false shows it again."
+        }
+      },
+      "required": [
+        "name",
+        "ignored"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "setGeoSearchConsoleData": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false stops using this project's Google Search data and drops its pending Search Console prompt suggestions and keywords. true turns it back on and syncs when a property is picked."
         }
       },
       "required": [
@@ -10129,6 +10977,49 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "syncGeoBingWebmaster": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "syncGeoSearchConsole": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    }
+  },
+  "translateGeoPrompts": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "confirm": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "description": "Must be true. Translating now uses AI credits; without it the next scan translates the prompts as part of the scan."
+        }
+      },
+      "required": [
+        "confirm"
+      ],
+      "additionalProperties": false
+    }
+  },
   "undoLaterOutreachPitch": {
     "parameters": {
       "pitchId": {
@@ -10144,6 +11035,119 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
         "maxLength": 64,
         "description": "The project whose Autopilot to use, from GET /v1/projects. Leave it out while the workspace runs Autopilot on one project; with several, a request without it is refused with a 400"
       }
+    }
+  },
+  "updateAlert": {
+    "parameters": {
+      "alertId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Name shown in the dashboard."
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "signal": {
+              "type": "string",
+              "enum": [
+                "visibility_drop",
+                "mention_lost",
+                "competitor_gain",
+                "citation_lost",
+                "scan_failed",
+                "scan_summary",
+                "feedback_received"
+              ],
+              "description": "What the alert watches. visibility_drop: the brand's mention rate fell by at least threshold points (default 10). mention_lost: at least threshold prompts stopped mentioning the brand. competitor_gain: a competitor appeared where the brand did not. citation_lost: the brand's site stopped being cited. scan_failed and scan_summary: a GEO scan failed or finished. feedback_received: agent feedback arrived; bugs and negative feedback go out right away."
+            },
+            "projectId": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "default": null,
+                  "description": "GEO project to watch. Omit or null to watch every project.",
+                  "type": "string"
+                },
+                {
+                  "minLength": 1,
+                  "default": null,
+                  "description": "GEO project to watch. Omit or null to watch every project.",
+                  "type": "null"
+                }
+              ]
+            },
+            "threshold": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Minimum change that fires the alert. Only for visibility_drop, mention_lost, competitor_gain and citation_lost."
+            },
+            "feedbackScope": {
+              "type": "string",
+              "enum": [
+                "important",
+                "all"
+              ],
+              "description": "feedback_received only: important or all."
+            }
+          },
+          "required": [
+            "signal"
+          ],
+          "additionalProperties": false,
+          "description": "What the alert watches."
+        },
+        "actions": {
+          "type": "object",
+          "properties": {
+            "slack": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": "boolean"
+            },
+            "webhook": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "slack",
+            "email",
+            "webhook"
+          ],
+          "additionalProperties": false,
+          "description": "Where it goes. Turn on at least one. Check GET /v1/alerts/destinations first."
+        },
+        "emailRecipients": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 50,
+          "description": "User IDs from GET /v1/alerts/destinations to email instead of the owners. Members who left or can't see every project are dropped. Omit on update to keep the saved list."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "false saves the alert paused. Omitted, a new alert is on and a replaced one keeps its state."
+        }
+      },
+      "required": [
+        "name",
+        "source",
+        "actions"
+      ],
+      "additionalProperties": false
     }
   },
   "updateAutopilotSettings": {
@@ -11190,6 +12194,46 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
       }
     }
   },
+  "updateGeoProduct": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "productId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "New name. Its prompts stay with it, and the old name won't come back from the weekly site check."
+        },
+        "niche": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "description": "New description; null clears it.",
+              "type": "string"
+            },
+            {
+              "maxLength": 160,
+              "description": "New description; null clears it.",
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
   "updateGeoPrompt": {
     "parameters": {
       "projectId": {
@@ -11233,6 +12277,69 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "type": "boolean"
         }
       },
+      "additionalProperties": false
+    }
+  },
+  "updateGeoPromptTranslation": {
+    "parameters": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      },
+      "language": {
+        "type": "string",
+        "enum": [
+          "English",
+          "Spanish",
+          "French",
+          "German",
+          "Portuguese",
+          "Dutch",
+          "Italian",
+          "Japanese",
+          "Korean",
+          "Chinese",
+          "Arabic",
+          "Hindi",
+          "Russian",
+          "Turkish",
+          "Polish",
+          "Swedish",
+          "Danish",
+          "Norwegian",
+          "Finnish",
+          "Czech",
+          "Romanian",
+          "Hungarian",
+          "Greek",
+          "Thai",
+          "Vietnamese",
+          "Indonesian",
+          "Ukrainian",
+          "Hebrew"
+        ],
+        "description": "A tracked language other than the prompt language."
+      },
+      "promptId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "The wording to ask in this language. Kept when the prompt changes later; reset it to translate again."
+        }
+      },
+      "required": [
+        "text"
+      ],
       "additionalProperties": false
     }
   },
@@ -12243,6 +13350,116 @@ export const OPENAPI_REQUEST_SCHEMAS: Record<string, OperationRequestSchema> = {
           "description": "Path of the changelog, like /changelog. Omit to turn the changelog off."
         }
       }
+    }
+  },
+  "updateSiteSettings": {
+    "parameters": {
+      "siteId": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9_-]{1,100}$"
+      }
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the Site."
+        },
+        "repositoryId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ID of a connected GitHub repository (GET /v1/integrations) to build from. Switching it rebuilds the Site."
+        },
+        "productionBranch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250,
+          "description": "Branch that production deployments build from. A wrong branch makes the next build fail."
+        },
+        "rootDirectory": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Directory in the repository that holds blog.json. Empty string for the repository root."
+        },
+        "mounts": {
+          "type": "object",
+          "properties": {
+            "blog": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "changelog": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          "description": "Paths the blog and changelog are served under. A missing key turns that section off; keep at least one. Refused while blog.json sets the sections (mountsFromConfig)."
+        },
+        "previewsEnabled": {
+          "type": "boolean",
+          "description": "Build and serve preview deployments for branches and pull requests."
+        },
+        "smartDeployments": {
+          "type": "boolean",
+          "description": "Skip builds whose site inputs are unchanged from an existing build."
+        },
+        "previewCommentsEnabled": {
+          "type": "boolean",
+          "description": "Let signed-in workspace members comment on previews."
+        },
+        "previewVisibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "protected"
+          ],
+          "description": "public opens previews for anyone; protected needs a workspace sign-in or the preview password, which is set in the dashboard."
+        },
+        "showBranding": {
+          "type": "boolean",
+          "description": "Show the Powered by Notra badge. false needs a paid plan; a free plan gets a 402."
+        },
+        "analyticsEnabled": {
+          "type": "boolean",
+          "description": "Serve Notra's cookieless analytics script on the live production site."
+        },
+        "headlessEnabled": {
+          "type": "boolean",
+          "description": "Publish the content API with each build so your own frontend can read posts. Turning it on needs a paid plan; a free plan gets a 402."
+        },
+        "hostedSiteEnabled": {
+          "type": "boolean",
+          "description": "Keep serving Notra's hosted pages. Only a headless Site with a frontendOrigin on a public address can turn them off."
+        },
+        "frontendOrigin": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Origin of a headless Site's own frontend, like https://www.example.com. It can't be one of the Site's own domains. null removes it.",
+              "type": "string"
+            },
+            {
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Origin of a headless Site's own frontend, like https://www.example.com. It can't be one of the Site's own domains. null removes it.",
+              "type": "null"
+            }
+          ]
+        },
+        "confirm": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "description": "Required when turning hostedSiteEnabled off or changing frontendOrigin, since either sends the Site's visitors elsewhere. Ask the user first; without it the request gets a 400."
+        }
+      },
+      "additionalProperties": false
     }
   },
   "upsertGeoCompetitor": {

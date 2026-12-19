@@ -510,6 +510,19 @@ describe('curated API commands end to end', () => {
       ['api', 'call', 'writeAutopilotFinding', '--param', 'findingId=finding_1'],
       ['api', 'call', 'requestAutopilotChanges', '--param', 'findingId=finding_1', '--body-file', '-'],
       ['api', 'call', 'dismissAutopilotFinding', '--param', 'findingId=finding_1', '--body-file', '-'],
+      ['sites', 'settings', 'site_1', '--no-hosted-site-enabled'],
+      ['alerts', 'delete', 'alert_1'],
+      ['alerts', 'create', '--name', 'Drop', '--source', '{"signal":"visibility_drop","threshold":10}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
+      ['alerts', 'update', 'alert_1', '--name', 'Drop', '--source', '{"signal":"visibility_drop","threshold":10}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
+      ['geo', 'search-console', 'select', 'project_1', '--site-url', 'sc-domain:acme.com'],
+      ['geo', 'products', 'delete', 'project_1', 'product_1'],
+      ['geo', 'translations', 'translate', 'project_1'],
+      ['api', 'call', 'translateGeoPrompts', '--param', 'projectId=project_1', '--body-file', '-'],
+      ['geo', 'search-console', 'data', 'project_1', '--no-enabled'],
+      ['geo', 'search-console', 'disconnect', 'project_1'],
+      ['geo', 'bing', 'disconnect', 'project_1'],
+      ['geo', 'translations', 'reset', 'project_1', 'German', 'prompt_1'],
+      ['api', 'request', 'DELETE', '/v1/projects/project_1/geo/bing-webmaster/connection'],
     ]) {
       const before = requests;
       const result = await run(args, false, '{"message":"Hello"}');
@@ -517,6 +530,42 @@ describe('curated API commands end to end', () => {
       expect(JSON.parse(result.stdout).error).toContain('Confirmation required');
       expect(requests).toBe(before);
     }
+  });
+
+  test('settings reads and safe writes need no confirmation; invalid settings never reach the API', async () => {
+    for (const args of [
+      ['members', 'list'], ['alerts', 'destinations'],
+      ['geo', 'search-console', 'sync', 'project_1'], ['geo', 'competitors', 'ignore', 'project_1', '--name', 'Initech', '--ignored'],
+    ]) {
+      const result = await run(args);
+      expect(result.code, result.stdout).toBe(0);
+    }
+    const hostedOff = await run(['sites', 'settings', 'site_1', '--no-hosted-site-enabled', '--yes']);
+    expect(hostedOff.code, hostedOff.stdout).toBe(0);
+    expect(lastBody).toEqual({ hostedSiteEnabled: false, confirm: true });
+    const renamed = await run(['sites', 'settings', 'site_1', '--name', 'Blog', '--yes']);
+    expect(renamed.code, renamed.stdout).toBe(0);
+    expect(lastBody).toEqual({ name: 'Blog' });
+    const before = requests;
+    for (const args of [
+      ['sites', 'settings', 'site_1'],
+      ['sites', 'settings', 'site_1', '--body-file', '-'],
+      ['alerts', 'create', '--name', 'Drop', '--source', '{"signal":"unknown"}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
+      ['geo', 'translations', 'translate', 'project_1', '--body-file', '-'],
+    ]) {
+      const result = await run([...args, '--yes'], false, '{"previewPassword":"secret","confirm":false}');
+      expect(result.code, result.stdout).toBe(2);
+    }
+    for (const args of [
+      ['geo', 'translations', 'reset', 'project_1', '..', 'prompt_1'],
+      ['api', 'call', 'resetGeoPromptTranslation', '--param', 'projectId=project_1', '--param', 'language=..', '--param', 'promptId=prompt_1'],
+    ]) {
+      const result = await run([...args, '--yes']);
+      expect(result.code, result.stdout).toBe(2);
+    }
+    const explicitFalse = await run(['geo', 'translations', 'translate', 'project_1', '--body-file', '-', '--yes'], false, '{"confirm":false}');
+    expect(explicitFalse.code, explicitFalse.stdout).toBe(2);
+    expect(requests).toBe(before);
   });
 
   test('outreach sends, deletes and disconnects ask for --yes; undo-later does not', async () => {

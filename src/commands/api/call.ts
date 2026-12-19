@@ -3,6 +3,7 @@ import { NotraCommand } from '../../base-command';
 import { OPENAPI_OPERATIONS } from '../../constants/openapi';
 import { ExitCode } from '../../constants/exit';
 import type { OpenApiOperation } from '../../types/openapi';
+import { pathSegment } from '../../utils/api-command';
 import { getOperationConfirmation } from '../../utils/api-confirmation';
 import { confirmAction } from '../../utils/confirm';
 import { readJsonFromFileOrStdin } from '../../utils/files';
@@ -61,7 +62,7 @@ export default class ApiCall extends NotraCommand {
         this.error(`Missing required parameter: ${parameter.name}`, { exit: ExitCode.Usage });
       }
       if (parameter.in === 'path' && items[0] !== undefined) {
-        path = path.replace(`{${parameter.name}}`, encodeURIComponent(items[0]));
+        path = path.replace(`{${parameter.name}}`, pathSegment(parameter.name, items[0]));
       } else if (parameter.in === 'query' && items.length > 0) {
         query.set(parameter.name, items);
       } else if (parameter.in === 'header' && items[0] !== undefined) {
