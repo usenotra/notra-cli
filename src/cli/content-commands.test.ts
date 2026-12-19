@@ -115,6 +115,12 @@ describe('content commands through the generic API path', () => {
     });
     expect(post).toContain('Type:');
     expect(post).toContain('Recent events:');
+    const hostile = renderPostGenerationStatus({
+      job,
+      events: [{ type: 'step\u001b[31m', message: 'line one\nline two\u0007', createdAt: 'not a date' }],
+    });
+    expect(hostile).toContain('  not a date  step  line one line two');
+    expect(hostile).not.toMatch(/[\u0000-\u0008\u000b-\u001f]/);
     expect(post).toContain('2026-10-08 08:01:00  started  Started');
 
     const brand = renderBrandGenerationStatus({

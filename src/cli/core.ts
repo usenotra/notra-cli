@@ -184,13 +184,13 @@ export function parseArgv(
       if (rawValue === undefined) {
         throw new Errors.CLIError(`Flag --${name} expects a value.`, { exit: 2 });
       }
-      value = parseFlagValue(name, rawValue, definition);
+      value = definition.multiple && definition.delimiter
+        ? rawValue.split(definition.delimiter).map((item) => parseFlagValue(name, item, definition))
+        : parseFlagValue(name, rawValue, definition);
     }
     provided.add(name);
     if (definition.multiple) {
-      const items = typeof value === 'string' && definition.delimiter
-        ? value.split(definition.delimiter)
-        : [value];
+      const items = Array.isArray(value) ? value : [value];
       flags[name] = [...((flags[name] as unknown[]) ?? []), ...items];
     } else {
       flags[name] = value;

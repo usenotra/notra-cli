@@ -9,7 +9,7 @@ import type {
   Schedule,
 } from '../types/content';
 import type { WatchStatus } from '../types/api-command';
-import { formatBool, formatDate, renderKv, renderTable, shouldUseColor, truncate } from './output';
+import { formatBool, formatDate, renderKv, renderTable, sanitizeTerminalText, shouldUseColor, truncate } from './output';
 
 export const success = (message: string) => `${shouldUseColor() ? chalk.green('✓ ') : '✓ '}${message}`;
 
@@ -160,7 +160,10 @@ export function renderPostGenerationStatus(result: unknown): string {
   if (events.length > 0) {
     lines.push('', 'Recent events:');
     for (const event of events.slice(-5)) {
-      lines.push(`  ${formatDate(event.createdAt)}  ${event.type}  ${event.message}`);
+      const fields = [formatDate(event.createdAt), event.type, event.message].map((field) =>
+        sanitizeTerminalText(field).replace(/\s+/g, ' ').trim(),
+      );
+      lines.push(`  ${fields.join('  ')}`);
     }
   }
   return lines.join('\n');

@@ -785,6 +785,14 @@ describe('curated API commands end to end', () => {
     expect(JSON.parse(comma.stdout).query).toEqual({ visitorTypes: 'crawler,ai_referral' });
   });
 
+  test('geo traffic log rejects unknown filter values before sending', async () => {
+    const before = requests;
+    const result = await run(['geo', 'traffic', 'log', 'project_1', '--visitor-types', 'crawler,robot']);
+    expect(result.code).toBe(2);
+    expect(result.stdout + result.stderr).toContain('Invalid --visitor-types: robot. Expected one of: crawler, ai_referral.');
+    expect(requests).toBe(before);
+  });
+
   test('api call joins repeated string parameter values with commas', async () => {
     const result = await run(['api', 'call', 'listPosts', '--param', 'status=draft', '--param', 'status=published']);
     expect(result.code, result.stdout + result.stderr).toBe(0);
