@@ -5,6 +5,7 @@ import { getOperation, prepareOperation } from '../../../utils/api-command';
 import { getOperationConfirmation } from '../../../utils/api-confirmation';
 import { confirmAction } from '../../../utils/confirm';
 import { pollJob } from '../../../utils/poll';
+import { isRecord } from '../../../utils/records';
 
 export default class GeoScansStart extends NotraCommand {
   static override description =
@@ -70,13 +71,20 @@ export default class GeoScansStart extends NotraCommand {
     const { scanId } = created as { scanId?: unknown };
     if (typeof scanId !== 'string') throw new Error('The scan response did not include a scan ID.');
     const path = prepareOperation(getOperation('getGeoScan'), { projectId: args.projectId, scanId }, {}).path;
-    const scanStatus = (result: unknown) => (result as { scan?: { status?: string } }).scan?.status;
+    const scanStatus = (result: unknown): string => {
+      const scan = isRecord(result) ? result.scan : undefined;
+      if (!isRecord(scan) || typeof scan.status !== 'string') {
+        throw new Error('The scan status response did not include a status.');
+      }
+      return scan.status;
+    };
     const result = await pollJob({
-      fetch: async () => (await this.refreshedApi()).request('GET', path),
-      status: (result) => (scanStatus(result) === 'running' ? 'running' : scanStatus(result) === 'failed' ? 'failed' : 'completed'),
-      describe: (result) => `Scan ${scanId}: ${scanStatus(result)}`,
+      fetch: async (timeoutMs) => (await this.refreshedApi()).request('GET', path, { timeoutMs }),
+      status: (current) => (scanStatus(current) === 'running' ? 'running' : scanStatus(current) === 'failed' ? 'failed' : 'completed'),
+      describe: (current) => `Scan ${scanId}: ${scanStatus(current)}`,
       intervalMs: flags['poll-interval'] * 1000,
       timeoutMs: flags['timeout-mins'] * 60_000,
+      timeoutMessage: () => `Scan polling timed out after ${flags['timeout-mins']} minutes.`,
     });
     this.printJson(result);
     if (scanStatus(result) === 'failed') process.exitCode = ExitCode.Generic;

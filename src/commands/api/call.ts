@@ -2,7 +2,7 @@ import { Args, Flags } from '@oclif/core';
 import { NotraCommand } from '../../base-command';
 import { OPENAPI_OPERATIONS } from '../../constants/openapi';
 import { ExitCode } from '../../constants/exit';
-import { apiFlagName, getOperation, prepareOperation } from '../../utils/api-command';
+import { apiFlagName, getOperation, prepareOperation, schemaType } from '../../utils/api-command';
 import { getOperationConfirmation } from '../../utils/api-confirmation';
 import { confirmAction } from '../../utils/confirm';
 import { readJsonFromFileOrStdin } from '../../utils/files';
@@ -62,7 +62,12 @@ export default class ApiCall extends NotraCommand {
     const queryFlags = Object.fromEntries(operation.parameters.filter((parameter) => parameter.in !== 'path' && values.has(parameter.name))
       .map((parameter) => {
         const items = values.get(parameter.name)!;
-        return [apiFlagName(parameter.name), items.length === 1 ? items[0] : items];
+        const value = parameter.in === 'header'
+          ? items[0]
+          : items.length > 1 && schemaType(spec.schema.parameters[parameter.name] ?? {}) === 'string'
+            ? items.join(',')
+            : items.length === 1 ? items[0] : items;
+        return [apiFlagName(parameter.name), value];
       }));
     const body = flags['body-file']
       ? await readJsonFromFileOrStdin(flags['body-file'], 'Expected a JSON request body.')

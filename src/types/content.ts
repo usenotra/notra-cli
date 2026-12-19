@@ -29,6 +29,20 @@ export type GenerationJob = {
   postId?: string | null;
   brandIdentityId?: string | null;
   error?: string | null;
+  contentType?: string;
+  lookbackWindow?: string;
+  step?: string | null;
+  currentStep?: number;
+  totalSteps?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  completedAt?: string | null;
+};
+
+export type GenerationJobEvent = {
+  type: string;
+  message: string;
+  createdAt: string;
 };
 
 type Integration = {

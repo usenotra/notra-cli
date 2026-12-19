@@ -29,8 +29,8 @@ export default createApiCommand('createSchedule', {
   },
   flagAliases: { 'body-file': ['config-file'], 'lookback-window': ['lookback'] },
   body: (body, flags) => {
-    body.sourceType ??= 'cron';
-    body.enabled ??= true;
+    if (body.sourceType === undefined) body.sourceType = 'cron';
+    if (body.enabled === undefined) body.enabled = true;
     const cron = Object.fromEntries(Object.entries(CRON_FLAGS)
       .filter(([flag]) => flags[flag] !== undefined).map(([flag, field]) => [field, flags[flag]]));
     if (Object.keys(cron).length) {

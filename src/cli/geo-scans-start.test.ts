@@ -3,12 +3,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { readCliProcess } from '../utils/cli-test';
+import { pollJob } from '../utils/poll';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 describe('geo scans start --prompt --wait', () => {
   let directory: string;
   let server: ReturnType<typeof Bun.serve>;
   let finalStatus = 'completed';
   let polls = 0;
+  let scanResponse: unknown;
   const requests: string[] = [];
   const bodies: string[] = [];
   const root = join(import.meta.dir, '../..');
@@ -26,6 +29,7 @@ describe('geo scans start --prompt --wait', () => {
         }
         if (request.method === 'GET' && pathname === '/v1/projects/project_1/geo/scans/scan_1') {
           polls++;
+          if (scanResponse !== undefined) return Response.json(scanResponse);
           return Response.json({ scan: { id: 'scan_1', status: polls === 1 ? 'running' : finalStatus } });
         }
         return Response.json({ error: 'Unexpected request' }, { status: 404 });
@@ -38,8 +42,9 @@ describe('geo scans start --prompt --wait', () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
-  function run(extra: string[] = []) {
+  function run(extra: string[] = [], response?: unknown) {
     polls = 0;
+    scanResponse = response;
     requests.length = 0;
     bodies.length = 0;
     const child = Bun.spawn(['bun', 'src/run.ts', 'geo', 'scans', 'start', 'project_1', '--prompt', 'prompt_1', ...extra, '--wait', '--poll-interval', '1', '--yes', '--base-url', server.url.href, '--json'], {
@@ -91,6 +96,46 @@ describe('geo scans start --prompt --wait', () => {
     const result = await run(flags);
     expect(result.code, result.stdout + result.stderr).toBe(2);
     expect(requests).toEqual([]);
+  });
+  test.each([
+    ['a missing status', { scan: { id: 'scan_1' } }],
+    ['a non-string status', { scan: { id: 'scan_1', status: 42 } }],
+    ['a missing scan object', {}],
+  ])('fails when polling returns %s', async (_, payload) => {
+    const result = await run([], payload);
+    expect(result.code).not.toBe(0);
+    expect(result.stdout + result.stderr).toContain('The scan status response did not include a status.');
+  });
+
+  test('polling never sleeps or trusts a response past its deadline', async () => {
+    const timeouts: number[] = [];
+    const started = Date.now();
+    const error = await pollJob({
+      fetch: async (timeoutMs) => {
+        timeouts.push(timeoutMs);
+        await sleep(40);
+        return { status: 'running' };
+      },
+      status: (snapshot) => snapshot.status,
+      intervalMs: 10_000,
+      timeoutMs: 150,
+      spinner: false,
+    }).catch((caught) => caught);
+    expect(String(error)).toContain('Polling timed out');
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(timeouts[0]).toBeGreaterThan(0);
+    expect(timeouts[0]).toBeLessThanOrEqual(150);
+
+    const late = await pollJob({
+      fetch: async () => {
+        await sleep(80);
+        return { status: 'completed' };
+      },
+      status: (snapshot) => snapshot.status,
+      timeoutMs: 40,
+      spinner: false,
+    }).catch((caught) => caught);
+    expect(String(late)).toContain('Polling timed out');
   });
 });
 

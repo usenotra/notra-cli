@@ -5,7 +5,9 @@ export const createPostRequestSchema = operationBodySchema('createPost').refine(
   'Slugs are only accepted for blog posts and changelogs.',
 );
 
-export const updatePostRequestSchema = nonEmptyBody(operationBodySchema('updatePost').strict());
+export const updatePostRequestSchema = checkedBody(
+  nonEmptyBody(operationBodySchema('updatePost').strict()),
+);
 
 type GenerationSelectors = {
   repositoryIds?: unknown[];

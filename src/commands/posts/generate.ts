@@ -2,7 +2,13 @@ import { Flags } from '@oclif/core';
 import { createApiCommand } from '../../cli/api-command';
 import { createPostGenerationRequestSchema } from '../../schemas/posts';
 import { getOperation, prepareOperation } from '../../utils/api-command';
-import { describeGeneration, generationJob, generationStatus, queuedJob } from '../../utils/content-output';
+import {
+  generationFailure,
+  generationJob,
+  generationStatus,
+  queuedJob,
+  renderPostGenerate,
+} from '../../utils/content-output';
 import { isRecord } from '../../utils/records';
 
 export default createApiCommand('createPostGeneration', {
@@ -33,8 +39,12 @@ export default createApiCommand('createPostGeneration', {
     default: false,
     path: (_args, _body, result) => prepareOperation(getOperation('getPostGeneration'), { jobId: generationJob(result).id }, {}).path,
     status: generationStatus,
-    describe: describeGeneration,
+    describe: (result) => `Job ${generationJob(result).id}: ${generationJob(result).status}${
+      ((result as { events?: Array<{ type: string }> }).events ?? []).slice(-1)
+        .map((event) => ` (${event.type})`).join('')
+    }`,
   },
   json: queuedJob,
-  render: describeGeneration,
+  render: renderPostGenerate,
+  renderError: generationFailure,
 });

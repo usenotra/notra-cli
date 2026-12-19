@@ -598,8 +598,9 @@ contains `dist` and the Notra Sites renderer in `sites`.
 
 The parser infers required, optional, repeatable, enum, integer, and boolean
 types from each command definition. The shared HTTP client returns `unknown`
-unless a response decoder is supplied. API commands print the API payload as is;
-a command's `render` only formats it for a terminal.
+unless a response decoder is supplied. API commands print the API payload as is,
+except the generation commands, which wrap a queued job as `{ jobId, job }`; a
+command's `render` only formats it for a terminal.
 
 Effect is intentionally not a runtime dependency. The API backend benefits from
 Effect services, typed domain errors, and schedules; this short-lived CLI mostly

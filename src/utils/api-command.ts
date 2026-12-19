@@ -32,7 +32,9 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
   };
   for (const parameter of spec.operation.parameters) {
     if (parameter.in === 'path') continue;
-    flags[apiFlagName(parameter.name)] = schemaFlag(spec.schema.parameters[parameter.name] ?? {}, parameter.name);
+    const flag = schemaFlag(spec.schema.parameters[parameter.name] ?? {}, parameter.name);
+    if (parameter.required) flag.required = true;
+    flags[apiFlagName(parameter.name)] = flag;
   }
   if (spec.schema.body) {
     flags['body-file'] = Flags.string({ description: 'JSON request body file, or "-" for stdin. Field flags override it.' });
@@ -67,7 +69,7 @@ function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition
   return Flags.string({ description: type === 'object' || type === 'array' ? `${description} Pass JSON.` : description });
 }
 
-function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
+export function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
   const type = Array.isArray(schema.type) ? schema.type.find((entry) => entry !== 'null') : schema.type;
   return type ?? schema.anyOf?.map(schemaType).find((entry) => entry !== 'null');
 }
@@ -80,6 +82,7 @@ function allowsNull(schema: JSONSchema.JSONSchema): boolean {
 function parseSchemaValue(value: unknown, input: JSONSchema._JSONSchema): unknown {
   const schema = typeof input === 'boolean' ? {} : input;
   const type = schemaType(schema);
+  if (Array.isArray(value)) return type === 'string' ? value.join(',') : value;
   if (typeof value !== 'string') return value;
   // `--stage null` clears a nullable field.
   if (value === 'null' && allowsNull(schema)) return null;

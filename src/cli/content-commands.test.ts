@@ -98,4 +98,38 @@ describe('content commands through the generic API path', () => {
     expect(waited.code, waited.stdout + waited.stderr).toBe(0);
     expect(JSON.parse(waited.stdout).job).toMatchObject({ status: 'completed', postId: 'post_9' });
   });
+
+  test('terminal generation renderers keep their detailed output and failure fallback', async () => {
+    const {
+      generationFailure, renderBrandGenerate, renderBrandGenerationStatus,
+      renderDeletion, renderPostGenerate, renderPostGenerationStatus,
+    } = await import('../utils/content-output');
+    const job = {
+      id: 'job_1', status: 'running', contentType: 'changelog', lookbackWindow: 'last_7_days',
+      postId: null, error: null, createdAt: '2026-10-08T08:00:00Z',
+      updatedAt: '2026-10-08T08:00:00Z', completedAt: null,
+    };
+    const post = renderPostGenerationStatus({
+      job,
+      events: [{ type: 'started', message: 'Started', createdAt: '2026-10-08T08:01:00Z' }],
+    });
+    expect(post).toContain('Type:');
+    expect(post).toContain('Recent events:');
+    expect(post).toContain('2026-10-08 08:01:00  started  Started');
+
+    const brand = renderBrandGenerationStatus({
+      job: { ...job, brandIdentityId: 'brand_1', step: 'Scraping', currentStep: 2, totalSteps: 5 },
+    });
+    expect(brand).toContain('Step:');
+    expect(brand).toMatch(/Progress:\s+2\/5/);
+
+    expect(renderPostGenerate({ job: { id: 'job_1', status: 'queued' } }, {})).toContain('Queued generation job job_1.');
+    expect(renderPostGenerate({ job: { id: 'job_1', status: 'completed', postId: 'post_9' } }, { wait: true })).toContain('Created post post_9.');
+    expect(renderBrandGenerate({ job: { id: 'job_1', status: 'completed', brandIdentityId: 'brand_1' } }, { wait: true })).toContain('Created brand identity brand_1.');
+    expect(renderPostGenerate({ job: { id: 'job_1', status: 'failed' } }, { wait: true })).toBeUndefined();
+    expect(generationFailure({ job: { status: 'failed', error: null } })).toBe('Generation failed.');
+    expect(generationFailure({ job: { status: 'failed', error: 'Boom' } })).toBe('Boom');
+    expect(renderDeletion('integration', 'Removed')({ id: 'integration_1' })).toContain('Removed integration integration_1.');
+  });
+
 });

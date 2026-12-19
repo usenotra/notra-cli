@@ -16,6 +16,7 @@ export default createApiCommand('updatePost', {
     'clear-authors': Flags.boolean({ description: 'Remove all credited authors.', exclusive: ['author-id'] }),
   },
   body: (body, flags) => {
+    if (flags.slug === 'null') body.slug = 'null';
     clearEmpty(body, ['slug']);
     if (flags['author-id'] !== undefined || flags['clear-authors']) {
       body.metadata = { ...(isRecord(body.metadata) ? body.metadata : {}), authorIds: flags['clear-authors'] ? [] : flags['author-id'] };

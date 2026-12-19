@@ -3,6 +3,7 @@ import type {
   BrandIdentity,
   CascadingDeletion,
   GenerationJob,
+  GenerationJobEvent,
   IntegrationsResponse,
   Post,
   Schedule,
@@ -118,11 +119,11 @@ function formatCron(cron: Schedule['sourceConfig']['cron']): string {
   return `${cron.frequency} @ ${time}`;
 }
 
-export function renderDeletion(noun: string) {
+export function renderDeletion(noun: string, verb = 'Deleted') {
   return (result: unknown): string => {
     const { id, disabledSchedules = [], disabledEvents = [] } = result as CascadingDeletion;
     return [
-      success(`Deleted ${noun} ${id}.`),
+      success(`${verb} ${noun} ${id}.`),
       ...(disabledSchedules.length ? [`Disabled ${disabledSchedules.length} schedule(s) that referenced it.`] : []),
       ...(disabledEvents.length ? [`Disabled ${disabledEvents.length} event trigger(s).`] : []),
     ].join('\n');
@@ -139,10 +140,65 @@ export function generationStatus(result: unknown): WatchStatus {
   return status === 'completed' || status === 'failed' ? status : 'running';
 }
 
-export function describeGeneration(result: unknown): string {
+export function generationFailure(result: unknown): string {
+  return generationJob(result).error ?? 'Generation failed.';
+}
+
+export function renderPostGenerationStatus(result: unknown): string {
+  const { job, events = [] } = result as { job: GenerationJob; events?: GenerationJobEvent[] };
+  const lines = [renderKv([
+    ['Job', job.id],
+    ['Status', job.status],
+    ['Type', job.contentType ?? '—'],
+    ['Lookback', job.lookbackWindow ?? '—'],
+    ['Post ID', job.postId ?? '—'],
+    ['Created', formatDate(job.createdAt)],
+    ['Updated', formatDate(job.updatedAt)],
+    ['Completed', formatDate(job.completedAt)],
+    ['Error', job.error ?? '—'],
+  ])];
+  if (events.length > 0) {
+    lines.push('', 'Recent events:');
+    for (const event of events.slice(-5)) {
+      lines.push(`  ${formatDate(event.createdAt)}  ${event.type}  ${event.message}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export function renderBrandGenerationStatus(result: unknown): string {
+  const { job } = result as { job: GenerationJob };
+  return renderKv([
+    ['Job', job.id],
+    ['Status', job.status],
+    ['Step', job.step ?? '—'],
+    ['Progress', `${job.currentStep}/${job.totalSteps}`],
+    ['Brand ID', job.brandIdentityId ?? '—'],
+    ['Created', formatDate(job.createdAt)],
+    ['Updated', formatDate(job.updatedAt)],
+    ['Completed', formatDate(job.completedAt)],
+    ['Error', job.error ?? '—'],
+  ]);
+}
+
+export function renderPostGenerate(result: unknown, flags: Record<string, unknown>): string | undefined {
   const job = generationJob(result);
-  const created = job.postId ? `, post ${job.postId}` : job.brandIdentityId ? `, brand identity ${job.brandIdentityId}` : '';
-  return `Job ${job.id}: ${job.status}${created}${job.error ? ` (${job.error})` : ''}`;
+  if (!flags.wait) {
+    return `${success(`Queued generation job ${job.id}.`)}\nTrack progress: notra posts status ${job.id}`;
+  }
+  if (job.status === 'failed') return undefined;
+  if (job.status === 'completed' && job.postId) return success(`Created post ${job.postId}.`);
+  return `Final status: ${job.status}`;
+}
+
+export function renderBrandGenerate(result: unknown, flags: Record<string, unknown>): string | undefined {
+  const job = generationJob(result);
+  if (!flags.wait) {
+    return `${success(`Queued brand-identity job ${job.id}.`)}\nTrack progress: notra brands status ${job.id}`;
+  }
+  if (job.status === 'failed') return undefined;
+  if (job.status === 'completed') return success(`Created brand identity ${job.brandIdentityId}.`);
+  return `Final status: ${job.status}`;
 }
 
 // Without --wait the queued job prints as { jobId, job }.

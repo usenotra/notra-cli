@@ -20,6 +20,10 @@ export type ApiCommandOptions = {
   // API_ACTION_CONFIRMATIONS; false skips the question for a DELETE that only
   // undoes something. Listed actions always ask.
   confirm?: boolean;
+  // Confirmation prompt depending on parsed input; overrides the operation default.
+  confirmMessage?: (args: Record<string, string | undefined>, flags: Record<string, unknown>, body: unknown) => string | undefined;
+  // Exit code when confirmation is declined; defaults to Usage.
+  confirmExitCode?: number;
   bodySchema?: ZodType;
   // Extra convenience flags; `body` folds them into the request body.
   flags?: Record<string, FlagDefinition>;
@@ -34,7 +38,9 @@ export type ApiCommandOptions = {
   // Reshapes the JSON a command prints without --wait or --watch.
   json?: (result: unknown) => unknown;
   // Human-readable output for a terminal; JSON is printed otherwise.
-  render?: (result: unknown) => string;
+  render?: (result: unknown, flags: Record<string, unknown>) => string | undefined;
+  // Error printed after a rendered result fails while watching or waiting.
+  renderError?: (result: unknown) => string | undefined;
   // Adds --watch: re-read until the result is completed or failed.
   watch?: {
     status: (result: unknown) => WatchStatus;

@@ -23,7 +23,6 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
   const definitions = operationFlags(spec);
   const bodyValidator = options.bodySchema ?? (spec.schema.body ? operationBodySchema(id) : undefined);
   const response = options.response ?? 'json';
-  const confirmation = getOperationConfirmation(spec.operation, options.confirm);
   for (const [name, value] of Object.entries(options.defaults ?? {})) {
     const definition = definitions[name];
     if (!definition) throw new Error(`Unknown default flag for ${id}: ${name}`);
@@ -63,10 +62,11 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
       const { args, flags } = await this.parse(ApiCommand);
       const body = bodyValidator ? await readOperationBody(spec, flags, bodyValidator, options.body) : undefined;
       const prepared = prepareOperation(spec, args, flags, body);
+      const confirmation = options.confirmMessage?.(args, flags, body) ?? getOperationConfirmation(spec.operation, options.confirm);
       if (confirmation) {
         const confirmed = await confirmAction(confirmation, { yes: flags.yes === true });
         if (!confirmed) {
-          this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
+          this.error('Confirmation required. Re-run with --yes.', { exit: options.confirmExitCode ?? ExitCode.Usage });
         }
       }
       const client = options.public
@@ -92,7 +92,10 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
         init: ApiRequestOptions,
         follow: NonNullable<ApiCommandOptions['watch']>,
       ) => pollJob({
-        fetch: async () => (await pollClient()).request(method, path, init),
+        fetch: async (timeoutMs) => (await pollClient()).request(method, path, {
+          ...init,
+          timeoutMs: Math.min(init.timeoutMs ?? timeoutMs, timeoutMs),
+        }),
         status: follow.status,
         describe: follow.describe,
         intervalMs: Number(flags['poll-interval']) * 1000,
@@ -116,7 +119,12 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
         return;
       }
       if (options.render && !this.emitJson()) {
-        this.log(options.render(result));
+        const rendered = options.render(result, flags);
+        if (rendered !== undefined) this.log(rendered);
+        if (following && following.status(result) === 'failed') {
+          const message = options.renderError?.(result);
+          if (message) this.error(message, { exit: ExitCode.Generic });
+        }
         return;
       }
       if (options.json && !following) result = options.json(result);
