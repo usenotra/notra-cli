@@ -141,35 +141,40 @@ public clients, which the CLI must not embed.
 
 ```bash
 notra posts list
-notra posts get <postId>
-notra posts create --title "Ship notes" --content-type changelog --markdown-file ./post.md
-notra posts generate --content-type changelog --brand <id> --wait
-notra posts schedule <postId> --scheduled-at 2027-01-01T08:00:00Z --time-zone Europe/Berlin
-notra posts schedule-get <postId>
-notra whoami
-notra workspaces list
-notra workspaces use <id|slug>
-notra brands list
-notra integrations list
-notra schedules list
-notra event-triggers list
-notra webhooks endpoints list
-notra webhooks deliveries list --status failed
-notra chats list
-notra chats create --message "What shipped this week?" --yes
-notra skills list
-notra feedback list --status new
-notra agents list
-notra geo projects list
-notra geo snapshot <projectId> --days 30
+notra posts generate --content-type changelog --brand-identity-id <id> --wait
 notra geo visibility overview <projectId> --days 30
-notra geo prompts create <projectId> --prompt "Which tools lead this category?"
 notra api operations --tag GEO
-notra api call getGeoSentiment --param projectId=project_123
 ```
 
-Run `notra <topic> --help` to see every command and flag. Every API command
-accepts `--json` for machine-readable output.
+Run `notra --help` for the topics and `notra <topic> --help` for every command
+and flag. Every API command accepts `--json` for machine-readable output.
+
+Most commands are generated from the bundled OpenAPI catalog: each body or
+query field is a flag named after it (`brandIdentityId` becomes
+`--brand-identity-id`), and `--body-file` takes the whole JSON body.
+
+#### Renamed flags
+
+These old flag names still work for one more release and print a warning on
+stderr that names the new flag:
+
+| Command | Old | New |
+|---|---|---|
+| `posts list` | `--brand` | `--brand-identity-id` |
+| `posts generate` | `--brand`, `--brand-voice`, `--lookback` | `--brand-identity-id`, `--brand-voice-id`, `--lookback-window` |
+| `brands update` | `--tone`, `--default` | `--tone-profile`, `--is-default` |
+| `schedules list` | `--repo` | `--repository-ids` |
+| `schedules create` | `--config-file`, `--lookback` | `--body-file`, `--lookback-window` |
+| `schedules update`, `geo settings update`, `geo competitors upsert`, `geo sequences create\|update`, `geo briefs create` | `--config-file` | `--body-file` |
+| `geo briefs create` | `--brand-voice`, `--competitor` | `--brand-voice-ids`, `--competitor-ids` |
+| `geo competitors upsert` | `--synonym` | `--synonyms` |
+| `geo sequences create\|update` | `--step` | `--steps` |
+
+`schedules create` keeps its cron flags (`--frequency`, `--hour`, `--minute`,
+`--day-of-week`, `--day-of-month`, `--interval-days`, `--anchor-date`,
+`--timezone`) and `--repository`, `--linear-integration` and `--brand-voice`.
+`--publish-destination` is accepted and ignored, as the API ignores it.
+`posts update` keeps `--author-id` and `--clear-authors`.
 
 GEO commands cover projects and settings, prompts, sequences, personas,
 competitors and brand-name collisions, scans, visibility, sentiment, content
@@ -180,7 +185,7 @@ or use `notra geo visibility competitor-share <projectId> --summary` for
 each leading brand's share of all mentions. Run `notra geo --help` to browse
 the complete command tree.
 
-`notra geo settings update <projectId> --config-file <file>` requires a
+`notra geo settings update <projectId> --body-file <file>` requires a
 complete settings document. The API does not support atomic partial updates.
 
 ### Content and workspace workflows
@@ -349,7 +354,7 @@ or admin.
 
 ### JSON request bodies
 
-New commands with JSON bodies accept individual field flags or `--body-file` with a JSON
+Commands with JSON bodies accept individual field flags or `--body-file` with a JSON
 object; field flags override values in that file. Use `--body-file -` for stdin.
 Object and complex-array flags accept JSON. String-array flags such as `--events`
 are repeatable. Boolean fields support `--no-<flag>` to send an explicit `false`.
@@ -588,14 +593,13 @@ Source is TypeScript with extensionless imports (`moduleResolution: Bundler`). A
 small in-repo parser and dispatcher power the CLI; there is no generated SDK or
 CLI framework in the runtime dependency graph. `bun run dev` executes the source
 dispatcher. For distribution, `bun run build` bundles the command entrypoints
-into `dist`; `prepack` runs that build automatically, and the published package
-contains only `dist`.
+into `dist`; `prepack` runs that build automatically. The published package
+contains `dist` and the Notra Sites renderer in `sites`.
 
 The parser infers required, optional, repeatable, enum, integer, and boolean
 types from each command definition. The shared HTTP client returns `unknown`
-unless a response decoder is supplied. Commands with modeled responses use Zod
-response schemas; other commands, including generic `api` calls, return the API
-payload without pretending it has a compile-time type.
+unless a response decoder is supplied. API commands print the API payload as is;
+a command's `render` only formats it for a terminal.
 
 Effect is intentionally not a runtime dependency. The API backend benefits from
 Effect services, typed domain errors, and schedules; this short-lived CLI mostly
@@ -607,12 +611,14 @@ not replace decoding untrusted OpenAPI responses.
 `bun run openapi:sync [URL|FILE]` refreshes the bundled operation catalog and
 request schemas together in `src/constants/openapi.ts`, using one atomic file
 replacement. It defaults to production and accepts a local API server URL or
-saved OpenAPI JSON file. New curated API commands derive field flags and
+saved OpenAPI JSON file. It writes one operation per line, so a sync diff shows
+only what changed. CI runs it against production and fails when the committed
+catalog is out of date. API commands derive field flags and
 validation from these schemas; no SDK is required. Domain-specific request rules
 live in `src/schemas/` and are supplied to the command factory via `bodySchema`,
 rather than added as operation-ID branches in the shared command runner.
 
-`bun run test` builds the package and tests every new API command against a local
+`bun run test` builds the package and tests the API commands against a local
 mock server from both TypeScript/Bun and the packaged JavaScript/Node entrypoint.
 It also checks help for every command, validation, authentication, confirmation,
 stdin/file inputs, streaming, timeouts, API errors, and GEO snapshot fallbacks.
