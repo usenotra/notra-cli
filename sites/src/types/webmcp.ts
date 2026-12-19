@@ -1,6 +1,6 @@
-export type WebMcpArea = "blog" | "changelog";
+type WebMcpArea = "blog" | "changelog";
 
-export interface WebMcpConfigArea {
+interface WebMcpConfigArea {
   area: WebMcpArea;
   title: string;
   mount: string;

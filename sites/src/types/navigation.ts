@@ -2,7 +2,7 @@ import type { SiteConfig } from "@notra/sites-core/types/site-config";
 
 import type { LinkIcon } from "./icons";
 
-export type NavbarItem = SiteConfig["navbar"]["links"][number];
+type NavbarItem = SiteConfig["navbar"]["links"][number];
 export type NavbarLink = Exclude<NavbarItem, { items: unknown }>;
 
 export interface NavbarArea {

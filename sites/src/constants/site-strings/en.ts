@@ -29,8 +29,9 @@ export const EN_STRINGS: SiteStrings = {
   followRss: "Follow via RSS",
   firstPostSoon:
     "The first post from {site} is on its way. Follow the feed to read it when it's out.",
-  nothingShipped:
-    "Nothing shipped yet. Add an .mdx file to changelog/ and push.",
+  nothingShipped: "Nothing shipped yet",
+  firstUpdateSoon:
+    "The first update from {site} is on its way. Follow the feed to hear when it ships.",
   featured: "Featured",
   draft: "Draft",
   published: "Published {date}",
@@ -63,6 +64,7 @@ export const EN_STRINGS: SiteStrings = {
   backTo: "Back to {section}",
   backToBlog: "Back to blog",
   morePosts: "More posts",
+  relatedPosts: "Related posts",
   previous: "Previous",
   next: "Next",
   previousEntry: "Previous entry",

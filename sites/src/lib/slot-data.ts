@@ -10,8 +10,10 @@ import type {
 } from "../types/site-files";
 import { authorSocialLabel } from "../utils/author-social-label";
 import { excerpt } from "../utils/excerpt";
+import { mountPath } from "../utils/paths";
 import { authorsOf } from "./authors";
 import { formatDate } from "./dates";
+import { getBlogEntries } from "./entries";
 import { language } from "./i18n";
 import {
   absoluteUrl,
@@ -22,6 +24,7 @@ import {
   params,
 } from "./params";
 import { entryTagNames } from "./tags";
+import { sectionMount } from "./translations";
 
 function slotSite(): SlotSite {
   return { name: config.name, description: config.description };
@@ -38,15 +41,39 @@ export function slotArea(): SlotArea {
   };
 }
 
-export function slotCommonData(): SlotCommonData {
-  return { site: slotSite(), area: slotArea(), language };
+const slotPostCache = new WeakMap<BlogEntry, SlotPost>();
+
+async function slotPosts(): Promise<SlotPost[]> {
+  const mount = sectionMount("blog");
+  if (!mount) {
+    return [];
+  }
+  return (await getBlogEntries()).map((entry) => {
+    const cached = slotPostCache.get(entry);
+    if (cached) {
+      return cached;
+    }
+    const post = slotPost(entry, authorsOf(entry), mount);
+    slotPostCache.set(entry, post);
+    return post;
+  });
+}
+
+export async function slotCommonData(): Promise<SlotCommonData> {
+  return {
+    site: slotSite(),
+    area: slotArea(),
+    language,
+    posts: await slotPosts(),
+  };
 }
 
 export function slotPost(
   entry: BlogEntry,
-  authors = authorsOf(entry)
+  authors = authorsOf(entry),
+  mount = params.mount
 ): SlotPost {
-  const path = href(entry.id);
+  const path = mountPath(mount, entry.id);
   return {
     title: entry.data.title,
     description: entry.data.description ?? excerpt(entry.body),
@@ -55,7 +82,10 @@ export function slotPost(
     authors: authors.map((author) => ({
       name: author.name,
       title: author.title,
-      url: author.href ? absoluteUrl(author.href) : author.url,
+      url:
+        author.href && author.id
+          ? absoluteUrl(mountPath(mount, `author/${author.id}`))
+          : author.url,
     })),
     url: absoluteUrl(path),
     path,

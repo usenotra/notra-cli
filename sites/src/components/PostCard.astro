@@ -44,9 +44,8 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
           <a href={href(entry.id)} class={linkClass}>{entry.data.title}</a>
         </Heading>
         {summary && <p class="post-card-excerpt line-clamp-3 text-base leading-7 text-pretty text-muted-foreground">{summary}</p>}
-        <TagList tags={tags} overlay />
       </div>
-      {hasMeta && (
+      {(hasMeta || tags[0]) && (
         <div class="post-card-meta mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
           {author && (
             <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
@@ -55,6 +54,7 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
             </a>
           )}
           {show.date && <time datetime={isoDate(entry.data.date)} class="whitespace-nowrap">{formatDate(entry.data.date)}</time>}
+          {tags[0] && (tags[0].href ? <a href={tags[0].href} data-category-link={tags[0].category} class="relative z-20 transition-colors duration-150 hover:text-foreground">{tags[0].name}</a> : <span>{tags[0].name}</span>)}
           {minutes !== undefined && <span class="whitespace-nowrap">{t("minRead", { minutes })}</span>}
           {entry.data.draft && <span class="whitespace-nowrap text-warning">{t("draft")}</span>}
         </div>
