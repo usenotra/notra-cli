@@ -1,8 +1,10 @@
-import { OPENAPI_HTTP_METHODS } from '../constants/openapi-config';
 import type { OperationRequestSchema } from '../types/api-command';
+import type { ApiHttpMethod } from '../types/http';
 import type { OpenApiOperation } from '../types/openapi';
 import { isRecord } from './records';
 import { resolveOpenApiSchema } from './openapi-schema';
+
+const HTTP_METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function buildOpenApiCatalog(document: unknown) {
   if (!isRecord(document) || !isRecord(document.paths)) {
@@ -13,8 +15,8 @@ export function buildOpenApiCatalog(document: unknown) {
   for (const [path, pathItem] of Object.entries(document.paths)) {
     if (!isRecord(pathItem)) continue;
     for (const [methodName, operation] of Object.entries(pathItem)) {
-      const method = Object.hasOwn(OPENAPI_HTTP_METHODS, methodName) ? OPENAPI_HTTP_METHODS[methodName] : undefined;
-      if (!method || !isRecord(operation) || typeof operation.operationId !== 'string') continue;
+      const method = methodName.toUpperCase() as ApiHttpMethod;
+      if (!HTTP_METHODS.has(method) || !isRecord(operation) || typeof operation.operationId !== 'string') continue;
       const id = operation.operationId;
       if (requests.has(id)) throw new Error(`Duplicate OpenAPI operation ID: ${id}`);
       const request: OperationRequestSchema = { parameters: {} };
