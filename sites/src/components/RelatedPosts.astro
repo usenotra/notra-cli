@@ -1,0 +1,38 @@
+---
+import type { RelatedPostsProps as Props } from "../types/entries";
+import { authorsOf } from "../lib/authors";
+import { formatDate } from "../lib/dates";
+import { t } from "../lib/i18n";
+import { href } from "../lib/params";
+import { isoDate } from "../utils/dates";
+import AuthorAvatar from "./AuthorAvatar.astro";
+
+const { entries } = Astro.props;
+---
+
+{
+  entries.length > 0 && (
+    <nav id="related-posts" aria-labelledby="related-posts-heading" class="mt-16 border-t border-border pt-8">
+      <h2 id="related-posts-heading" class="font-heading text-lg font-medium tracking-[-0.01em]">{t("relatedPosts")}</h2>
+      <ul class="mt-4 grid gap-4 sm:grid-cols-3">
+        {entries.map((entry) => {
+          const [author] = authorsOf(entry);
+          return (
+            <li class="flex">
+              <a href={href(entry.id)} class="post-card group flex w-full flex-col gap-3 rounded-xl border p-5 transition-colors duration-150">
+                <time datetime={isoDate(entry.data.date)} class="text-[0.8125rem] text-muted-foreground tabular-nums">{formatDate(entry.data.date)}</time>
+                <span class="line-clamp-3 font-heading text-base leading-snug font-medium tracking-[-0.01em] transition-colors duration-150 group-hover:text-primary">{entry.data.title}</span>
+                {author && (
+                  <span class="mt-auto flex items-center gap-2 text-sm text-muted-foreground">
+                    <AuthorAvatar author={author} size={20} />
+                    {author.name}
+                  </span>
+                )}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  )
+}

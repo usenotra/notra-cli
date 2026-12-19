@@ -32,8 +32,9 @@ export const DE_STRINGS: SiteStrings = {
   followRss: "Per RSS folgen",
   firstPostSoon:
     "Der erste Beitrag von {site} ist in Arbeit. Über den Feed erfährst du, sobald er erscheint.",
-  nothingShipped:
-    "Noch keine Einträge. Lege eine .mdx-Datei in changelog/ an und pushe sie.",
+  nothingShipped: "Noch keine Einträge",
+  firstUpdateSoon:
+    "Das erste Update von {site} ist in Arbeit. Über den Feed erfährst du, sobald es erscheint.",
   featured: "Empfohlen",
   draft: "Entwurf",
   published: "Veröffentlicht am {date}",
@@ -66,6 +67,7 @@ export const DE_STRINGS: SiteStrings = {
   backTo: "Zurück zu {section}",
   backToBlog: "Zurück zum Blog",
   morePosts: "Weitere Beiträge",
+  relatedPosts: "Ähnliche Beiträge",
   previous: "Zurück",
   next: "Weiter",
   previousEntry: "Vorheriger Eintrag",

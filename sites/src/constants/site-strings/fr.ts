@@ -32,8 +32,9 @@ export const FR_STRINGS: SiteStrings = {
   followRss: "Suivre via RSS",
   firstPostSoon:
     "Le premier article de {site} arrive bientôt. Suivez le flux pour le lire dès sa publication.",
-  nothingShipped:
-    "Aucune nouveauté pour l’instant. Ajoutez un fichier .mdx dans changelog/ et poussez-le.",
+  nothingShipped: "Aucune nouveauté pour l’instant",
+  firstUpdateSoon:
+    "La première nouveauté de {site} arrive bientôt. Suivez le flux pour la lire dès sa sortie.",
   featured: "À la une",
   draft: "Brouillon",
   published: "Publié le {date}",
@@ -66,6 +67,7 @@ export const FR_STRINGS: SiteStrings = {
   backTo: "Retour à {section}",
   backToBlog: "Retour au blog",
   morePosts: "Plus d’articles",
+  relatedPosts: "Articles similaires",
   previous: "Précédent",
   next: "Suivant",
   previousEntry: "Entrée précédente",

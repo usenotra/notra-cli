@@ -15,7 +15,7 @@ import SiteSlot from "../components/SiteSlot.astro";
 import WebMcp from "../components/WebMcp.astro";
 import { siteBanner } from "../lib/banner";
 import { language, t } from "../lib/i18n";
-import { absoluteUrl, areaTitle, config, llmsHref, namedAreaTitle, params } from "../lib/params";
+import { absoluteAssetUrl, absoluteUrl, areaTitle, config, llmsHref, namedAreaTitle, params } from "../lib/params";
 import { extraMetaTags, socialImage, structuredData, themeColors, touchIcon, twitterHandle } from "../lib/seo";
 import { listedAreas } from "../lib/entries";
 import { chromeComponent } from "../lib/site-files";
@@ -60,7 +60,7 @@ const customFooter = Boolean(chromeComponent("footer"));
 const languages = pageLanguages(page, canonicalPath);
 const alternates = params.noindex || noindex ? [] : languages.filter((entry) => entry.translated);
 const defaultAlternate = alternates.find((entry) => isSiteLanguage(entry.language));
-const agentSearch = !import.meta.env.DEV && builtIn("agent:endpoint") ? `${absoluteUrl(mountPath(params.mount, AGENT_SEARCH_PATH))}?q={query}` : null;
+const agentSearch = !import.meta.env.DEV && builtIn("agent:endpoint") ? `${absoluteAssetUrl(mountPath(params.mount, AGENT_SEARCH_PATH))}?q={query}` : null;
 const pageContext: SitePageContext = { page, area: params.area, path: canonicalPath, language, languages };
 ---
 
@@ -104,7 +104,7 @@ const pageContext: SitePageContext = { page, area: params.area, path: canonicalP
     {agentSearch && <meta name="agent:endpoint" content={agentSearch} />}
     {agentSearch && builtIn("agent:method") && <meta name="agent:method" content="GET" />}
     {agentSearch && builtIn("agent:instructions") && <meta name="agent:instructions" content={AGENT_SEARCH_INSTRUCTIONS} />}
-    {agentSearch && builtIn("agent:documentation") && <meta name="agent:documentation" content={absoluteUrl(llmsHref())} />}
+    {agentSearch && builtIn("agent:documentation") && <meta name="agent:documentation" content={absoluteAssetUrl(llmsHref())} />}
     {builtIn("generator") && <meta name="generator" content="Notra Sites" />}
     {metaTags.filter((tag) => tag.value.toLowerCase() !== "robots" || customRobots).map((tag) => (tag.key === "property" ? <meta property={tag.value} content={tag.content} /> : <meta name={tag.value} content={tag.content} />))}
     {jsonLd && <script type="application/ld+json" set:html={structuredData(jsonLd)} />}
