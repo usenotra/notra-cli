@@ -1,75 +1,9 @@
-import type {
-  ListSchedulesResponse,
-  Schedule,
-  ScheduleBody,
-  ScheduleResponse,
-  ScheduleUpdateBody,
-} from "../types/schedules";
-import * as z from "zod";
-import { CONTENT_TYPES, LOOKBACK_WINDOWS } from "../constants/posts";
-import {
-  PUBLISH_DESTINATIONS,
-  SCHEDULE_FREQUENCIES,
-} from "../constants/schedules";
-import { parseApiRequest } from "../utils/parse-api-request";
-import { deletionResponseSchema, organizationSchema } from "./common";
+import * as z from 'zod';
 
-const scheduleResponseCronSchema = z
-  .object({
-    frequency: z.string(),
-    hour: z.number(),
-    minute: z.number(),
-    dayOfWeek: z.number().optional(),
-    dayOfMonth: z.number().optional(),
-    intervalDays: z.number().optional(),
-    anchorDate: z.string().optional(),
-  })
-  .passthrough();
-const scheduleSchema = z
-  .object({
-    id: z.string(),
-    organizationId: z.string(),
-    name: z.string(),
-    sourceType: z.literal("cron"),
-    sourceConfig: z.object({ cron: scheduleResponseCronSchema }).passthrough(),
-    targets: z
-      .object({
-        repositoryIds: z.array(z.string()),
-        linearIntegrationIds: z.array(z.string()).optional(),
-      })
-      .passthrough(),
-    outputType: z.string(),
-    outputConfig: z
-      .object({
-        publishDestination: z.string().optional(),
-        brandVoiceId: z.string().optional(),
-        instructions: z.string().optional(),
-      })
-      .passthrough()
-      .nullable()
-      .optional(),
-    enabled: z.boolean(),
-    autoPublish: z.boolean(),
-    lookbackWindow: z.string(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
-  })
-  .passthrough() satisfies z.ZodType<Schedule>;
-
-export const schedulesResponseSchema = z
-  .object({
-    schedules: z.array(scheduleSchema),
-    repositoryMap: z.record(z.string(), z.string()),
-    organization: organizationSchema,
-  })
-  .passthrough() satisfies z.ZodType<ListSchedulesResponse>;
-export const scheduleResponseSchema = z
-  .object({
-    schedule: scheduleSchema,
-    organization: organizationSchema,
-  })
-  .passthrough() satisfies z.ZodType<ScheduleResponse>;
-export const scheduleDeleteResponseSchema = deletionResponseSchema;
+const SCHEDULE_FREQUENCIES = ['daily', 'weekly', 'monthly', 'custom'] as const;
+const CONTENT_TYPES = ['changelog', 'blog_post', 'linkedin_post', 'twitter_post', 'image'] as const;
+const LOOKBACK_WINDOWS = ['current_day', 'yesterday', 'last_7_days', 'last_14_days', 'last_30_days'] as const;
+const PUBLISH_DESTINATIONS = ['webflow', 'framer', 'custom'] as const;
 
 const scheduleCronSchema = z
   .object({
@@ -80,72 +14,59 @@ const scheduleCronSchema = z
     dayOfMonth: z.int().min(1).max(31).optional(),
     intervalDays: z.int().min(2).max(90).optional(),
     anchorDate: z.iso.date().optional(),
+    timezone: z.string().trim().min(1).max(64).optional(),
   })
   .strict()
   .superRefine((cron, ctx) => {
-    if (cron.frequency === "weekly" && cron.dayOfWeek === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dayOfWeek"],
-        message: "dayOfWeek is required for weekly schedules.",
-      });
+    if (cron.frequency === 'weekly' && cron.dayOfWeek === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['dayOfWeek'], message: 'dayOfWeek is required for weekly schedules.' });
     }
-    if (cron.frequency === "monthly" && cron.dayOfMonth === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dayOfMonth"],
-        message: "dayOfMonth is required for monthly schedules.",
-      });
+    if (cron.frequency === 'monthly' && cron.dayOfMonth === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['dayOfMonth'], message: 'dayOfMonth is required for monthly schedules.' });
     }
-    if (cron.frequency === "custom" && cron.intervalDays === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["intervalDays"],
-        message: "intervalDays is required for custom schedules.",
-      });
+    if (cron.frequency === 'custom' && cron.intervalDays === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['intervalDays'], message: 'intervalDays is required for custom schedules.' });
     }
-    if (cron.frequency !== "weekly" && cron.dayOfWeek !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dayOfWeek"],
-        message: "dayOfWeek is only allowed for weekly schedules.",
-      });
+    if (cron.frequency !== 'weekly' && cron.dayOfWeek !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['dayOfWeek'], message: 'dayOfWeek is only allowed for weekly schedules.' });
     }
-    if (cron.frequency !== "monthly" && cron.dayOfMonth !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dayOfMonth"],
-        message: "dayOfMonth is only allowed for monthly schedules.",
-      });
+    if (cron.frequency !== 'monthly' && cron.dayOfMonth !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['dayOfMonth'], message: 'dayOfMonth is only allowed for monthly schedules.' });
     }
-    if (cron.frequency !== "custom" && cron.intervalDays !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["intervalDays"],
-        message: "intervalDays is only allowed for custom schedules.",
-      });
+    if (cron.frequency !== 'custom' && cron.intervalDays !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['intervalDays'], message: 'intervalDays is only allowed for custom schedules.' });
     }
-    if (cron.frequency !== "custom" && cron.anchorDate !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["anchorDate"],
-        message: "anchorDate is only allowed for custom schedules.",
-      });
+    if (cron.frequency !== 'custom' && cron.anchorDate !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['anchorDate'], message: 'anchorDate is only allowed for custom schedules.' });
     }
   });
 
 const integrationIdsSchema = z.array(z.string().trim().min(1));
+const notifySchema = z
+  .object({
+    slack: z.boolean(),
+    email: z.boolean(),
+    slackFullText: z.boolean().optional(),
+  })
+  .strict();
+const siteSchema = z
+  .object({
+    siteId: z.string().trim().min(1),
+    autoMerge: z.boolean().optional(),
+  })
+  .strict();
 const outputConfigFields = {
   publishDestination: z.enum(PUBLISH_DESTINATIONS),
   brandVoiceId: z.string().trim().min(1),
   instructions: z.string().trim().min(1).max(2000),
-  notify: z.object({ slack: z.boolean(), email: z.boolean(), slackFullText: z.boolean().optional() }).strict(),
+  notify: notifySchema,
+  site: siteSchema,
 };
 
-const createScheduleBodySchema = z
+export const createScheduleRequestSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
-    sourceType: z.literal("cron"),
+    sourceType: z.literal('cron'),
     sourceConfig: z.object({ cron: scheduleCronSchema }).strict(),
     targets: z
       .object({
@@ -158,8 +79,8 @@ const createScheduleBodySchema = z
           (targets.repositoryIds?.length ?? 0) > 0 ||
           (targets.linearIntegrationIds?.length ?? 0) > 0,
         {
-          message: "Select at least one GitHub or Linear integration.",
-          path: ["repositoryIds"],
+          message: 'Select at least one GitHub or Linear integration.',
+          path: ['repositoryIds'],
         },
       ),
     outputType: z.enum(CONTENT_TYPES),
@@ -169,6 +90,7 @@ const createScheduleBodySchema = z
         brandVoiceId: outputConfigFields.brandVoiceId.optional(),
         instructions: outputConfigFields.instructions.optional(),
         notify: outputConfigFields.notify.optional(),
+        site: outputConfigFields.site.optional(),
       })
       .strict()
       .optional(),
@@ -179,10 +101,10 @@ const createScheduleBodySchema = z
   .strict();
 
 // PATCH merges: omitted fields keep their value, and null clears an output setting.
-const updateScheduleBodySchema = z
+export const updateScheduleRequestSchema = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
-    sourceType: z.literal("cron").optional(),
+    sourceType: z.literal('cron').optional(),
     sourceConfig: z.object({ cron: scheduleCronSchema }).strict().optional(),
     targets: z
       .object({
@@ -195,8 +117,8 @@ const updateScheduleBodySchema = z
           targets.repositoryIds?.length !== 0 ||
           targets.linearIntegrationIds?.length !== 0,
         {
-          message: "A schedule needs at least one GitHub or Linear integration.",
-          path: ["repositoryIds"],
+          message: 'A schedule needs at least one GitHub or Linear integration.',
+          path: ['repositoryIds'],
         },
       )
       .optional(),
@@ -207,6 +129,7 @@ const updateScheduleBodySchema = z
         brandVoiceId: outputConfigFields.brandVoiceId.nullable().optional(),
         instructions: outputConfigFields.instructions.nullable().optional(),
         notify: outputConfigFields.notify.nullable().optional(),
+        site: outputConfigFields.site.nullable().optional(),
       })
       .strict()
       .nullable()
@@ -217,21 +140,5 @@ const updateScheduleBodySchema = z
   })
   .strict()
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
-    message: "Provide at least one field to update.",
+    message: 'Provide at least one field to update.',
   });
-
-export function validateCreateScheduleRequest(input: unknown): ScheduleBody {
-  return parseApiRequest(
-    createScheduleBodySchema,
-    input,
-    "Invalid schedule create request",
-  );
-}
-
-export function validateUpdateScheduleBody(input: unknown): ScheduleUpdateBody {
-  return parseApiRequest(
-    updateScheduleBodySchema,
-    input,
-    "Invalid schedule update request",
-  );
-}

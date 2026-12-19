@@ -1,6 +1,5 @@
 import { Errors, Flags } from '../cli/core';
 import { OPENAPI_OPERATIONS, OPENAPI_REQUEST_SCHEMAS } from '../constants/openapi';
-import { API_QUERY_PARAMETER_SCHEMAS } from '../constants/api-commands';
 import type { ArgDefinition, FlagDefinition } from '../types/cli';
 import type { OperationWithSchema, PreparedOperation } from '../types/api-command';
 import type { JSONSchema } from 'zod/v4/core';
@@ -14,17 +13,10 @@ export function getOperation(id: string): OperationWithSchema {
   const operation = OPENAPI_OPERATIONS.find((candidate) => candidate.id === id);
   const schema = OPENAPI_REQUEST_SCHEMAS[id];
   if (!operation || !schema) throw new Error(`Unknown bundled operation: ${id}`);
-  const extraParameters = API_QUERY_PARAMETER_SCHEMAS[id] ?? {};
-  return {
-    operation: {
-      ...operation,
-      parameters: [...operation.parameters, ...Object.keys(extraParameters).map((name) => ({ name, in: 'query' as const, required: false }))],
-    },
-    schema: { ...schema, parameters: { ...schema.parameters, ...extraParameters } },
-  };
+  return { operation, schema };
 }
 
-function apiFlagName(name: string): string {
+export function apiFlagName(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
 
@@ -40,7 +32,9 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
   };
   for (const parameter of spec.operation.parameters) {
     if (parameter.in === 'path') continue;
-    flags[apiFlagName(parameter.name)] = schemaFlag(spec.schema.parameters[parameter.name] ?? {}, parameter.name);
+    const flag = schemaFlag(spec.schema.parameters[parameter.name] ?? {}, parameter.name);
+    if (parameter.required) flag.required = true;
+    flags[apiFlagName(parameter.name)] = flag;
   }
   if (spec.schema.body) {
     flags['body-file'] = Flags.string({ description: 'JSON request body file, or "-" for stdin. Field flags override it.' });
@@ -75,7 +69,7 @@ function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition
   return Flags.string({ description: type === 'object' || type === 'array' ? `${description} Pass JSON.` : description });
 }
 
-function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
+export function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
   const type = Array.isArray(schema.type) ? schema.type.find((entry) => entry !== 'null') : schema.type;
   return type ?? schema.anyOf?.map(schemaType).find((entry) => entry !== 'null');
 }
@@ -88,6 +82,7 @@ function allowsNull(schema: JSONSchema.JSONSchema): boolean {
 function parseSchemaValue(value: unknown, input: JSONSchema._JSONSchema): unknown {
   const schema = typeof input === 'boolean' ? {} : input;
   const type = schemaType(schema);
+  if (Array.isArray(value)) return type === 'string' ? value.join(',') : value;
   if (typeof value !== 'string') return value;
   // `--stage null` clears a nullable field.
   if (value === 'null' && allowsNull(schema)) return null;
@@ -124,6 +119,7 @@ export async function readOperationBody(
   spec: OperationWithSchema,
   flags: Record<string, unknown>,
   validator: ZodType,
+  prepare?: (body: Record<string, unknown>, flags: Record<string, unknown>) => void,
 ): Promise<unknown> {
   const body: unknown = flags['body-file']
     ? await readJsonFromFileOrStdin(String(flags['body-file']), 'Expected a JSON request body.') : {};
@@ -135,12 +131,13 @@ export async function readOperationBody(
       body[name] = await readTextFromFileOrStdin(String(flags[`${flag}-file`]), `Expected ${name} content.`);
     }
   }
+  prepare?.(body, flags);
   return parseApiRequest(validator, body, `Invalid ${spec.operation.id} request`);
 }
 
 // `.` and `..` survive encodeURIComponent and would move the request to
 // another route, such as a parent resource's DELETE.
-export function pathSegment(name: string, value: string): string {
+function pathSegment(name: string, value: string): string {
   if (value === '.' || value === '..') {
     throw new Errors.CLIError(`Invalid ${name}: "${value}" is not a valid path segment.`, { exit: ExitCode.Usage });
   }

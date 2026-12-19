@@ -150,3 +150,43 @@ test('misspelled fields still fail locally', async () => {
   expect(JSON.parse(result.stdout).error).toContain('Unrecognized key');
   expect(last).toBeUndefined();
 });
+
+test('create keeps explicit nulls from --config-file for validation', async () => {
+  const valid = {
+    name: 'Daily', sourceType: 'cron',
+    sourceConfig: { cron: { frequency: 'daily', hour: 9, minute: 0 } },
+    targets: { repositoryIds: ['repo_1'] }, outputType: 'changelog', enabled: true,
+  };
+  for (const body of [
+    { ...valid, sourceType: null },
+    { ...valid, enabled: null },
+  ]) {
+    const result = await run(['schedules', 'create', '--config-file', '-'], JSON.stringify(body));
+    expect(result.code, result.stdout + result.stderr).toBe(2);
+    expect(last).toBeUndefined();
+  }
+});
+
+test('schedule bodies reject extra nested fields and blank names, ids and instructions', async () => {
+  const valid = {
+    name: 'Daily', sourceType: 'cron',
+    sourceConfig: { cron: { frequency: 'daily', hour: 9, minute: 0 } },
+    targets: { repositoryIds: ['repo_1'] }, outputType: 'changelog', enabled: true,
+  };
+  for (const body of [
+    { ...valid, name: '   ' },
+    { ...valid, sourceConfig: { cron: { ...valid.sourceConfig.cron, extra: true } } },
+    { ...valid, targets: { repositoryIds: ['   '] } },
+    { ...valid, targets: { repositoryIds: ['repo_1'], extra: true } },
+    { ...valid, outputConfig: { instructions: '   ' } },
+    { ...valid, outputConfig: { brandVoiceId: 'brand_1', extra: true } },
+  ]) {
+    const result = await run(['schedules', 'create', '--config-file', '-'], JSON.stringify(body));
+    expect(result.code, result.stdout + result.stderr).toBe(2);
+    expect(last).toBeUndefined();
+  }
+
+  const trimmed = await run(['schedules', 'create', '--config-file', '-'], JSON.stringify({ ...valid, name: '  Daily  ' }));
+  expect(trimmed.code, trimmed.stdout + trimmed.stderr).toBe(0);
+  expect(last?.body).toMatchObject({ name: 'Daily' });
+});

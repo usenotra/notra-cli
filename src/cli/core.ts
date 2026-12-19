@@ -119,7 +119,7 @@ export function parseArgv(
   );
   const aliases = new Map(
     Object.entries(flagDefinitions).flatMap(([name, definition]) =>
-      (definition.aliases ?? []).map((alias) => [alias, name] as const),
+      [...(definition.aliases ?? []), ...(definition.deprecatedAliases ?? [])].map((alias) => [alias, name] as const),
     ),
   );
 
@@ -166,6 +166,10 @@ export function parseArgv(
     const name = negated ? aliases.get(rawName.slice(3)) ?? rawName.slice(3) : rawName;
     const definition = flagDefinitions[name];
     if (!definition) throw new Errors.CLIError(`Unknown flag: --${rawName}`, { exit: 2 });
+    const typed = negated ? rawName.slice(3) : longName;
+    if (typed && definition.deprecatedAliases?.includes(typed)) {
+      process.stderr.write(`Warning: --${typed} is deprecated. Use --${name}.\n`);
+    }
 
     let value: unknown;
     if (definition.kind === 'boolean') {
@@ -180,13 +184,13 @@ export function parseArgv(
       if (rawValue === undefined) {
         throw new Errors.CLIError(`Flag --${name} expects a value.`, { exit: 2 });
       }
-      value = parseFlagValue(name, rawValue, definition);
+      value = definition.multiple && definition.delimiter
+        ? rawValue.split(definition.delimiter).map((item) => parseFlagValue(name, item, definition))
+        : parseFlagValue(name, rawValue, definition);
     }
     provided.add(name);
     if (definition.multiple) {
-      const items = typeof value === 'string' && definition.delimiter
-        ? value.split(definition.delimiter)
-        : [value];
+      const items = Array.isArray(value) ? value : [value];
       flags[name] = [...((flags[name] as unknown[]) ?? []), ...items];
     } else {
       flags[name] = value;

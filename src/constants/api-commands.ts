@@ -1,17 +1,15 @@
-import type { JSONSchema } from 'zod/v4/core';
-
-// Query parameters an API supports but its published OpenAPI document leaves
-// out. Fed through normal parameter generation and validation. Empty while the
-// spec covers every parameter the CLI sends.
-export const API_QUERY_PARAMETER_SCHEMAS: Readonly<Record<string, Record<string, JSONSchema.JSONSchema>>> = {};
-
+// What to ask before an action runs. Every operation that spends AI credits
+// is listed, so it always asks.
 export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   dismissGeoPromptSuggestion: 'Dismiss this prompt suggestion? It cannot be brought back.',
   dismissGeoNameCollision: 'Dismiss this name collision? Future scans will not suggest this domain again.',
+  createGeoScan: 'Start this billed GEO scan?',
   createGeoPromptScan: 'Rescan this GEO prompt? It uses AI credits.',
   approveGeoContentBrief: 'Approve this GEO content brief and start the writer? It uses AI credits.',
   generateGeoPersonas: 'Generate GEO personas? This uses AI credits and can replace an existing persona.',
   restoreGeoPersona: 'Restore this GEO persona? It will count toward the project limit but stay disabled for scans.',
+  planGeoContentBrief: 'Research this billed GEO content brief?',
+  runGeoSequence: 'Run this billed GEO sequence?',
   runGeoPersona: 'Run this GEO persona now? It uses AI credits.',
   runSchedule: 'Run this schedule now? Generation uses AI credits, and auto-publish schedules publish the result.',
   startAutopilotRun: 'Run Autopilot now? It uses AI credits and can open pull requests under your current approval settings.',

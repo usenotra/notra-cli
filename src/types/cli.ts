@@ -12,6 +12,9 @@ export type FlagDefinition<Value = unknown> = {
   max?: number;
   char?: string;
   aliases?: readonly string[];
+  // Still accepted for now, with a warning on stderr.
+  deprecatedAliases?: readonly string[];
+  hidden?: boolean;
   helpValue?: string;
   env?: string;
   allowNo?: boolean;

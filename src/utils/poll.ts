@@ -4,8 +4,8 @@ import { TERMINAL_GENERATION_STATUSES } from '../constants/generation';
 import type { PollOptions } from '../types/poll';
 
 class PollTimeoutError extends Error {
-  constructor(elapsedMs: number) {
-    super(`Polling timed out after ${Math.round(elapsedMs / 1000)}s.`);
+  constructor(message: string) {
+    super(message);
     this.name = 'PollTimeoutError';
   }
 }
@@ -15,6 +15,13 @@ export async function pollJob<T>(opts: PollOptions<T>): Promise<T> {
   const timeout = opts.timeoutMs ?? 5 * 60 * 1000;
   const useSpinner = opts.spinner ?? Boolean(process.stdout.isTTY);
   const start = Date.now();
+  const deadline = start + timeout;
+  const timeoutError = () => {
+    const elapsedMs = Date.now() - start;
+    return new PollTimeoutError(
+      opts.timeoutMessage?.(elapsedMs) ?? `Polling timed out after ${Math.round(elapsedMs / 1000)}s.`,
+    );
+  };
 
   let spinner: Ora | undefined;
   if (useSpinner) {
@@ -23,21 +30,26 @@ export async function pollJob<T>(opts: PollOptions<T>): Promise<T> {
 
   try {
     while (true) {
-      const snapshot = await opts.fetch();
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        spinner?.fail('Timed out');
+        throw timeoutError();
+      }
+      const snapshot = await opts.fetch(remaining);
       const status = opts.status(snapshot);
       if (spinner && opts.describe) spinner.text = opts.describe(snapshot);
       if (TERMINAL_GENERATION_STATUSES.has(status)) {
+        if (Date.now() >= deadline) {
+          spinner?.fail('Timed out');
+          throw timeoutError();
+        }
         if (spinner) {
           if (status === 'completed') spinner.succeed(opts.describe?.(snapshot));
           else spinner.fail(opts.describe?.(snapshot));
         }
         return snapshot;
       }
-      if (Date.now() - start > timeout) {
-        spinner?.fail('Timed out');
-        throw new PollTimeoutError(Date.now() - start);
-      }
-      await sleep(interval);
+      await sleep(Math.min(interval, Math.max(0, deadline - Date.now())));
     }
   } catch (err) {
     spinner?.stop();

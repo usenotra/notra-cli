@@ -58,4 +58,16 @@ describe('geo projects create', () => {
       expect(bodies).toEqual([]);
     }
   });
+  test('requires --yes before starting the first billed scan', async () => {
+    const result = await run(['--start-scan']);
+    expect(result.code).toBe(2);
+    expect(result.stdout + result.stderr).toContain('Confirmation required');
+    expect(bodies).toEqual([]);
+  });
+
+  test('starts the first scan when --start-scan is confirmed', async () => {
+    const result = await run(['--start-scan', '--yes']);
+    expect(result.code, result.stdout + result.stderr).toBe(0);
+    expect(bodies).toEqual([{ name: 'Acme', startScan: true }]);
+  });
 });

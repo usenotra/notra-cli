@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, test } from 'bun:test';
+import { describe, expect, expectTypeOf, spyOn, test } from 'bun:test';
 import { Args, Command, Errors, Flags, parseArgv } from './core';
 
 class TypedCommand extends Command {
@@ -103,5 +103,24 @@ describe('parseArgv', () => {
     expect(parseArgv(['--organization-id=acme', '--org', 'beta'], {}, flags).flags).toEqual({ org: 'beta' });
     const toggle = { color: Flags.boolean({ aliases: ['colour'], allowNo: true }) };
     expect(parseArgv(['--no-colour'], {}, toggle).flags).toEqual({ color: false });
+  });
+  test('accepts deprecated aliases with a warning that names the new flag', () => {
+    const write = spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const flags = {
+        'body-file': Flags.string({ deprecatedAliases: ['config-file'] }),
+        enabled: Flags.boolean({ deprecatedAliases: ['on'], allowNo: true }),
+      };
+      expect(parseArgv(['--config-file=a.json', '--no-on'], {}, flags).flags).toEqual({ 'body-file': 'a.json', enabled: false });
+      expect(write.mock.calls.map(([line]) => line)).toEqual([
+        'Warning: --config-file is deprecated. Use --body-file.\n',
+        'Warning: --on is deprecated. Use --enabled.\n',
+      ]);
+      write.mockClear();
+      parseArgv(['--body-file', 'a.json'], {}, flags);
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+    }
   });
 });

@@ -1,6 +1,5 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../base-command';
-import { BILLABLE_OPERATION_IDS } from '../constants/billing';
 import { ExitCode } from '../constants/exit';
 import { STREAM_TAIL_INDEX_HEADER } from '../constants/http';
 import type { ApiCommandOptions } from '../types/api-command';
@@ -24,23 +23,28 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
   const definitions = operationFlags(spec);
   const bodyValidator = options.bodySchema ?? (spec.schema.body ? operationBodySchema(id) : undefined);
   const response = options.response ?? 'json';
-  const confirmation = options.confirm === false && !BILLABLE_OPERATION_IDS.has(id)
-    ? undefined
-    : getOperationConfirmation(spec.operation) ?? (options.confirm ? `${spec.operation.summary}?` : undefined);
   for (const [name, value] of Object.entries(options.defaults ?? {})) {
     const definition = definitions[name];
     if (!definition) throw new Error(`Unknown default flag for ${id}: ${name}`);
     definitions[name] = { ...definition, default: value };
   }
+  Object.assign(definitions, options.flags);
+  for (const [name, aliases] of Object.entries(options.flagAliases ?? {})) {
+    const definition = definitions[name];
+    if (!definition) throw new Error(`Unknown aliased flag for ${id}: ${name}`);
+    definitions[name] = { ...definition, deprecatedAliases: aliases };
+  }
   if (options.watch) {
     definitions.watch = Flags.boolean({ description: 'Poll until it is done or failed.' });
   }
   if (options.wait) {
-    definitions.wait = Flags.boolean({
-      default: true,
-      allowNo: true,
-      description: 'Wait until the queued job is done or failed. --no-wait prints the job right away.',
-    });
+    definitions.wait = options.wait.default === false
+      ? Flags.boolean({ description: 'Wait until the queued job is done or failed.' })
+      : Flags.boolean({
+        default: true,
+        allowNo: true,
+        description: 'Wait until the queued job is done or failed. --no-wait prints the job right away.',
+      });
   }
   if (options.watch || options.wait) {
     definitions['poll-interval'] = Flags.integer({ default: 3, min: 1, description: 'Seconds between polls.' });
@@ -56,12 +60,13 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
 
     public async run(): Promise<void> {
       const { args, flags } = await this.parse(ApiCommand);
-      const body = bodyValidator ? await readOperationBody(spec, flags, bodyValidator) : undefined;
+      const body = bodyValidator ? await readOperationBody(spec, flags, bodyValidator, options.body) : undefined;
       const prepared = prepareOperation(spec, args, flags, body);
+      const confirmation = options.confirmMessage?.(args, flags, body) ?? getOperationConfirmation(spec.operation, options.confirm);
       if (confirmation) {
         const confirmed = await confirmAction(confirmation, { yes: flags.yes === true });
         if (!confirmed) {
-          this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
+          this.error('Confirmation required. Re-run with --yes.', { exit: options.confirmExitCode ?? ExitCode.Usage });
         }
       }
       const client = options.public
@@ -87,7 +92,10 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
         init: ApiRequestOptions,
         follow: NonNullable<ApiCommandOptions['watch']>,
       ) => pollJob({
-        fetch: async () => (await pollClient()).request(method, path, init),
+        fetch: async (timeoutMs) => (await pollClient()).request(method, path, {
+          ...init,
+          timeoutMs: Math.min(init.timeoutMs ?? timeoutMs, timeoutMs),
+        }),
         status: follow.status,
         describe: follow.describe,
         intervalMs: Number(flags['poll-interval']) * 1000,
@@ -100,13 +108,26 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
         : await client.request(spec.operation.method, prepared.path, request);
       if (wait && flags.wait && wait.status(result) === 'running') {
         if (!this.emitJson()) this.logToStderr(wait.describe(result));
-        result = await poll('GET', wait.path(args, body), { timeoutMs: request.timeoutMs }, wait);
+        result = await poll('GET', wait.path(args, body, result), { timeoutMs: request.timeoutMs }, wait);
       }
       if (following && following.status(result) === 'failed') process.exitCode = ExitCode.Generic;
-      if (options.render && !this.emitJson()) {
-        this.log(options.render(result));
+      const missing = options.notFound?.(result, args, flags);
+      if (missing) this.error(missing, { exit: ExitCode.NotFound });
+      const text = options.text?.(result, flags);
+      if (text !== undefined) {
+        this.log(text);
         return;
       }
+      if (options.render && !this.emitJson()) {
+        const rendered = options.render(result, flags);
+        if (rendered !== undefined) this.log(rendered);
+        if (following && following.status(result) === 'failed') {
+          const message = options.renderError?.(result);
+          if (message) this.error(message, { exit: ExitCode.Generic });
+        }
+        return;
+      }
+      if (options.json && !following) result = options.json(result);
       this.printJson(response === 'chat' && typeof result === 'string' ? parseChatStream(result) : result);
     }
   };

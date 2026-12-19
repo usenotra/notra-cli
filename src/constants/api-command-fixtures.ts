@@ -6,7 +6,7 @@ export const API_COMMAND_FIXTURES: ReadonlyArray<ApiCommandFixture> = [
   { command: 'autopilot run', path: '/v1/autopilot/runs', method: 'POST', body: {} },
   { command: 'autopilot run', path: '/v1/autopilot/runs', method: 'POST', args: ['--kind', 'links'], body: { kind: 'links' } },
   { command: 'autopilot stop', path: '/v1/autopilot/runs/run_1/stop', method: 'POST', args: ['run_1'] },
-  { command: 'autopilot run-workflow', path: '/v1/autopilot/workflows/workflow_1/run', method: 'POST', args: ['workflow_1'] },
+  { command: 'autopilot run-workflow', path: '/v1/autopilot/workflows/workflow_1/run', method: 'POST', args: ['workflow_1'], body: {} },
   {
     command: 'autopilot settings show', path: '/v1/autopilot/settings',
     args: ['--project-id', 'project_1', '--options', 'slack', '--integration-id', 'integration_1', '--channel-id', 'C123'],
@@ -65,7 +65,7 @@ export const API_COMMAND_FIXTURES: ReadonlyArray<ApiCommandFixture> = [
   { command: 'sites deployments redeploy', path: '/v1/sites/site_1/deployments/deploy_1/redeploy', method: 'POST', args: ['site_1', 'deploy_1'] },
   { command: 'sites publication-status', path: '/v1/sites/site_1/publications/post_1', args: ['site_1', 'post_1'] },
   { command: 'sites publish-design', path: '/v1/sites/site_1/publish', method: 'POST', args: ['site_1', '--message', 'Update design'], body: { message: 'Update design' } },
-  { command: 'sites publish-post', path: '/v1/sites/site_1/publications', method: 'POST', args: ['site_1', '--post-id', 'post_1', '--no-wait'], body: { postId: 'post_1' } },
+  { command: 'sites publish-post', path: '/v1/sites/site_1/publications', method: 'POST', args: ['site_1', '--post-id', 'post_1', '--no-wait'], body: { postId: 'post_1', autoMerge: false, updateExisting: false } },
   { command: 'webhooks endpoints list', path: '/v1/webhooks' },
   { command: 'webhooks endpoints create', path: '/v1/webhooks', method: 'POST', args: ['--url', 'https://example.com/hooks', '--events', 'post.created', '--events', 'post.published'], body: { url: 'https://example.com/hooks', events: ['post.created', 'post.published'] } },
   { command: 'webhooks endpoints delete', path: '/v1/webhooks/endpoint_1', method: 'DELETE', args: ['endpoint_1'] },

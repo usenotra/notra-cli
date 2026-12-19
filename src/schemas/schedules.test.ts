@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { validateCreateScheduleRequest } from './schedules';
+import { createScheduleRequestSchema } from './schedules';
 
 const base = {
   name: 'Custom cadence',
@@ -11,19 +11,8 @@ const base = {
 
 describe('schedule request validation', () => {
   test('accepts the backend custom schedule shape', () => {
-    const result = validateCreateScheduleRequest({
-      ...base,
-      sourceConfig: {
-        cron: {
-          frequency: 'custom',
-          hour: 9,
-          minute: 30,
-          intervalDays: 14,
-          anchorDate: '2026-09-17',
-        },
-      },
-    });
-    expect(result.sourceConfig.cron.intervalDays).toBe(14);
+    const cron = { frequency: 'custom', hour: 9, minute: 30, intervalDays: 14, anchorDate: '2026-09-17' };
+    expect(createScheduleRequestSchema.safeParse({ ...base, sourceConfig: { cron } }).success).toBe(true);
   });
 
   test('enforces the custom interval and calendar date bounds', () => {
@@ -32,11 +21,9 @@ describe('schedule request validation', () => {
       { frequency: 'custom', hour: 9, minute: 30, intervalDays: 1 },
       { frequency: 'custom', hour: 9, minute: 30, intervalDays: 91 },
       { frequency: 'custom', hour: 9, minute: 30, intervalDays: 14, anchorDate: '2026-02-30' },
+      { frequency: 'daily', hour: 9, minute: 30, dayOfWeek: 1 },
     ]) {
-      expect(() => validateCreateScheduleRequest({
-        ...base,
-        sourceConfig: { cron },
-      })).toThrow();
+      expect(createScheduleRequestSchema.safeParse({ ...base, sourceConfig: { cron } }).success).toBe(false);
     }
   });
 });

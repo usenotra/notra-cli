@@ -7,13 +7,11 @@ import {
 } from './constants/config';
 import { VERSION } from './constants/version';
 import {
-  buildClient,
   MissingApiKeyError,
   resolveBearerToken,
   resolveCredential,
   resolveOrganizationId,
   usesOAuthSession,
-  type NotraClient,
 } from './lib/client';
 import { getBaseUrl } from './lib/config';
 import { ApiError, HttpClient } from './lib/http-client';
@@ -47,8 +45,6 @@ export abstract class NotraCommand extends Command {
     }),
   };
 
-  private _client?: NotraClient;
-
   private _apiClient?: HttpClient;
 
   // From the parsed flags (which also apply NOTRA_ORGANIZATION_ID), never from
@@ -79,19 +75,8 @@ export abstract class NotraCommand extends Command {
     return parsed;
   }
 
-  protected client(): NotraClient {
-    if (!this._client) {
-      this._client = buildClient(this.clientOverrides());
-    }
-    return this._client;
-  }
-
   private clientOverrides(): ClientOverrides {
     return { ...readGlobalArgv(), organizationId: this._organizationId };
-  }
-
-  protected geo(): HttpClient {
-    return this.authenticatedApi();
   }
 
   protected authenticatedApi(): HttpClient {

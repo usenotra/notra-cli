@@ -1,7 +1,7 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
 import { sanitizeTerminalText } from '../../../utils/output';
-import { confirmDestructive } from '../../../utils/confirm';
+import { confirmAction } from '../../../utils/confirm';
 import { assertEnvFileWritable, geoTokenEnvFileFlag, GEO_TOKEN_ENV, saveGeoTokenToEnvFile } from '../../../utils/geo-token-env';
 import { redactGeoToken } from '../../../utils/redact-geo-token';
 
@@ -22,7 +22,7 @@ export default class GeoTrafficRotateToken extends NotraCommand {
     const { flags } = await this.parse(GeoTrafficRotateToken);
     const envFile = flags['save-env'];
     if (envFile !== undefined) await assertEnvFileWritable(envFile);
-    const confirmed = await confirmDestructive(
+    const confirmed = await confirmAction(
       'Rotate the token and invalidate every existing traffic token in this organization?',
       { yes: flags.yes },
     );
@@ -31,7 +31,7 @@ export default class GeoTrafficRotateToken extends NotraCommand {
       else this.log('Cancelled.');
       return;
     }
-    const request = () => this.geo().request('POST', '/v1/geo/ingest/rotate-token', {
+    const request = () => this.authenticatedApi().request('POST', '/v1/geo/ingest/rotate-token', {
       query: { projectId: flags.project },
     });
 

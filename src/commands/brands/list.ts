@@ -1,29 +1,4 @@
-import { NotraCommand } from '../../base-command';
-import type { BrandIdentity } from '../../types/brand-identities';
-import { formatBool, formatDate, renderTable, truncate } from '../../utils/output';
+import { createApiCommand } from '../../cli/api-command';
+import { renderBrands } from '../../utils/content-output';
 
-export default class BrandsList extends NotraCommand {
-  static override description = 'List brand identities.';
-  static override examples = ['<%= config.bin %> brands list', '<%= config.bin %> brands list --json'];
-
-  public async run(): Promise<void> {
-    await this.parse(BrandsList);
-
-    const response = await this.client().content.listBrandIdentities();
-    if (this.emitJson()) {
-      this.printJson(response);
-      return;
-    }
-    this.log(
-      renderTable<BrandIdentity>(response.brandIdentities, {
-        columns: [
-          { header: 'ID', get: (b) => b.id },
-          { header: 'Name', get: (b) => truncate(b.name, 30) },
-          { header: 'Default', get: (b) => formatBool(b.isDefault) },
-          { header: 'Website', get: (b) => truncate(b.websiteUrl, 32) },
-          { header: 'Updated', get: (b) => formatDate(b.updatedAt) },
-        ],
-      }),
-    );
-  }
-}
+export default createApiCommand('listBrandIdentities', { description: 'List brand identities.', render: renderBrands });

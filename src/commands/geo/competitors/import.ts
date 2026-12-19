@@ -30,7 +30,7 @@ export default class GeoCompetitorsImport extends NotraCommand {
       (flags.format === undefined && flags['config-file'].toLowerCase().endsWith('.csv'))
       ? { csv: input }
       : JSON.parse(input);
-    const response = await this.geo().request(
+    const response = await this.authenticatedApi().request(
       'POST',
       `/v1/projects/${encodeURIComponent(args.projectId)}/geo/competitors/import`,
       { body },

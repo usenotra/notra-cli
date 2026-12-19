@@ -758,4 +758,121 @@ describe('curated API commands end to end', () => {
       errorMessage = 'Mock API error';
     }
   });
+
+  test('post updates keep the literal slug "null" and omitted metadata fields', async () => {
+    const slug = await run(['posts', 'update', 'post_1', '--slug', 'null']);
+    expect(slug.code, slug.stdout + slug.stderr).toBe(0);
+    expect(lastBody).toEqual({ slug: 'null' });
+
+    const metadata = { metadata: { coverImage: { url: 'https://example.com/cover.png' } } };
+    const updated = await run(['posts', 'update', 'post_1', '--body-file', '-'], false, JSON.stringify(metadata));
+    expect(updated.code, updated.stdout + updated.stderr).toBe(0);
+    expect(lastBody).toEqual(metadata);
+  });
+
+  test('geo traffic log accumulates repeated filters and joins them with commas', async () => {
+    const result = await run([
+      'geo', 'traffic', 'log', 'project_1',
+      '--visitor-types', 'crawler', '--visitor-types', 'ai_referral',
+      '--categories', 'training-crawler', '--categories', 'search-index',
+    ]);
+    expect(result.code, result.stdout + result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).query).toEqual({
+      visitorTypes: 'crawler,ai_referral', categories: 'training-crawler,search-index',
+    });
+    const comma = await run(['geo', 'traffic', 'log', 'project_1', '--visitor-types', 'crawler,ai_referral']);
+    expect(comma.code, comma.stdout + comma.stderr).toBe(0);
+    expect(JSON.parse(comma.stdout).query).toEqual({ visitorTypes: 'crawler,ai_referral' });
+  });
+
+  test('geo traffic log rejects unknown filter values before sending', async () => {
+    const before = requests;
+    const result = await run(['geo', 'traffic', 'log', 'project_1', '--visitor-types', 'crawler,robot']);
+    expect(result.code).toBe(2);
+    expect(result.stdout + result.stderr).toContain('Invalid --visitor-types: robot. Expected one of: crawler, ai_referral.');
+    expect(requests).toBe(before);
+  });
+
+  test('api call joins repeated string parameter values with commas', async () => {
+    const result = await run(['api', 'call', 'listPosts', '--param', 'status=draft', '--param', 'status=published']);
+    expect(result.code, result.stdout + result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).query).toEqual({ status: 'draft,published' });
+  });
+
+  test('geo competitors suggestions requires --domain', async () => {
+    const before = requests;
+    const missing = await run(['geo', 'competitors', 'suggestions', 'project_1']);
+    expect(missing.code).toBe(2);
+    expect(missing.stdout + missing.stderr).toContain('Missing required flag: --domain');
+    expect(requests).toBe(before);
+
+    const result = await run(['geo', 'competitors', 'suggestions', 'project_1', '--domain', 'acme.com']);
+    expect(result.code, result.stdout + result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).query).toEqual({ domain: 'acme.com' });
+  });
+
+  test('schedules delete names the schedule in its prompt and exits 1 when declined', async () => {
+    const before = requests;
+    const child = Bun.spawn([
+      'node', '--import', 'data:text/javascript,process.stdout.isTTY=true;process.stdin.isTTY=true',
+      'dist/run.js', 'schedules', 'delete', 'sched_abc', '--base-url', server.url.href,
+    ], {
+      cwd: root, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+      env: { ...process.env, HOME: directory, XDG_CONFIG_HOME: directory, NOTRA_API_KEY: 'test_key', NOTRA_BASE_URL: undefined, NOTRA_ORGANIZATION_ID: undefined },
+    });
+    child.stdin.write('n\n');
+    child.stdin.end();
+    const result = await readCliProcess(child);
+    expect(result.code).toBe(1);
+    expect(result.stdout + result.stderr).toContain('Delete schedule sched_abc?');
+    expect(requests).toBe(before);
+  });
+
+  test('delete commands that used confirmDestructive still exit 1 without --yes', async () => {
+    for (const args of [
+      ['brands', 'delete', 'brand_1'], ['posts', 'delete', 'post_1'],
+      ['schedules', 'delete', 'sched_abc'], ['integrations', 'remove', 'integration_1'],
+      ['geo', 'competitors', 'delete', 'project_1', 'Initech'],
+      ['geo', 'projects', 'delete', 'project_1'], ['geo', 'prompts', 'delete', 'project_1', 'prompt_1'],
+      ['geo', 'sequences', 'delete', 'project_1', 'sequence_1'],
+    ]) {
+      const before = requests;
+      const result = await run(args);
+      expect(result.code, args.join(' ')).toBe(1);
+      expect(JSON.parse(result.stdout).error).toContain('Confirmation required');
+      expect(requests).toBe(before);
+    }
+  });
+
+  test('brands update validates website URLs', async () => {
+    const before = requests;
+    const invalid = await run(['brands', 'update', 'brand_1', '--website-url', 'not-a-url']);
+    expect(invalid.code, invalid.stdout + invalid.stderr).toBe(2);
+    expect(requests).toBe(before);
+
+    const valid = await run(['brands', 'update', 'brand_1', '--website-url', 'https://acme.com']);
+    expect(valid.code, valid.stdout + valid.stderr).toBe(0);
+    expect(lastBody).toEqual({ websiteUrl: 'https://acme.com' });
+  });
+
+  test('geo sequences update rejects --body-file with field flags', async () => {
+    for (const flags of [['--name', 'Flow'], ['--steps', 'First turn here'], ['--enabled'], ['--step', 'First turn here'], ['--config-file', '-', '--name', 'Flow']]) {
+      const before = requests;
+      const result = await run(
+        ['geo', 'sequences', 'update', 'project_1', 'sequence_1', '--body-file', '-', ...flags],
+        false,
+        JSON.stringify({ name: 'Flow' }),
+      );
+      expect(result.code, flags.join(' ')).toBe(2);
+      expect(requests).toBe(before);
+    }
+    const valid = await run(
+      ['geo', 'sequences', 'update', 'project_1', 'sequence_1', '--body-file', '-'],
+      false,
+      JSON.stringify({ name: 'Flow' }),
+    );
+    expect(valid.code, valid.stdout + valid.stderr).toBe(0);
+    expect(lastBody).toEqual({ name: 'Flow' });
+  });
+
 });

@@ -28,7 +28,7 @@ export default class GeoVisibilityCompetitorShare extends NotraCommand {
 
   public async run(): Promise<void> {
     const { args, flags } = await this.parse(GeoVisibilityCompetitorShare);
-    const response = await this.geo().request(
+    const response = await this.authenticatedApi().request(
       'GET',
       `/v1/projects/${encodeURIComponent(args.projectId)}/geo/visibility/competitor-share`,
       { query: { days: flags.days, from: flags.from, to: flags.to } },

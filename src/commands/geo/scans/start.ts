@@ -1,8 +1,11 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { Args, Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
 import { ExitCode } from '../../../constants/exit';
+import { getOperation, prepareOperation } from '../../../utils/api-command';
+import { getOperationConfirmation } from '../../../utils/api-confirmation';
 import { confirmAction } from '../../../utils/confirm';
+import { pollJob } from '../../../utils/poll';
+import { isRecord } from '../../../utils/records';
 
 export default class GeoScansStart extends NotraCommand {
   static override description =
@@ -51,74 +54,39 @@ export default class GeoScansStart extends NotraCommand {
     if (engines?.some((engine) => !engine)) {
       this.error('--engine must be an engine ID.', { exit: ExitCode.Usage });
     }
-    const confirmed = await confirmAction(
-      flags.prompt ? 'Rescan this GEO prompt? It uses AI credits.' : 'Start this billed GEO scan?',
-      { yes: flags.yes },
-    );
+    const operation = getOperation(flags.prompt ? 'createGeoPromptScan' : 'createGeoScan');
+    const confirmed = await confirmAction(getOperationConfirmation(operation.operation)!, { yes: flags.yes });
     if (!confirmed) {
       this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
     }
-    const projectId = encodeURIComponent(args.projectId);
-    const created = await this.geo().request(
+    const created = await this.authenticatedApi().request(
       'POST',
-      flags.prompt
-        ? `/v1/projects/${projectId}/geo/scans/prompts/${encodeURIComponent(flags.prompt)}`
-        : `/v1/projects/${projectId}/geo/scans`,
+      prepareOperation(operation, { projectId: args.projectId, promptId: flags.prompt }, {}).path,
       engines?.length ? { body: { engines } } : {},
     );
-
     if (!flags.wait) {
       this.printJson(created);
       return;
     }
-
-    if (
-      typeof created !== 'object' ||
-      created === null ||
-      !('scanId' in created) ||
-      typeof created.scanId !== 'string'
-    ) {
-      throw new Error('The scan response did not include a scan ID.');
-    }
-
-    const scanId = encodeURIComponent(created.scanId);
-    const startedAt = Date.now();
-
-    while (true) {
-      if (Date.now() - startedAt >= flags['timeout-mins'] * 60_000) {
-        throw new Error(`Scan polling timed out after ${flags['timeout-mins']} minutes.`);
-      }
-
-      const remainingMs = flags['timeout-mins'] * 60_000 - (Date.now() - startedAt);
-      const response = await this.geo().request(
-        'GET',
-        `/v1/projects/${projectId}/geo/scans/${scanId}`,
-        { timeoutMs: Math.max(1, remainingMs) },
-      );
-
-      if (
-        typeof response !== 'object' ||
-        response === null ||
-        !('scan' in response) ||
-        typeof response.scan !== 'object' ||
-        response.scan === null ||
-        !('status' in response.scan) ||
-        typeof response.scan.status !== 'string'
-      ) {
+    const { scanId } = created as { scanId?: unknown };
+    if (typeof scanId !== 'string') throw new Error('The scan response did not include a scan ID.');
+    const path = prepareOperation(getOperation('getGeoScan'), { projectId: args.projectId, scanId }, {}).path;
+    const scanStatus = (result: unknown): string => {
+      const scan = isRecord(result) ? result.scan : undefined;
+      if (!isRecord(scan) || typeof scan.status !== 'string') {
         throw new Error('The scan status response did not include a status.');
       }
-
-      if (response.scan.status !== 'running') {
-        this.printJson(response);
-        if (response.scan.status === 'failed') process.exitCode = ExitCode.Generic;
-        return;
-      }
-
-      const sleepMs = Math.min(
-        flags['poll-interval'] * 1000,
-        Math.max(0, flags['timeout-mins'] * 60_000 - (Date.now() - startedAt)),
-      );
-      await sleep(sleepMs);
-    }
+      return scan.status;
+    };
+    const result = await pollJob({
+      fetch: async (timeoutMs) => (await this.refreshedApi()).request('GET', path, { timeoutMs }),
+      status: (current) => (scanStatus(current) === 'running' ? 'running' : scanStatus(current) === 'failed' ? 'failed' : 'completed'),
+      describe: (current) => `Scan ${scanId}: ${scanStatus(current)}`,
+      intervalMs: flags['poll-interval'] * 1000,
+      timeoutMs: flags['timeout-mins'] * 60_000,
+      timeoutMessage: () => `Scan polling timed out after ${flags['timeout-mins']} minutes.`,
+    });
+    this.printJson(result);
+    if (scanStatus(result) === 'failed') process.exitCode = ExitCode.Generic;
   }
 }
