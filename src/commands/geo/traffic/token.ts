@@ -19,7 +19,7 @@ export default class GeoTrafficToken extends NotraCommand {
     const { flags } = await this.parse(GeoTrafficToken);
     const envFile = flags['save-env'];
     if (envFile !== undefined) await assertEnvFileWritable(envFile);
-    const request = () => this.geo().request('POST', '/v1/geo/ingest/token', {
+    const request = () => this.authenticatedApi().request('POST', '/v1/geo/ingest/token', {
       query: { projectId: flags.project },
     });
 

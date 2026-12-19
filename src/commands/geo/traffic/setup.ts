@@ -13,7 +13,7 @@ export default class GeoTrafficSetup extends NotraCommand {
   public async run(): Promise<void> {
     const { flags } = await this.parse(GeoTrafficSetup);
 
-    const response = await this.geo().request('GET', '/v1/geo/ingest/setup', {
+    const response = await this.authenticatedApi().request('GET', '/v1/geo/ingest/setup', {
       query: { projectId: flags['project-id'] },
     });
 

@@ -15,6 +15,6 @@ export default class GeoSnapshot extends NotraCommand {
   public async run(): Promise<void> {
     const { args, flags } = await this.parse(GeoSnapshot);
     prepareOperation(getOperation('getGeoVisibilityOverview'), args, flags);
-    this.printJson(await loadGeoSnapshot(this.geo(), args.projectId, { days: flags.days, from: flags.from, to: flags.to }));
+    this.printJson(await loadGeoSnapshot(this.authenticatedApi(), args.projectId, { days: flags.days, from: flags.from, to: flags.to }));
   }
 }
