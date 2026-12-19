@@ -119,7 +119,7 @@ export function parseArgv(
   );
   const aliases = new Map(
     Object.entries(flagDefinitions).flatMap(([name, definition]) =>
-      (definition.aliases ?? []).map((alias) => [alias, name] as const),
+      [...(definition.aliases ?? []), ...(definition.deprecatedAliases ?? [])].map((alias) => [alias, name] as const),
     ),
   );
 
@@ -166,6 +166,10 @@ export function parseArgv(
     const name = negated ? aliases.get(rawName.slice(3)) ?? rawName.slice(3) : rawName;
     const definition = flagDefinitions[name];
     if (!definition) throw new Errors.CLIError(`Unknown flag: --${rawName}`, { exit: 2 });
+    const typed = negated ? rawName.slice(3) : longName;
+    if (typed && definition.deprecatedAliases?.includes(typed)) {
+      process.stderr.write(`Warning: --${typed} is deprecated. Use --${name}.\n`);
+    }
 
     let value: unknown;
     if (definition.kind === 'boolean') {

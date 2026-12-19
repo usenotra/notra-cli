@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { BILLABLE_OPERATION_IDS } from '../constants/billing';
+import { API_ACTION_CONFIRMATIONS } from '../constants/api-commands';
 import { OPENAPI_OPERATIONS } from '../constants/openapi';
 import { getRequestConfirmation } from './api-confirmation';
 
 describe('getRequestConfirmation', () => {
-  test('every billable operation ID exists in the OpenAPI catalog', () => {
+  test('every confirmed operation ID exists in the OpenAPI catalog', () => {
     const known: Set<string> = new Set(OPENAPI_OPERATIONS.map((operation) => operation.id));
-    for (const id of BILLABLE_OPERATION_IDS) {
+    for (const id of Object.keys(API_ACTION_CONFIRMATIONS)) {
       expect(known.has(id)).toBe(true);
     }
   });

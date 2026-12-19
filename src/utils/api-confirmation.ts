@@ -1,13 +1,13 @@
 import { API_ACTION_CONFIRMATIONS } from '../constants/api-commands';
-import { BILLABLE_OPERATION_IDS } from '../constants/billing';
 import { OPENAPI_OPERATIONS } from '../constants/openapi';
 import type { OpenApiOperation } from '../types/openapi';
 
-export function getOperationConfirmation(operation: OpenApiOperation): string | undefined {
+// Listed actions always ask. `confirm` false skips the question a DELETE asks
+// by default; true asks for any other irreversible action.
+export function getOperationConfirmation(operation: OpenApiOperation, confirm?: boolean): string | undefined {
   const confirmation = API_ACTION_CONFIRMATIONS[operation.id];
   if (confirmation) return confirmation;
-  if (operation.method === 'DELETE') return `${operation.summary}?`;
-  if (BILLABLE_OPERATION_IDS.has(operation.id)) return `Run billable operation ${operation.id}?`;
+  if (confirm ?? operation.method === 'DELETE') return `${operation.summary}?`;
 }
 
 export function getRequestConfirmation(method: string, path: string): string | undefined {

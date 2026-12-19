@@ -152,6 +152,7 @@ function printCommandHelp(name: string, command: typeof Command): void {
   if (Object.keys(flags).length > 0) {
     console.log('Flags:');
     for (const [flag, definition] of Object.entries(flags)) {
+      if (definition.hidden) continue;
       const short = definition.char ? `-${definition.char}, ` : '    ';
       const value = definition.kind === 'boolean' ? '' : ` ${definition.helpValue ?? '<value>'}`;
       console.log(`${`  ${short}--${flag}${value}`.padEnd(31)} ${definition.description ?? ''}`);
