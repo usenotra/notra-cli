@@ -475,6 +475,21 @@ sources; `geo shelf pages`, `next` and `page` read Shelf Space pages with their
 next steps. `events list` returns the events webhooks deliver, oldest first;
 pass `nextCursor` back as `--cursor`.
 
+### GEO data export
+
+```bash
+notra geo export checks <projectId> --since 2026-12-01 --output checks.csv
+notra geo export citations <projectId> --engine chatgpt,perplexity --format ndjson > citations.ndjson
+notra geo export checks <projectId> --updated-since 2026-12-19T00:00:00Z --format json
+```
+
+`checks` writes one row per stored answer, `citations` one row per cited URL
+in each answer. The command follows the cursor until every page is written, as
+CSV (default), NDJSON or one JSON array; `--output` only creates the file once
+the export finished. `--limit` stops early and prints the cursor to resume from
+on stderr. For an incremental sync, pass the largest `updatedAt` you exported as
+`--updated-since`. Columns are listed in the GEO data export guide.
+
 ### Analytics setup
 
 ```bash

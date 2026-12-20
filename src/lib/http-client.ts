@@ -56,6 +56,19 @@ export class HttpClient {
     return options.decode ? options.decode(payload) : payload;
   }
 
+  // For responses that are not JSON, like CSV exports, with the headers that
+  // carry their metadata.
+  async requestText(
+    method: ApiHttpMethod,
+    path: string,
+    options: ApiRequestOptions = {},
+  ): Promise<{ text: string; headers: Headers }> {
+    const response = await this.fetchResponse(method, path, options);
+    const text = await this.transfer(() => response.text());
+    if (!response.ok) assertResponseOk(response, parseResponse(text));
+    return { text, headers: response.headers };
+  }
+
   async *stream(
     method: ApiHttpMethod,
     path: string,
