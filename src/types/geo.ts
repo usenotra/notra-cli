@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { GEO_EXPORT_FORMATS, GEO_EXPORT_OPERATIONS } from '../constants/geo';
 import type {
   snapshotChangesSchema, snapshotCompetitorsSchema, snapshotGapsSchema,
   snapshotOverviewSchema, snapshotReadinessSchema, snapshotSentimentSchema,
@@ -38,4 +39,13 @@ export type GeoSnapshotSummary = {
 export type GeoSnapshotSectionResult<Output> = {
   value: Output | null;
   warnings: GeoSnapshotWarning[];
+};
+
+export type GeoExportDataset = keyof typeof GEO_EXPORT_OPERATIONS;
+export type GeoExportFormat = (typeof GEO_EXPORT_FORMATS)[number];
+export type GeoExportPage = {
+  // What to write for this page: CSV without the repeated header, NDJSON lines, or JSON array items.
+  chunk: string;
+  rows: number;
+  nextCursor: string | null;
 };
