@@ -465,7 +465,9 @@ notra geo shopping brands <projectId> --days 30
 notra geo shopping products <projectId>
 notra geo shopping merchants <projectId>
 notra geo shopping issues <projectId>
+notra geo shelf platforms <projectId>
 notra events list --types geo.scan.completed --limit 50
+notra events types
 ```
 
 These are read-only. `geo shelf list` and `geo shelf scores` read cited shelf
