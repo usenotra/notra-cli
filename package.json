@@ -88,5 +88,12 @@
     "typescript": "^5.7.2",
     "unist-util-visit": "5.1.0",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "fast-uri": "3.1.9",
+    "fflate": "0.7.5",
+    "postcss-selector-parser": "6.1.6",
+    "semver": "7.8.6",
+    "vite": "8.4.4"
   }
 }
