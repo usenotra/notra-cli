@@ -6127,7 +6127,7 @@ function jsonLdNodes(text) {
     const wrapper = parsed && typeof parsed === "object" && "@graph" in parsed ? parsed : null;
     const graph = wrapper ? wrapper["@graph"] : parsed;
     const nodes = Array.isArray(graph) ? graph : [graph];
-    return nodes.filter((node) => Boolean(node) && typeof node === "object" && !Array.isArray(node)).map((node) => wrapper?.["@context"] === undefined || "@context" in node ? node : { "@context": wrapper["@context"], ...node });
+    return nodes.filter((node) => Boolean(node) && typeof node === "object" && !Array.isArray(node)).map((node) => wrapper?.["@context"] === undefined || ("@context" in node) ? node : { "@context": wrapper["@context"], ...node });
   } catch {
     return [];
   }
@@ -7096,7 +7096,7 @@ function titleSize(title) {
 }
 
 // ../../packages/sites-og/src/components/og-article-card.tsx
-import { jsx as jsx2, jsxs } from "react/jsx-runtime";
+import { jsxDEV } from "react/jsx-dev-runtime";
 function OgArticleCard(content) {
   const colors = OG_THEME[content.appearance];
   const { authors } = content;
@@ -7115,7 +7115,7 @@ function OgArticleCard(content) {
     fontWeight: 600,
     objectFit: "cover"
   });
-  return /* @__PURE__ */ jsxs("div", {
+  return /* @__PURE__ */ jsxDEV("div", {
     style: {
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,
@@ -7130,27 +7130,27 @@ function OgArticleCard(content) {
       fontWeight: 500
     },
     children: [
-      content.background ? /* @__PURE__ */ jsx2("img", {
+      content.background ? /* @__PURE__ */ jsxDEV("img", {
         alt: "",
         height: OG_IMAGE_HEIGHT,
         src: content.background,
         style: { position: "absolute", top: 0, left: 0, objectFit: "cover" },
         width: OG_IMAGE_WIDTH
-      }) : null,
-      /* @__PURE__ */ jsxs("div", {
+      }, undefined, false, undefined, this) : null,
+      /* @__PURE__ */ jsxDEV("div", {
         style: { display: "flex", gap: 18 },
         children: [
-          /* @__PURE__ */ jsx2("div", {
+          /* @__PURE__ */ jsxDEV("div", {
             style: { display: "flex" },
             children: content.date
-          }),
-          /* @__PURE__ */ jsx2("div", {
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ jsxDEV("div", {
             style: { display: "flex", color: colors.muted },
             children: content.category
-          })
+          }, undefined, false, undefined, this)
         ]
-      }),
-      /* @__PURE__ */ jsx2("div", {
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ jsxDEV("div", {
         style: {
           display: "block",
           flexGrow: 1,
@@ -7162,8 +7162,8 @@ function OgArticleCard(content) {
           wordBreak: "break-word"
         },
         children: content.title
-      }),
-      content.description ? /* @__PURE__ */ jsx2("div", {
+      }, undefined, false, undefined, this),
+      content.description ? /* @__PURE__ */ jsxDEV("div", {
         style: {
           display: "block",
           maxWidth: 920,
@@ -7174,49 +7174,49 @@ function OgArticleCard(content) {
           lineClamp: 2
         },
         children: content.description
-      }) : null,
-      /* @__PURE__ */ jsxs("div", {
+      }, undefined, false, undefined, this) : null,
+      /* @__PURE__ */ jsxDEV("div", {
         style: { display: "flex", alignItems: "center", gap: 14 },
         children: [
-          authors.length > 0 ? /* @__PURE__ */ jsx2("div", {
+          authors.length > 0 ? /* @__PURE__ */ jsxDEV("div", {
             style: { display: "flex" },
-            children: authors.slice(0, OG_ARTICLE_MAX_AVATARS).map((author, index) => author.avatar ? /* @__PURE__ */ jsx2("img", {
+            children: authors.slice(0, OG_ARTICLE_MAX_AVATARS).map((author, index) => author.avatar ? /* @__PURE__ */ jsxDEV("img", {
               alt: "",
               height: OG_ARTICLE_AVATAR_SIZE,
               src: author.avatar,
               style: avatar(index, colors.background),
               width: OG_ARTICLE_AVATAR_SIZE
-            }, author.name) : /* @__PURE__ */ jsx2("div", {
+            }, author.name, false, undefined, this) : /* @__PURE__ */ jsxDEV("div", {
               style: avatar(index, content.accent),
               children: author.name.charAt(0).toUpperCase()
-            }, author.name))
-          }) : null,
-          authors.length === 0 && content.logo ? /* @__PURE__ */ jsx2("img", {
+            }, author.name, false, undefined, this))
+          }, undefined, false, undefined, this) : null,
+          authors.length === 0 && content.logo ? /* @__PURE__ */ jsxDEV("img", {
             alt: "",
             height: 44,
             src: content.logo,
             width: 44
-          }) : null,
-          /* @__PURE__ */ jsx2("div", {
+          }, undefined, false, undefined, this) : null,
+          /* @__PURE__ */ jsxDEV("div", {
             style: {
               display: "flex",
               color: authors.length > 0 ? colors.text : colors.muted
             },
             children: authors.length > 0 ? authors.map((author) => author.name).join(", ") : content.domain
-          })
+          }, undefined, false, undefined, this)
         ]
-      })
+      }, undefined, true, undefined, this)
     ]
-  });
+  }, undefined, true, undefined, this);
 }
 
 // ../../packages/sites-og/src/components/og-author-card.tsx
-import { jsx as jsx3, jsxs as jsxs2 } from "react/jsx-runtime";
+import { jsxDEV as jsxDEV2 } from "react/jsx-dev-runtime";
 function OgAuthorCard(content) {
   const colors = OG_THEME[content.appearance];
   const { author } = content;
   const framed = content.framed && content.background;
-  return /* @__PURE__ */ jsxs2("div", {
+  return /* @__PURE__ */ jsxDEV2("div", {
     style: {
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,
@@ -7229,14 +7229,14 @@ function OgAuthorCard(content) {
       fontFamily: content.fontFamily ?? OG_FONT_FAMILY
     },
     children: [
-      content.background ? /* @__PURE__ */ jsx3("img", {
+      content.background ? /* @__PURE__ */ jsxDEV2("img", {
         alt: "",
         height: framed ? OG_IMAGE_HEIGHT : OG_IMAGE_HEIGHT / 2,
         src: content.background,
         style: { position: "absolute", bottom: 0, left: 0 },
         width: OG_IMAGE_WIDTH
-      }) : null,
-      /* @__PURE__ */ jsxs2("div", {
+      }, undefined, false, undefined, this) : null,
+      /* @__PURE__ */ jsxDEV2("div", {
         style: {
           display: "flex",
           alignItems: "center",
@@ -7244,15 +7244,15 @@ function OgAuthorCard(content) {
           height: OG_AUTHOR_LOGO_SIZE
         },
         children: [
-          content.logo && !framed ? /* @__PURE__ */ jsx3("img", {
+          content.logo && !framed ? /* @__PURE__ */ jsxDEV2("img", {
             alt: "",
             height: OG_AUTHOR_LOGO_SIZE,
             src: content.logo,
             width: OG_AUTHOR_LOGO_SIZE
-          }) : /* @__PURE__ */ jsx3("div", {
+          }, undefined, false, undefined, this) : /* @__PURE__ */ jsxDEV2("div", {
             style: { display: "flex" }
-          }),
-          /* @__PURE__ */ jsx3("div", {
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ jsxDEV2("div", {
             style: {
               display: "flex",
               color: colors.muted,
@@ -7262,10 +7262,10 @@ function OgAuthorCard(content) {
               textTransform: "uppercase"
             },
             children: content.label
-          })
+          }, undefined, false, undefined, this)
         ]
-      }),
-      /* @__PURE__ */ jsx3("div", {
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ jsxDEV2("div", {
         style: {
           display: "flex",
           flex: 1,
@@ -7273,7 +7273,7 @@ function OgAuthorCard(content) {
           marginTop: 56,
           overflow: "hidden"
         },
-        children: /* @__PURE__ */ jsx3("div", {
+        children: /* @__PURE__ */ jsxDEV2("div", {
           style: {
             display: "block",
             width: "100%",
@@ -7285,19 +7285,19 @@ function OgAuthorCard(content) {
             wordBreak: "break-word"
           },
           children: content.title
-        })
-      }),
-      /* @__PURE__ */ jsxs2("div", {
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ jsxDEV2("div", {
         style: {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between"
         },
         children: [
-          author ? /* @__PURE__ */ jsxs2("div", {
+          author ? /* @__PURE__ */ jsxDEV2("div", {
             style: { display: "flex", alignItems: "center", gap: 16 },
             children: [
-              author.avatar ? /* @__PURE__ */ jsx3("img", {
+              author.avatar ? /* @__PURE__ */ jsxDEV2("img", {
                 alt: "",
                 height: OG_AUTHOR_AVATAR_SIZE,
                 src: author.avatar,
@@ -7306,15 +7306,15 @@ function OgAuthorCard(content) {
                   objectFit: "cover"
                 },
                 width: OG_AUTHOR_AVATAR_SIZE
-              }) : null,
-              /* @__PURE__ */ jsxs2("div", {
+              }, undefined, false, undefined, this) : null,
+              /* @__PURE__ */ jsxDEV2("div", {
                 style: { display: "flex", flexDirection: "column" },
                 children: [
-                  /* @__PURE__ */ jsx3("div", {
+                  /* @__PURE__ */ jsxDEV2("div", {
                     style: { display: "flex", fontSize: 24, fontWeight: 600 },
                     children: author.name
-                  }),
-                  author.title ? /* @__PURE__ */ jsx3("div", {
+                  }, undefined, false, undefined, this),
+                  author.title ? /* @__PURE__ */ jsxDEV2("div", {
                     style: {
                       display: "flex",
                       marginTop: 2,
@@ -7322,14 +7322,14 @@ function OgAuthorCard(content) {
                       fontSize: 18
                     },
                     children: author.title
-                  }) : null
+                  }, undefined, false, undefined, this) : null
                 ]
-              })
+              }, undefined, true, undefined, this)
             ]
-          }) : /* @__PURE__ */ jsx3("div", {
+          }, undefined, true, undefined, this) : /* @__PURE__ */ jsxDEV2("div", {
             style: { display: "flex" }
-          }),
-          /* @__PURE__ */ jsx3("div", {
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ jsxDEV2("div", {
             style: {
               display: "flex",
               color: colors.muted,
@@ -7337,18 +7337,18 @@ function OgAuthorCard(content) {
               fontWeight: 600
             },
             children: framed ? null : content.domain
-          })
+          }, undefined, false, undefined, this)
         ]
-      })
+      }, undefined, true, undefined, this)
     ]
-  });
+  }, undefined, true, undefined, this);
 }
 
 // ../../packages/sites-og/src/components/og-card.tsx
-import { jsx as jsx4, jsxs as jsxs3 } from "react/jsx-runtime";
+import { jsxDEV as jsxDEV3 } from "react/jsx-dev-runtime";
 function OgCard(content) {
   const colors = OG_THEME[content.appearance];
-  return /* @__PURE__ */ jsxs3("div", {
+  return /* @__PURE__ */ jsxDEV3("div", {
     style: {
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,
@@ -7362,7 +7362,7 @@ function OgCard(content) {
       position: "relative"
     },
     children: [
-      content.background ? /* @__PURE__ */ jsx4("img", {
+      content.background ? /* @__PURE__ */ jsxDEV3("img", {
         alt: "",
         height: OG_IMAGE_HEIGHT,
         src: content.background,
@@ -7373,8 +7373,8 @@ function OgCard(content) {
           objectFit: "cover"
         },
         width: OG_IMAGE_WIDTH
-      }) : null,
-      /* @__PURE__ */ jsx4("div", {
+      }, undefined, false, undefined, this) : null,
+      /* @__PURE__ */ jsxDEV3("div", {
         style: {
           position: "absolute",
           top: 0,
@@ -7383,8 +7383,8 @@ function OgCard(content) {
           height: 12,
           backgroundColor: content.accent
         }
-      }),
-      /* @__PURE__ */ jsx4("div", {
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ jsxDEV3("div", {
         style: {
           display: "flex",
           fontSize: 30,
@@ -7392,8 +7392,8 @@ function OgCard(content) {
           color: colors.muted
         },
         children: content.eyebrow
-      }),
-      /* @__PURE__ */ jsx4("div", {
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ jsxDEV3("div", {
         style: {
           display: "block",
           fontSize: titleSize(content.title),
@@ -7404,11 +7404,11 @@ function OgCard(content) {
           wordBreak: "break-word"
         },
         children: content.title
-      }),
-      /* @__PURE__ */ jsxs3("div", {
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ jsxDEV3("div", {
         style: { display: "flex", alignItems: "center", fontSize: 28 },
         children: [
-          /* @__PURE__ */ jsx4("div", {
+          /* @__PURE__ */ jsxDEV3("div", {
             style: {
               width: 16,
               height: 16,
@@ -7416,15 +7416,15 @@ function OgCard(content) {
               marginRight: 16,
               backgroundColor: content.accent
             }
-          }),
-          /* @__PURE__ */ jsx4("div", {
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ jsxDEV3("div", {
             style: { display: "flex", color: colors.muted, fontWeight: 500 },
             children: content.footer
-          })
+          }, undefined, false, undefined, this)
         ]
-      })
+      }, undefined, true, undefined, this)
     ]
-  });
+  }, undefined, true, undefined, this);
 }
 
 // ../../packages/sites-og/src/utils/og-card.ts
@@ -8638,7 +8638,7 @@ var ID_REFERENCE_ATTRIBUTES = [
 var FRAGMENT_DIRECTIVE2 = ":~:";
 
 // compiler/utils/changelog-ids.ts
-var attributeLocation = (location, name) => "attrs" in location && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+var attributeLocation = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
 var escapeAttribute = (value) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 var decodeFragment2 = (fragment) => {
   try {
@@ -9068,7 +9068,7 @@ function htmlIds(html) {
 
 // compiler/utils/img-alt.ts
 import { SAXParser as SAXParser4 } from "parse5-sax-parser";
-var attributeLocation2 = (location, name) => "attrs" in location && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+var attributeLocation2 = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
 function quoteImageAlts(html) {
   if (!/<img[\s/>]/i.test(html)) {
     return html;
