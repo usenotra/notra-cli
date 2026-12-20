@@ -6,6 +6,7 @@ import { getAreaEntries } from "../lib/entries";
 import { language } from "../lib/i18n";
 import { generatedImage } from "../lib/og";
 import {
+  absoluteAssetUrl,
   absoluteUrl,
   areaDescription,
   assetUrl,
@@ -28,7 +29,7 @@ function coverMedia(entry: BlogEntry | ChangelogEntry) {
   if (!path) {
     return "";
   }
-  const url = absoluteUrl(path);
+  const url = absoluteAssetUrl(path);
   const type = imageMimeType(url);
   const typeAttribute = type ? ` type="${type}"` : "";
   const caption = alt
@@ -60,7 +61,7 @@ export const GET: APIRoute = async () => {
     ? `<lastBuildDate>${published[0].data.date.toUTCString()}</lastBuildDate>`
     : "";
   const channelLink = absoluteUrl(href());
-  const body = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="${FEED_MEDIA_NAMESPACE}"><channel><title>${escapeXml(namedAreaTitle(params.area))}</title><link>${channelLink}</link><description>${escapeXml(areaDescription(params.area) ?? areaTitle(params.area))}</description><language>${escapeXml(language.toLowerCase())}</language>${lastBuild}<atom:link href="${absoluteUrl(href("feed.xml"))}" rel="self" type="application/rss+xml"/>${items}</channel></rss>`;
+  const body = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="${FEED_MEDIA_NAMESPACE}"><channel><title>${escapeXml(namedAreaTitle(params.area))}</title><link>${channelLink}</link><description>${escapeXml(areaDescription(params.area) ?? areaTitle(params.area))}</description><language>${escapeXml(language.toLowerCase())}</language>${lastBuild}<atom:link href="${absoluteAssetUrl(href("feed.xml"))}" rel="self" type="application/rss+xml"/>${items}</channel></rss>`;
   return new Response(body, {
     headers: { "Content-Type": "application/rss+xml; charset=utf-8" },
   });

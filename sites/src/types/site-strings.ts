@@ -34,6 +34,7 @@ export interface SiteStrings {
   categories: string;
   allCategories: string;
   searchPosts: string;
+  clearSearch: string;
   searchPlaceholder: string;
   noPostsInCategory: string;
   noPostsMatchSearch: string;
@@ -42,6 +43,7 @@ export interface SiteStrings {
   followRss: string;
   firstPostSoon: string;
   nothingShipped: string;
+  firstUpdateSoon: string;
   featured: string;
   draft: string;
   published: string;
@@ -70,6 +72,7 @@ export interface SiteStrings {
   backTo: string;
   backToBlog: string;
   morePosts: string;
+  relatedPosts: string;
   previous: string;
   next: string;
   previousEntry: string;

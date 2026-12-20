@@ -3,7 +3,7 @@ import type { z } from "astro/zod";
 import type { AUTHOR_PROFILE_FIELDS } from "../constants/authors";
 import type { entryAuthorSchema } from "../schemas/entries";
 
-export type EntryAuthor = z.infer<typeof entryAuthorSchema>;
+type EntryAuthor = z.infer<typeof entryAuthorSchema>;
 export type EntryAuthorRef = string | EntryAuthor;
 
 export type AuthorProfileKind = (typeof AUTHOR_PROFILE_FIELDS)[number];

@@ -39,7 +39,10 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
         <label class="relative block">
           <span class="sr-only">{t("searchPosts")}</span>
           <Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground" />
-          <input data-blog-search type="search" name={BLOG_SEARCH_PARAM} placeholder={t("searchPlaceholder")} autocomplete="off" class="min-h-11 w-full rounded-full border border-border bg-transparent py-2 pr-4 pl-10 text-base text-foreground outline-offset-2 placeholder:text-muted-foreground md:text-sm" />
+          <input data-blog-search type="search" name={BLOG_SEARCH_PARAM} placeholder={t("searchPlaceholder")} autocomplete="off" class="min-h-11 w-full rounded-full border border-border bg-transparent py-2 pr-10 pl-10 text-base text-foreground outline-offset-2 placeholder:text-muted-foreground md:text-sm" />
+          <button type="button" data-blog-search-clear hidden aria-label={t("clearSearch")} class="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-offset-2 hover:text-foreground">
+            <Icon name="close" size={16} />
+          </button>
         </label>
       </form>}
       <a href={href("feed.xml")} aria-label={t("rssFeed")} class="ml-auto flex size-11 shrink-0 items-center justify-center text-muted-foreground outline-offset-2 hover:text-foreground">
@@ -54,6 +57,11 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
   .category-bar-scroll {
     scrollbar-width: none;
     mask-image: linear-gradient(to right, transparent 0, black var(--fade-start, 0px), black calc(100% - var(--fade-end, 0px)), transparent 100%);
+  }
+  [data-blog-search]::-webkit-search-cancel-button,
+  [data-blog-search]::-webkit-search-decoration {
+    appearance: none;
+    display: none;
   }
   .category-bar-scroll::-webkit-scrollbar {
     display: none;
@@ -79,6 +87,7 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
     const search = bar.querySelector<HTMLInputElement>("[data-blog-search]");
     const featured = document.querySelector<HTMLElement>("[data-category-featured]");
     const status = bar.querySelector<HTMLElement>("[data-category-status]");
+    const clear = bar.querySelector<HTMLButtonElement>("[data-blog-search-clear]");
     const plural = new Intl.PluralRules(bar.dataset.pluralLanguage);
     const fade = () => {
       if (!scroller) {
@@ -92,6 +101,9 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
       const active = buttons.find((button) => button.dataset.category === slug) ?? buttons[0];
       const value = active?.dataset.category ?? "";
       const query = search?.value.trim() ?? "";
+      if (clear) {
+        clear.hidden = !search?.value;
+      }
       for (const button of buttons) {
         button.setAttribute("aria-pressed", String(button === active));
       }
@@ -147,6 +159,13 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
       tab.focus({ preventScroll: true });
     });
     search?.addEventListener("input", () => select(bar.querySelector<HTMLElement>('[aria-pressed="true"]')?.dataset.category ?? "", true));
+    clear?.addEventListener("click", () => {
+      if (search) {
+        search.value = "";
+        search.dispatchEvent(new Event("input"));
+        search.focus();
+      }
+    });
     search?.form?.addEventListener("submit", (event) => event.preventDefault());
     scroller?.addEventListener("scroll", fade, { passive: true });
     addEventListener("resize", fade);

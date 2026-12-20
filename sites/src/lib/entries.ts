@@ -2,13 +2,34 @@ import type { SiteArea } from "@notra/sites-core/types/deployment";
 import { getCollection } from "astro:content";
 
 import { THEME_AREAS } from "../constants/areas";
-import type { BlogEntry, ChangelogEntry, DatedEntry } from "../types/entries";
+import type { BlogEntry, ChangelogEntry } from "../types/entries";
+import { byDateDesc } from "../utils/entry-order";
 import { params } from "./params";
 
-const byDateDesc = (a: DatedEntry, b: DatedEntry) =>
-  b.data.date.getTime() - a.data.date.getTime();
+let blogRoutes: Promise<BlogEntry[]> | undefined;
+let changelogRoutes: Promise<ChangelogEntry[]> | undefined;
 
-export async function getBlogRoutes(): Promise<BlogEntry[]> {
+/**
+ * A static build renders every page from the same content, so it sorts each
+ * collection once. The dev server reloads edited content and reads it fresh.
+ */
+export function getBlogRoutes(): Promise<BlogEntry[]> {
+  if (import.meta.env.DEV) {
+    return loadBlogRoutes();
+  }
+  blogRoutes ??= loadBlogRoutes();
+  return blogRoutes;
+}
+
+export function getChangelogRoutes(): Promise<ChangelogEntry[]> {
+  if (import.meta.env.DEV) {
+    return loadChangelogRoutes();
+  }
+  changelogRoutes ??= loadChangelogRoutes();
+  return changelogRoutes;
+}
+
+async function loadBlogRoutes(): Promise<BlogEntry[]> {
   const entries = await getCollection(
     "blog",
     (entry) => params.includeDrafts || !entry.data.draft
@@ -16,7 +37,7 @@ export async function getBlogRoutes(): Promise<BlogEntry[]> {
   return entries.sort(byDateDesc);
 }
 
-export async function getChangelogRoutes(): Promise<ChangelogEntry[]> {
+async function loadChangelogRoutes(): Promise<ChangelogEntry[]> {
   const entries = await getCollection(
     "changelog",
     (entry) => params.includeDrafts || !entry.data.draft

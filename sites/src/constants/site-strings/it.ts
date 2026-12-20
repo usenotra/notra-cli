@@ -21,6 +21,7 @@ export const IT_STRINGS: SiteStrings = {
   categories: "Categorie",
   allCategories: "Tutti",
   searchPosts: "Cerca articoli",
+  clearSearch: "Cancella ricerca",
   searchPlaceholder: "Cerca…",
   noPostsInCategory: "Non ci sono ancora articoli in questa categoria.",
   noPostsMatchSearch: "Nessun articolo corrisponde alla ricerca.",
@@ -32,8 +33,9 @@ export const IT_STRINGS: SiteStrings = {
   followRss: "Segui via RSS",
   firstPostSoon:
     "Il primo articolo di {site} è in arrivo. Segui il feed per leggerlo appena esce.",
-  nothingShipped:
-    "Ancora nessuna novità. Aggiungi un file .mdx in changelog/ e fai push.",
+  nothingShipped: "Ancora nessuna novità",
+  firstUpdateSoon:
+    "La prima novità di {site} è in arrivo. Segui il feed per saperlo appena esce.",
   featured: "In evidenza",
   draft: "Bozza",
   published: "Pubblicato il {date}",
@@ -66,6 +68,7 @@ export const IT_STRINGS: SiteStrings = {
   backTo: "Torna a {section}",
   backToBlog: "Torna al blog",
   morePosts: "Altri articoli",
+  relatedPosts: "Articoli correlati",
   previous: "Precedente",
   next: "Successivo",
   previousEntry: "Voce precedente",

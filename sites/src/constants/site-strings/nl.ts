@@ -21,6 +21,7 @@ export const NL_STRINGS: SiteStrings = {
   categories: "Categorieën",
   allCategories: "Alle",
   searchPosts: "Berichten zoeken",
+  clearSearch: "Zoekopdracht wissen",
   searchPlaceholder: "Zoeken…",
   noPostsInCategory: "Nog geen berichten in deze categorie.",
   noPostsMatchSearch: "Geen berichten gevonden voor je zoekopdracht.",
@@ -32,8 +33,9 @@ export const NL_STRINGS: SiteStrings = {
   followRss: "Volgen via RSS",
   firstPostSoon:
     "Het eerste bericht van {site} komt eraan. Volg de feed om het te lezen zodra het verschijnt.",
-  nothingShipped:
-    "Nog geen updates. Voeg een .mdx-bestand toe aan changelog/ en push het.",
+  nothingShipped: "Nog geen updates",
+  firstUpdateSoon:
+    "De eerste update van {site} komt eraan. Volg de feed om te zien wanneer die verschijnt.",
   featured: "Uitgelicht",
   draft: "Concept",
   published: "Gepubliceerd op {date}",
@@ -66,6 +68,7 @@ export const NL_STRINGS: SiteStrings = {
   backTo: "Terug naar {section}",
   backToBlog: "Terug naar de blog",
   morePosts: "Meer berichten",
+  relatedPosts: "Gerelateerde berichten",
   previous: "Vorige",
   next: "Volgende",
   previousEntry: "Vorige update",

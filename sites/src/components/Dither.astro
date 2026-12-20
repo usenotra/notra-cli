@@ -24,9 +24,12 @@ const { colors } = config;
   // screen and holds still for reduced motion. Without WebGL the hero keeps its tinted background.
   const hosts = [...document.querySelectorAll<HTMLElement>("[data-notra-dither]")];
 
+  // The probe frees its context at once: browsers cap how many a page holds and drop the oldest.
   function supportsWebGl() {
     try {
-      return Boolean(document.createElement("canvas").getContext("webgl2"));
+      const gl = document.createElement("canvas").getContext("webgl2");
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      return Boolean(gl);
     } catch {
       return false;
     }
@@ -84,6 +87,19 @@ const { colors } = config;
         ),
       ])
     );
+    // Chromium paints a canvas whose context was lost as an opaque white box with a broken-canvas
+    // icon. Contexts get lost when a page holds too many, when the GPU resets and when an app or
+    // webview goes to the background, so the canvas goes and the hero keeps its tinted background.
+    for (const [host, mount] of mounts) {
+      mount.canvasElement.addEventListener(
+        "webglcontextlost",
+        () => {
+          mount.dispose();
+          mounts.delete(host);
+        },
+        { once: true }
+      );
+    }
     const visible = new Set<Element>();
     const visibility = new IntersectionObserver((entries) => {
       for (const entry of entries) {

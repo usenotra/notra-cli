@@ -16,6 +16,7 @@ import { mailtoAddress } from "../utils/mailto";
 import { language } from "./i18n";
 import { generatedAreaImage } from "./og";
 import {
+  absoluteAssetUrl,
   absoluteUrl,
   areaTitle,
   assetUrl,
@@ -49,7 +50,7 @@ function organization(): JsonLdNode {
       legalName: override.legalName,
       url: override.url ?? `${origin}/`,
       logo: logo
-        ? { "@type": "ImageObject", url: absoluteUrl(logo) }
+        ? { "@type": "ImageObject", url: absoluteAssetUrl(logo) }
         : undefined,
       sameAs: override.sameAs.length > 0 ? override.sameAs : undefined,
       contactPoint: contactPoint(),
@@ -66,7 +67,9 @@ function organization(): JsonLdNode {
     "@id": ORGANIZATION_ID,
     name: config.name,
     url: companyUrl,
-    logo: logo ? { "@type": "ImageObject", url: absoluteUrl(logo) } : undefined,
+    logo: logo
+      ? { "@type": "ImageObject", url: absoluteAssetUrl(logo) }
+      : undefined,
     sameAs: sameAs.length > 0 ? sameAs : undefined,
     contactPoint: contactPoint(),
   };
@@ -146,7 +149,7 @@ export function structuredData(nodes: JsonLdNode[]): string {
 
 function generatedSocialImage(path: string): SocialImage {
   return {
-    url: absoluteUrl(path),
+    url: absoluteAssetUrl(path),
     large: true,
     width: OG_IMAGE_WIDTH,
     height: OG_IMAGE_HEIGHT,
@@ -155,7 +158,7 @@ function generatedSocialImage(path: string): SocialImage {
 
 function chosenImage(path: string, alt: string | undefined): SocialImage {
   return {
-    url: absoluteUrl(assetUrl(path) ?? path),
+    url: absoluteAssetUrl(assetUrl(path) ?? path),
     large: true,
     alt: alt || undefined,
   };
@@ -183,7 +186,7 @@ export function socialImage(
   }
   const logo = logoFor("light");
   return logo && isShareableImage(logo)
-    ? { url: absoluteUrl(logo), large: false }
+    ? { url: absoluteAssetUrl(logo), large: false }
     : undefined;
 }
 

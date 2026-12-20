@@ -5,7 +5,7 @@ import { randomBytes as randomBytes2 } from "node:crypto";
 import { renameSync, watch as watch2 } from "node:fs";
 import { mkdtemp as mkdtemp2, realpath, rm as rm6, writeFile as writeFile6 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join as join15, resolve as resolve4 } from "node:path";
+import { join as join16, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -13,6 +13,9 @@ import { parseArgs } from "node:util";
 var TEXT_SOURCE_FILE = /\.(?:mdx?|jsx?|json|txt|css|svg)$/i;
 var MDX_FILE = /\.mdx$/i;
 var SCRIPT_FILE = /\.jsx?$/i;
+var MARKDOWN_CACHE_MAX_FILES = 512;
+var MARKDOWN_CACHE_MAX_CHARS = 16384;
+var MARKDOWN_CACHE_MAX_RESULTS = 128;
 var COLLAPSED_WARNING_CODES = new Set([
   "unknown_prop",
   "frontmatter_unknown_key"
@@ -326,6 +329,8 @@ var POST_PREVIEW_LIFETIMES = {
   "3d": 60 * 60 * 24 * 3,
   "7d": 60 * 60 * 24 * 7
 };
+var SITE_PREVIEW_SIGN_IN_STATE_SECONDS = 60 * 15;
+var SITE_PREVIEW_SILENT_PAUSE_SECONDS = 60 * 10;
 var SITE_PREVIEW_REVIEW_MAX_BODY_BYTES = 96 * 1024;
 var SITE_PREVIEW_PASSWORD_ALGORITHM = "PBKDF2-SHA256";
 var SITE_BUILD_LIMITS = {
@@ -1047,6 +1052,7 @@ var siteThumbnailsSchema = z2.object({
   enabled: z2.boolean().default(true),
   appearance: z2.enum(["light", "dark"]).default("light"),
   background: sitePathSchema.optional(),
+  framed: z2.boolean().optional().describe("On author cards, use a full-size background that already contains the logo and domain."),
   font: z2.string().trim().max(80).optional(),
   layout: z2.enum(["default", "author", "article"]).default("default"),
   label: z2.string().trim().min(1).max(40).optional()
@@ -1101,6 +1107,7 @@ var siteBlogSchema = z2.object({
     authorCard: z2.boolean().default(true),
     readingTime: z2.boolean().default(true),
     pagination: z2.boolean().default(true),
+    related: z2.boolean().default(false),
     width: z2.enum(["narrow", "wide"]).default("wide"),
     header: z2.enum(["stacked", "compact"]).default("stacked"),
     cover: z2.boolean().default(true)
@@ -1109,6 +1116,7 @@ var siteBlogSchema = z2.object({
     authorCard: true,
     readingTime: true,
     pagination: true,
+    related: false,
     width: "wide",
     header: "stacked",
     cover: true
@@ -1538,7 +1546,8 @@ var blogFrontmatterSchema = z4.object({
   featured: z4.boolean().default(false),
   draft: z4.boolean().default(false),
   hidden: z4.boolean().default(false),
-  noindex: z4.boolean().default(false)
+  noindex: z4.boolean().default(false),
+  notraId: z4.string().trim().min(1).max(200).optional()
 });
 var changelogFrontmatterSchema = z4.object({
   title: z4.string().trim().min(1),
@@ -1549,7 +1558,8 @@ var changelogFrontmatterSchema = z4.object({
   image: z4.string().optional(),
   imageAlt: z4.string().trim().optional(),
   draft: z4.boolean().default(false),
-  hidden: z4.boolean().default(false)
+  hidden: z4.boolean().default(false),
+  notraId: z4.string().trim().min(1).max(200).optional()
 });
 
 // ../../packages/sites-core/src/utils/custom-scripts.ts
@@ -1640,7 +1650,7 @@ function tagSlug(tag) {
 
 // ../../packages/sites-compiler/src/validate.ts
 import { Parser as Parser2 } from "acorn";
-import { fromMarkdown as fromMarkdown3 } from "mdast-util-from-markdown";
+import { fromMarkdown as fromMarkdown4 } from "mdast-util-from-markdown";
 
 // ../../packages/sites-compiler/src/constants/frontmatter.ts
 var FRONTMATTER_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
@@ -2579,6 +2589,11 @@ function scanImport(pass, statement, scan) {
   const resolved = resolveSiteImport(pass.path, sourceValue, pass.context.files);
   if (!resolved.ok) {
     report(pass, "import", resolved.message, start);
+    if (pass.context.keepUnresolvedImportNames) {
+      for (const specifier of statement.specifiers) {
+        scan.importedNames.add(specifier.local.name);
+      }
+    }
     return;
   }
   scan.imports.push(resolved.path);
@@ -3094,6 +3109,9 @@ function sharedFilePages(paths, entries, imports) {
   return shared;
 }
 
+// ../../packages/sites-compiler/src/utils/markdown-analysis.ts
+import { fromMarkdown as fromMarkdown2 } from "mdast-util-from-markdown";
+
 // ../../packages/sites-compiler/src/utils/markdown-html.ts
 import { visit as visit3 } from "unist-util-visit";
 function blockedMarkdownHtml(path, source, tree) {
@@ -3113,6 +3131,37 @@ function blockedMarkdownHtml(path, source, tree) {
     }
   });
   return diagnostics;
+}
+
+// ../../packages/sites-compiler/src/utils/markdown-analysis.ts
+function analyze(path, source) {
+  const tree = fromMarkdown2(blankFrontmatter(source).text);
+  return {
+    source,
+    diagnostics: blockedMarkdownHtml(path, source, tree),
+    links: contentLinks(tree)
+  };
+}
+var cache = new Map;
+function markdownAnalysis(path, source, scope) {
+  if (!scope || source.length + path.length + scope.length > MARKDOWN_CACHE_MAX_CHARS) {
+    return analyze(path, source);
+  }
+  const key = JSON.stringify([scope, path]);
+  const cached = cache.get(key);
+  cache.delete(key);
+  const result = cached?.source === source ? cached : analyze(path, source);
+  if (result.links.length + result.diagnostics.length > MARKDOWN_CACHE_MAX_RESULTS) {
+    return result;
+  }
+  cache.set(key, result);
+  if (cache.size > MARKDOWN_CACHE_MAX_FILES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) {
+      cache.delete(oldest);
+    }
+  }
+  return result;
 }
 
 // ../../packages/sites-compiler/src/utils/relative-images.ts
@@ -3238,14 +3287,14 @@ var VARIABLE_REFERENCE = /\{\{\s*([A-Za-z][A-Za-z0-9_-]*)\s*\}\}/g;
 var YAML_SAFE_VALUE = /^[^"'\n#:{}[\]&*!|>%@`\\]*$/;
 
 // ../../packages/sites-compiler/src/utils/mdx-variable-ranges.ts
-import { fromMarkdown as fromMarkdown2 } from "mdast-util-from-markdown";
+import { fromMarkdown as fromMarkdown3 } from "mdast-util-from-markdown";
 import { mdxFromMarkdown as mdxFromMarkdown2 } from "mdast-util-mdx";
 import { mdxjs as mdxjs2 } from "micromark-extension-mdxjs";
 import { visit as visit4 } from "unist-util-visit";
 function mdxVariableCodeRanges(source) {
   const masked = source.replace(VARIABLE_OR_CODE_SPAN, (match, codeSpan, name) => codeSpan !== undefined || name === undefined ? match : match.replace(/[^\r\n]/g, "x"));
   try {
-    const tree = fromMarkdown2(masked, {
+    const tree = fromMarkdown3(masked, {
       extensions: [mdxjs2()],
       mdastExtensions: [mdxFromMarkdown2()]
     });
@@ -3707,12 +3756,14 @@ function validateSite(input) {
     if (format !== "md") {
       return analyses.get(path)?.links ?? [];
     }
-    const tree = fromMarkdown3(blankFrontmatter(substituted).text);
-    diagnostics.push(...blockedMarkdownHtml(path, substituted, tree));
+    const analysis = markdownAnalysis(path, substituted, input.markdownCacheScope);
+    for (const diagnostic of analysis.diagnostics) {
+      diagnostics.push({ ...diagnostic });
+    }
     if (substituted !== content) {
       outputs.set(path, substituted);
     }
-    return contentLinks(tree);
+    return analysis.links;
   };
   for (const [path, content] of files) {
     const candidate = parseSiteEntryFile(path);
@@ -3964,7 +4015,7 @@ function validateSite(input) {
   }
   for (const [path, pages] of sharedFilePages(files.keys(), entryPages, (path) => analyses.get(path)?.imports ?? [])) {
     const source = sources.get(path) ?? "";
-    const fileLinks = analyses.get(path)?.links ?? (path.endsWith(".md") ? contentLinks(fromMarkdown3(blankFrontmatter(source).text)) : []);
+    const fileLinks = analyses.get(path)?.links ?? (path.endsWith(".md") ? contentLinks(fromMarkdown4(blankFrontmatter(source).text)) : []);
     for (const link of fileLinks) {
       const location = offsetToLineColumn(source, link.offset);
       if (isEntryRelativeImage(link)) {
@@ -3990,7 +4041,7 @@ function validateSite(input) {
         severity: "warning",
         file: null,
         code: "no_entries",
-        message: "No posts yet. Add .mdx files to blog/ or changelog/."
+        message: "No posts yet. Add .md or .mdx files to blog/ or changelog/."
       });
     }
     diagnostics.push(...featuredSlugWarnings(config, entries));
@@ -4088,7 +4139,7 @@ function destinationFor(rule, path) {
 import { spawn } from "node:child_process";
 import { cp as cp3, mkdir as mkdir7, readFile as readFile8, rm as rm4, stat as stat3, writeFile as writeFile5 } from "node:fs/promises";
 import { createRequire as createRequire2 } from "node:module";
-import { dirname as dirname6, join as join11, relative as relative2, resolve as resolve2 } from "node:path";
+import { dirname as dirname6, join as join12, relative as relative2, resolve as resolve2 } from "node:path";
 
 // ../../packages/sites-core/src/constants/request-paths.ts
 var LLMS_LINKS = [
@@ -4356,6 +4407,14 @@ function sourceLinkDiagnostics(links, context) {
   });
 }
 
+// ../../packages/sites-core/src/constants/content-api.ts
+var SITE_CONTENT_DIR = "_notra/content";
+var SITE_CONTENT_INDEX_FILE = `${SITE_CONTENT_DIR}/index.json`;
+var SITE_CONTENT_ENTRIES_DIR = `${SITE_CONTENT_DIR}/entries`;
+var SITE_CONTENT_KEY_HASH = /^[0-9a-f]{64}$/;
+var SITE_CONTENT_KEYS_MAX = 10;
+var SITE_CONTENT_SLUG_MAX_LENGTH = 512;
+
 // ../../packages/sites-core/src/schemas/deployment.ts
 import { z as z5 } from "zod";
 var siteAreaSchema = z5.enum(SITE_AREAS);
@@ -4370,7 +4429,9 @@ var siteBuildTargetSchema = z5.object({
   mounts: siteMountsSchema,
   noindex: z5.boolean(),
   branding: z5.boolean().default(true),
-  defaultConfig: siteConfigSchema.optional()
+  defaultConfig: siteConfigSchema.optional(),
+  assetOrigin: z5.url().optional(),
+  headless: z5.boolean().optional()
 });
 var siteManifestFileSchema = z5.object({
   path: z5.string().startsWith("/"),
@@ -4391,6 +4452,19 @@ var siteRedirectRuleSchema = z5.object({
 });
 var siteContentSecurityPolicySchema = z5.string().min(1).max(SITE_CSP_MAX_LENGTH).regex(/^[\u0020-\u007E]+$/);
 var siteNoindexMarkdownSchema = z5.array(z5.string().startsWith("/")).max(SITE_BUILD_LIMITS.maxOutputFiles);
+var siteEntryInventoryItemSchema = z5.object({
+  area: siteAreaSchema,
+  locale: z5.string().min(1).max(35),
+  path: z5.string().startsWith("/").max(1000),
+  sourcePath: z5.string().min(1).max(1000),
+  translationOf: z5.string().startsWith("/").max(1000).optional(),
+  title: z5.string(),
+  date: z5.string().max(40),
+  hidden: z5.boolean(),
+  indexable: z5.boolean(),
+  notraId: z5.string().max(200).optional()
+});
+var siteEntryInventorySchema = z5.array(siteEntryInventoryItemSchema).max(SITE_BUILD_LIMITS.maxSourceFiles);
 var siteManifestSchema = z5.object({
   version: z5.literal(1),
   siteId: z5.string(),
@@ -4410,12 +4484,14 @@ var siteManifestSchema = z5.object({
   faviconHosts: z5.array(z5.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
   faviconHost: z5.string().regex(SITE_FAVICON_HOST).optional(),
   languageCookie: z5.string().regex(SITE_COOKIE_NAME).optional(),
-  noindexMarkdown: siteNoindexMarkdownSchema.optional()
+  noindexMarkdown: siteNoindexMarkdownSchema.optional(),
+  entries: siteEntryInventorySchema.optional()
 });
 var siteServingPointerSchema = z5.object({
   deploymentId: z5.string(),
   generation: z5.number().int().nonnegative(),
   buildGeneration: z5.number().int().nonnegative().optional(),
+  previousDeploymentId: z5.string().nullable().optional(),
   activatedAt: z5.string()
 });
 var sitePreviewPasswordSchema = z5.object({
@@ -4438,6 +4514,12 @@ var sitePreviewPointerSchema = z5.object({
     pagePath: z5.string()
   }).optional()
 });
+var siteHeadlessStateSchema = z5.object({
+  keyHashes: z5.array(z5.string().regex(SITE_CONTENT_KEY_HASH)).max(SITE_CONTENT_KEYS_MAX),
+  hosted: z5.boolean(),
+  frontendOrigin: z5.url().nullable().optional(),
+  paymentRequired: z5.boolean().optional()
+});
 var siteServingStateSchema = z5.object({
   version: z5.literal(1),
   siteId: z5.string(),
@@ -4450,6 +4532,7 @@ var siteServingStateSchema = z5.object({
   removedPreviews: z5.record(z5.string(), z5.number().int().nonnegative()).default({}),
   previewPassword: sitePreviewPasswordSchema.nullable().default(null),
   trafficToken: z5.string().nullable().default(null),
+  headless: siteHeadlessStateSchema.nullish(),
   revokedSessions: z5.record(z5.string(), z5.object({
     sessions: z5.number().int().nonnegative().optional(),
     shareLinks: z5.number().int().nonnegative().optional()
@@ -4477,6 +4560,8 @@ var siteBuildRequestSchema = z6.object({
   deploymentId: z6.string().min(1),
   commitSha: z6.string().default(""),
   publicOrigin: z6.url(),
+  assetOrigin: z6.url().optional(),
+  headless: z6.boolean().default(false),
   mounts: siteMountsSchema,
   noindex: z6.boolean().default(false),
   includeDrafts: z6.boolean().default(false),
@@ -4509,7 +4594,8 @@ var siteBuildResultSchema = z6.object({
   faviconHosts: z6.array(z6.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
   faviconHost: z6.string().regex(SITE_FAVICON_HOST).optional(),
   languageCookie: z6.string().regex(SITE_COOKIE_NAME).optional(),
-  noindexMarkdown: siteNoindexMarkdownSchema.optional()
+  noindexMarkdown: siteNoindexMarkdownSchema.optional(),
+  entries: siteEntryInventorySchema.optional()
 });
 
 // ../../packages/sites-core/src/utils/data-attributes.ts
@@ -5000,22 +5086,6 @@ function retargetPublicUrls(text, from, to, publicFiles) {
   });
 }
 
-// compiler/agent-files.ts
-import { join as join2 } from "node:path";
-
-// ../../packages/sites-core/src/constants/agent-search.ts
-var AGENT_SEARCH_PATH = "/.well-known/search";
-var AGENT_SEARCH_INDEX_FILE = "_notra/search.json";
-var AGENT_SEARCH_TEXT_MAX_CHARS = 20000;
-
-// ../../packages/sites-core/src/utils/agent-search.ts
-function agentSearchPath(mount) {
-  return joinMountPath(mount, AGENT_SEARCH_PATH);
-}
-function agentSearchIndexPath(mount) {
-  return joinMountPath(mount, AGENT_SEARCH_INDEX_FILE);
-}
-
 // src/constants/site-strings/de.ts
 var DE_STRINGS = {
   blog: "Blog",
@@ -5038,6 +5108,7 @@ var DE_STRINGS = {
   categories: "Kategorien",
   allCategories: "Alle",
   searchPosts: "Beiträge durchsuchen",
+  clearSearch: "Suche leeren",
   searchPlaceholder: "Suchen…",
   noPostsInCategory: "In dieser Kategorie gibt es noch keine Beiträge.",
   noPostsMatchSearch: "Keine Beiträge gefunden.",
@@ -5048,7 +5119,8 @@ var DE_STRINGS = {
   noPostsYet: "Noch keine Beiträge",
   followRss: "Per RSS folgen",
   firstPostSoon: "Der erste Beitrag von {site} ist in Arbeit. Über den Feed erfährst du, sobald er erscheint.",
-  nothingShipped: "Noch keine Einträge. Lege eine .mdx-Datei in changelog/ an und pushe sie.",
+  nothingShipped: "Noch keine Einträge",
+  firstUpdateSoon: "Das erste Update von {site} ist in Arbeit. Über den Feed erfährst du, sobald es erscheint.",
   featured: "Empfohlen",
   draft: "Entwurf",
   published: "Veröffentlicht am {date}",
@@ -5079,6 +5151,7 @@ var DE_STRINGS = {
   backTo: "Zurück zu {section}",
   backToBlog: "Zurück zum Blog",
   morePosts: "Weitere Beiträge",
+  relatedPosts: "Ähnliche Beiträge",
   previous: "Zurück",
   next: "Weiter",
   previousEntry: "Vorheriger Eintrag",
@@ -5123,6 +5196,7 @@ var EN_STRINGS = {
   categories: "Categories",
   allCategories: "All",
   searchPosts: "Search posts",
+  clearSearch: "Clear search",
   searchPlaceholder: "Search…",
   noPostsInCategory: "No posts in this category yet.",
   noPostsMatchSearch: "No posts match your search.",
@@ -5130,7 +5204,8 @@ var EN_STRINGS = {
   noPostsYet: "No posts yet",
   followRss: "Follow via RSS",
   firstPostSoon: "The first post from {site} is on its way. Follow the feed to read it when it's out.",
-  nothingShipped: "Nothing shipped yet. Add an .mdx file to changelog/ and push.",
+  nothingShipped: "Nothing shipped yet",
+  firstUpdateSoon: "The first update from {site} is on its way. Follow the feed to hear when it ships.",
   featured: "Featured",
   draft: "Draft",
   published: "Published {date}",
@@ -5161,6 +5236,7 @@ var EN_STRINGS = {
   backTo: "Back to {section}",
   backToBlog: "Back to blog",
   morePosts: "More posts",
+  relatedPosts: "Related posts",
   previous: "Previous",
   next: "Next",
   previousEntry: "Previous entry",
@@ -5205,6 +5281,7 @@ var ES_STRINGS = {
   categories: "Categorías",
   allCategories: "Todas",
   searchPosts: "Buscar artículos",
+  clearSearch: "Borrar búsqueda",
   searchPlaceholder: "Buscar…",
   noPostsInCategory: "Todavía no hay artículos en esta categoría.",
   noPostsMatchSearch: "Ningún artículo coincide con tu búsqueda.",
@@ -5215,7 +5292,8 @@ var ES_STRINGS = {
   noPostsYet: "Todavía no hay artículos",
   followRss: "Seguir por RSS",
   firstPostSoon: "El primer artículo de {site} está en camino. Sigue el feed para leerlo en cuanto se publique.",
-  nothingShipped: "Todavía no hay novedades. Añade un archivo .mdx a changelog/ y haz push.",
+  nothingShipped: "Todavía no hay novedades",
+  firstUpdateSoon: "La primera novedad de {site} está en camino. Sigue el feed para enterarte cuando salga.",
   featured: "Destacado",
   draft: "Borrador",
   published: "Publicado el {date}",
@@ -5246,6 +5324,7 @@ var ES_STRINGS = {
   backTo: "Volver a {section}",
   backToBlog: "Volver al blog",
   morePosts: "Más artículos",
+  relatedPosts: "Artículos relacionados",
   previous: "Anterior",
   next: "Siguiente",
   previousEntry: "Entrada anterior",
@@ -5290,6 +5369,7 @@ var FR_STRINGS = {
   categories: "Catégories",
   allCategories: "Toutes",
   searchPosts: "Rechercher des articles",
+  clearSearch: "Effacer la recherche",
   searchPlaceholder: "Rechercher…",
   noPostsInCategory: "Aucun article dans cette catégorie pour l’instant.",
   noPostsMatchSearch: "Aucun article ne correspond à votre recherche.",
@@ -5300,7 +5380,8 @@ var FR_STRINGS = {
   noPostsYet: "Aucun article pour l’instant",
   followRss: "Suivre via RSS",
   firstPostSoon: "Le premier article de {site} arrive bientôt. Suivez le flux pour le lire dès sa publication.",
-  nothingShipped: "Aucune nouveauté pour l’instant. Ajoutez un fichier .mdx dans changelog/ et poussez-le.",
+  nothingShipped: "Aucune nouveauté pour l’instant",
+  firstUpdateSoon: "La première nouveauté de {site} arrive bientôt. Suivez le flux pour la lire dès sa sortie.",
   featured: "À la une",
   draft: "Brouillon",
   published: "Publié le {date}",
@@ -5331,6 +5412,7 @@ var FR_STRINGS = {
   backTo: "Retour à {section}",
   backToBlog: "Retour au blog",
   morePosts: "Plus d’articles",
+  relatedPosts: "Articles similaires",
   previous: "Précédent",
   next: "Suivant",
   previousEntry: "Entrée précédente",
@@ -5375,6 +5457,7 @@ var IT_STRINGS = {
   categories: "Categorie",
   allCategories: "Tutti",
   searchPosts: "Cerca articoli",
+  clearSearch: "Cancella ricerca",
   searchPlaceholder: "Cerca…",
   noPostsInCategory: "Non ci sono ancora articoli in questa categoria.",
   noPostsMatchSearch: "Nessun articolo corrisponde alla ricerca.",
@@ -5385,7 +5468,8 @@ var IT_STRINGS = {
   noPostsYet: "Ancora nessun articolo",
   followRss: "Segui via RSS",
   firstPostSoon: "Il primo articolo di {site} è in arrivo. Segui il feed per leggerlo appena esce.",
-  nothingShipped: "Ancora nessuna novità. Aggiungi un file .mdx in changelog/ e fai push.",
+  nothingShipped: "Ancora nessuna novità",
+  firstUpdateSoon: "La prima novità di {site} è in arrivo. Segui il feed per saperlo appena esce.",
   featured: "In evidenza",
   draft: "Bozza",
   published: "Pubblicato il {date}",
@@ -5416,6 +5500,7 @@ var IT_STRINGS = {
   backTo: "Torna a {section}",
   backToBlog: "Torna al blog",
   morePosts: "Altri articoli",
+  relatedPosts: "Articoli correlati",
   previous: "Precedente",
   next: "Successivo",
   previousEntry: "Voce precedente",
@@ -5460,6 +5545,7 @@ var NL_STRINGS = {
   categories: "Categorieën",
   allCategories: "Alle",
   searchPosts: "Berichten zoeken",
+  clearSearch: "Zoekopdracht wissen",
   searchPlaceholder: "Zoeken…",
   noPostsInCategory: "Nog geen berichten in deze categorie.",
   noPostsMatchSearch: "Geen berichten gevonden voor je zoekopdracht.",
@@ -5470,7 +5556,8 @@ var NL_STRINGS = {
   noPostsYet: "Nog geen berichten",
   followRss: "Volgen via RSS",
   firstPostSoon: "Het eerste bericht van {site} komt eraan. Volg de feed om het te lezen zodra het verschijnt.",
-  nothingShipped: "Nog geen updates. Voeg een .mdx-bestand toe aan changelog/ en push het.",
+  nothingShipped: "Nog geen updates",
+  firstUpdateSoon: "De eerste update van {site} komt eraan. Volg de feed om te zien wanneer die verschijnt.",
   featured: "Uitgelicht",
   draft: "Concept",
   published: "Gepubliceerd op {date}",
@@ -5501,6 +5588,7 @@ var NL_STRINGS = {
   backTo: "Terug naar {section}",
   backToBlog: "Terug naar de blog",
   morePosts: "Meer berichten",
+  relatedPosts: "Gerelateerde berichten",
   previous: "Vorige",
   next: "Volgende",
   previousEntry: "Vorige update",
@@ -5545,6 +5633,7 @@ var PT_STRINGS = {
   categories: "Categorias",
   allCategories: "Todas",
   searchPosts: "Pesquisar artigos",
+  clearSearch: "Limpar pesquisa",
   searchPlaceholder: "Pesquisar…",
   noPostsInCategory: "Ainda não há artigos nesta categoria.",
   noPostsMatchSearch: "Nenhum artigo corresponde à sua pesquisa.",
@@ -5555,7 +5644,8 @@ var PT_STRINGS = {
   noPostsYet: "Ainda não há artigos",
   followRss: "Seguir via RSS",
   firstPostSoon: "O primeiro artigo de {site} está a caminho. Acompanhe o feed para lê-lo assim que sair.",
-  nothingShipped: "Ainda não há novidades. Adicione um arquivo .mdx em changelog/ e faça push.",
+  nothingShipped: "Ainda não há novidades",
+  firstUpdateSoon: "A primeira novidade de {site} está a caminho. Acompanhe o feed para saber quando sair.",
   featured: "Destaque",
   draft: "Rascunho",
   published: "Publicado em {date}",
@@ -5586,6 +5676,7 @@ var PT_STRINGS = {
   backTo: "Voltar para {section}",
   backToBlog: "Voltar ao blog",
   morePosts: "Mais artigos",
+  relatedPosts: "Artigos relacionados",
   previous: "Anterior",
   next: "Próximo",
   previousEntry: "Entrada anterior",
@@ -5644,6 +5735,22 @@ function siteStrings(language) {
   return SITE_STRINGS[stringsLanguage(language)];
 }
 
+// compiler/agent-files.ts
+import { join as join3 } from "node:path";
+
+// ../../packages/sites-core/src/constants/agent-search.ts
+var AGENT_SEARCH_PATH = "/.well-known/search";
+var AGENT_SEARCH_INDEX_FILE = "_notra/search.json";
+var AGENT_SEARCH_TEXT_MAX_CHARS = 20000;
+
+// ../../packages/sites-core/src/utils/agent-search.ts
+function agentSearchPath(mount) {
+  return joinMountPath(mount, AGENT_SEARCH_PATH);
+}
+function agentSearchIndexPath(mount) {
+  return joinMountPath(mount, AGENT_SEARCH_INDEX_FILE);
+}
+
 // src/utils/area-titles.ts
 function defaultAreaTitle(config, area) {
   return siteStrings(siteLanguage(config))[area];
@@ -5662,6 +5769,79 @@ var WHEN_TO_USE_AREA = {
   blog: "for product context, announcements and background from the team",
   changelog: "to find out what changed and when, including version numbers"
 };
+
+// compiler/content-files.ts
+import { join as join2 } from "node:path";
+
+// ../../packages/sites-core/src/utils/hash.ts
+async function sha256Hex(data) {
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// ../../packages/sites-core/src/utils/content-api.ts
+function siteContentIndexPath(unitMount) {
+  return joinMountPath(unitMount, SITE_CONTENT_INDEX_FILE);
+}
+function siteContentEntryPath(unitMount, slug) {
+  return joinMountPath(unitMount, `${SITE_CONTENT_ENTRIES_DIR}/${slug}.json`);
+}
+
+// compiler/content-files.ts
+import { fromHtml as fromHtml2 } from "hast-util-from-html";
+import { toHtml } from "hast-util-to-html";
+import { toString as hastText } from "hast-util-to-string";
+import { SKIP as SKIP2, visit as visit6 } from "unist-util-visit";
+
+// compiler/constants/content-files.ts
+var CONTENT_URL_ATTRIBUTES = ["href", "src", "poster"];
+var CONTENT_SRCSET_ATTRIBUTES = ["srcSet"];
+var CONTENT_DROPPED_TAGS = new Set([
+  "script",
+  "style",
+  "template",
+  "noscript",
+  "object",
+  "embed",
+  "applet",
+  "base",
+  "frame",
+  "frameset",
+  "link",
+  "meta",
+  "noembed",
+  "noframes",
+  "xmp",
+  "plaintext",
+  "set",
+  "animate",
+  "animateMotion",
+  "animateTransform",
+  "animateColor",
+  "discard",
+  "handler",
+  "listener",
+  "foreignObject",
+  "form",
+  "input",
+  "button",
+  "textarea",
+  "select"
+]);
+var CONTENT_ACTIVE_URL_ATTRIBUTES = [
+  "href",
+  "src",
+  "poster",
+  "action",
+  "formAction",
+  "xLinkHref",
+  "background",
+  "cite",
+  "data"
+];
+var CONTENT_UNSAFE_URL_SCHEME_REGEX = /^(?:javascript|vbscript|data):/i;
+var CONTENT_DATA_IMAGE_REGEX = /^data:image\/(?:png|jpe?g|gif|webp|avif);/i;
+var CONTENT_UNWRAPPED_TAGS = new Set(["astro-island", "astro-slot"]);
 
 // compiler/utils/fs.ts
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -5705,6 +5885,15 @@ var DROPPED_TAGS = new Set([
 ]);
 var BLOCK_TAGS = new Set(["p", "div", "h2", "h3", "h4", "img"]);
 var TEXT_BLOCK_TAGS = new Set(["p", "h2", "h3", "h4"]);
+
+// compiler/utils/unsafe-url.ts
+function isUnsafeContentUrl(value, image) {
+  const scheme = [...value].filter((char) => {
+    const code = char.charCodeAt(0);
+    return code > 32 && code !== 127;
+  }).join("");
+  return CONTENT_UNSAFE_URL_SCHEME_REGEX.test(scheme) && !(image && CONTENT_DATA_IMAGE_REGEX.test(scheme));
+}
 
 // compiler/utils/html-to-markdown.ts
 function text(value) {
@@ -5822,31 +6011,324 @@ function textBlocks(node) {
   }
   return blocks.filter(Boolean);
 }
-function absolutize(tree, pageUrl) {
-  visit5(tree, (node) => {
+function absolutize(tree, rewrite) {
+  visit5(tree, (node, index, parent) => {
     if ((node.type === "link" || node.type === "image") && node.url) {
+      if (isUnsafeContentUrl(node.url, node.type === "image")) {
+        if (parent && index !== undefined) {
+          parent.children.splice(index, 1, ...node.type === "link" ? node.children : node.alt ? [{ type: "text", value: node.alt }] : []);
+          return index;
+        }
+        node.url = "";
+        return;
+      }
       try {
-        node.url = new URL(node.url, pageUrl).toString();
+        node.url = rewrite(node.url);
       } catch {
         return;
       }
     }
   });
 }
-function htmlToMarkdown(html, pageUrl) {
+function htmlToMarkdown(html, pageUrl, resolve = (url) => new URL(url, pageUrl).toString()) {
   const root = findMarkdownRoot(fromHtml(html));
   if (!root) {
     return "";
   }
   simplify(root);
   const mdast = toMdast({ type: "root", children: root.children });
-  absolutize(mdast, pageUrl);
+  absolutize(mdast, resolve);
   return toMarkdown(mdast, {
     extensions: [gfmToMarkdown()],
     bullet: "-",
     fences: true,
     rule: "-"
   }).trim();
+}
+
+// compiler/content-files.ts
+var HEADING_DEPTH = { h2: 2, h3: 3 };
+function absoluteContentUrl(value, pagePath, params) {
+  const trimmed = value.trim();
+  if (trimmed === "" || trimmed.startsWith("#")) {
+    return value;
+  }
+  const publicOrigin = new URL(params.publicOrigin).origin;
+  const assetOrigin = new URL(params.assetOrigin).origin;
+  let url;
+  try {
+    url = new URL(trimmed, `${publicOrigin}${pagePath}`);
+  } catch {
+    return value;
+  }
+  if (url.origin !== publicOrigin && url.origin !== assetOrigin) {
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : value;
+  }
+  let path = url.pathname;
+  try {
+    path = decodeURIComponent(path);
+  } catch {}
+  const isAsset = !path.endsWith(".html") && params.outputFiles.has(path) || path.includes("/_notra/") || path.includes("/.well-known/") || path.endsWith(".md") || path.endsWith("/llms.txt") || path.endsWith("/llms-full.txt");
+  const origin = isAsset ? assetOrigin : publicOrigin;
+  return `${origin}${url.pathname}${url.search}${url.hash}`;
+}
+function absoluteSrcset(value, pagePath, params) {
+  let rewritten = "";
+  let position = 0;
+  for (const { url, start, end } of srcsetCandidates2(value)) {
+    rewritten += value.slice(position, start);
+    rewritten += absoluteContentUrl(url, pagePath, params);
+    position = end;
+  }
+  return rewritten + value.slice(position);
+}
+function neutralizeActiveContent(node) {
+  for (const name of Object.keys(node.properties)) {
+    const lower = name.toLowerCase();
+    if (lower.startsWith("on") || lower === "srcdoc") {
+      delete node.properties[name];
+    }
+  }
+  for (const name of CONTENT_ACTIVE_URL_ATTRIBUTES) {
+    const value = attribute(node, name);
+    if (value !== null && isUnsafeContentUrl(value, name === "src")) {
+      delete node.properties[name];
+    }
+  }
+}
+function findElement(tree, match) {
+  let found = null;
+  visit6(tree, "element", (node) => {
+    if (found) {
+      return false;
+    }
+    if (match(node)) {
+      found = node;
+      return false;
+    }
+    return;
+  });
+  return found;
+}
+function attribute(node, name) {
+  const value = node.properties[name];
+  if (Array.isArray(value)) {
+    return value.join(" ");
+  }
+  return value === undefined || value === null ? null : String(value);
+}
+function metaContent(head, key, value) {
+  const meta = findElement(head, (node) => node.tagName === "meta" && attribute(node, key)?.toLowerCase() === value.toLowerCase());
+  return meta ? attribute(meta, "content") : null;
+}
+function jsonLdNodes(text) {
+  try {
+    const parsed = JSON.parse(text);
+    const wrapper = parsed && typeof parsed === "object" && "@graph" in parsed ? parsed : null;
+    const graph = wrapper ? wrapper["@graph"] : parsed;
+    const nodes = Array.isArray(graph) ? graph : [graph];
+    return nodes.filter((node) => Boolean(node) && typeof node === "object" && !Array.isArray(node)).map((node) => wrapper?.["@context"] === undefined || ("@context" in node) ? node : { "@context": wrapper["@context"], ...node });
+  } catch {
+    return [];
+  }
+}
+function readPageHead(tree) {
+  const head = findElement(tree, (node) => node.tagName === "head");
+  const empty = {
+    title: null,
+    description: null,
+    canonical: null,
+    robots: null,
+    ogImage: null,
+    ogImageAlt: null,
+    ogType: null,
+    jsonLd: [],
+    alternates: []
+  };
+  if (!head) {
+    return empty;
+  }
+  const title = findElement(head, (node) => node.tagName === "title");
+  const canonical = findElement(head, (node) => node.tagName === "link" && attribute(node, "rel") === "canonical");
+  const jsonLd = [];
+  const alternates = [];
+  visit6(head, "element", (node) => {
+    if (node.tagName === "script" && attribute(node, "type") === "application/ld+json") {
+      jsonLd.push(...jsonLdNodes(hastText(node)));
+    }
+    const hreflang = attribute(node, "hrefLang");
+    const href = attribute(node, "href");
+    if (node.tagName === "link" && attribute(node, "rel") === "alternate" && hreflang && hreflang !== "x-default" && href) {
+      alternates.push({ locale: hreflang, url: href });
+    }
+  });
+  return {
+    title: title ? hastText(title).trim() || null : null,
+    description: metaContent(head, "name", "description"),
+    canonical: canonical ? attribute(canonical, "href") : null,
+    robots: metaContent(head, "name", "robots"),
+    ogImage: metaContent(head, "property", "og:image"),
+    ogImageAlt: metaContent(head, "property", "og:image:alt"),
+    ogType: metaContent(head, "property", "og:type"),
+    jsonLd,
+    alternates
+  };
+}
+function readPageBody(tree, pagePath, params) {
+  const root = findElement(tree, (node) => node.properties.dataMdRoot !== undefined);
+  if (!root) {
+    return null;
+  }
+  const body = structuredClone(root);
+  const headings = [];
+  visit6(body, "element", (node, index, parent) => {
+    if (parent && index !== undefined) {
+      if (CONTENT_DROPPED_TAGS.has(node.tagName)) {
+        parent.children.splice(index, 1);
+        return [SKIP2, index];
+      }
+      if (CONTENT_UNWRAPPED_TAGS.has(node.tagName)) {
+        parent.children.splice(index, 1, ...node.children);
+        return [SKIP2, index];
+      }
+    }
+    neutralizeActiveContent(node);
+    for (const name of CONTENT_URL_ATTRIBUTES) {
+      const value = attribute(node, name);
+      if (value !== null) {
+        node.properties[name] = absoluteContentUrl(value, pagePath, params);
+      }
+    }
+    for (const name of CONTENT_SRCSET_ATTRIBUTES) {
+      const value = attribute(node, name);
+      if (value !== null) {
+        node.properties[name] = absoluteSrcset(value, pagePath, params);
+      }
+    }
+    const depth = HEADING_DEPTH[node.tagName];
+    const id = attribute(node, "id");
+    if (depth && id) {
+      headings.push({ depth, id, text: hastText(node).trim() });
+    }
+    return;
+  });
+  return { html: toHtml(body.children).trim(), headings };
+}
+function contentAuthor(author, pagePath, params) {
+  return {
+    id: author.id,
+    name: author.name,
+    title: author.title,
+    bio: author.bio,
+    avatarUrl: author.avatar ? absoluteContentUrl(author.avatar, pagePath, params) : null,
+    url: author.url,
+    links: author.links
+  };
+}
+function buildEntry(area, locale, page, params) {
+  const content = page.content;
+  const html = params.pageHtml.get(joinMountPath(page.path, "index.html"));
+  if (!content || content.draft || html === undefined) {
+    return null;
+  }
+  const url = new URL(page.path, params.publicOrigin).href;
+  const tree = fromHtml2(html);
+  const body = readPageBody(tree, page.path, params);
+  if (!body) {
+    return null;
+  }
+  const head = readPageHead(tree);
+  const absolute = (value) => absoluteContentUrl(value, page.path, params);
+  const markdown = htmlToMarkdown(html, url, (value) => value.trim().startsWith("#") ? new URL(value, url).href : absolute(value)).trim();
+  const summary = {
+    area: area.area,
+    locale,
+    slug: content.slug,
+    url,
+    title: page.title,
+    description: page.description ?? null,
+    excerpt: page.description ?? page.summary ?? null,
+    publishedAt: page.date,
+    updatedAt: page.updated && page.updated !== page.date ? page.updated : null,
+    version: page.version ?? null,
+    authors: content.authors.map((author) => contentAuthor(author, page.path, params)),
+    tags: content.tags,
+    image: content.image ? { url: absolute(content.image), alt: content.imageAlt } : null,
+    featured: content.featured,
+    hidden: page.hidden === true,
+    noindex: content.noindex || page.hidden === true,
+    readingTimeMinutes: content.readingMinutes
+  };
+  const entry = {
+    ...summary,
+    html: body.html,
+    markdown,
+    headings: body.headings,
+    alternates: head.alternates.filter((alternate) => alternate.locale.toLowerCase() !== locale.toLowerCase()).map((alternate) => ({ locale: alternate.locale, url: alternate.url })),
+    seo: {
+      title: head.title ?? page.title,
+      description: head.description ?? page.description ?? null,
+      canonicalUrl: head.canonical ?? url,
+      robots: head.robots ?? (summary.noindex ? "noindex, nofollow" : "index, follow"),
+      image: head.ogImage ? { url: absolute(head.ogImage), alt: head.ogImageAlt } : null,
+      openGraphType: head.ogType ?? "article",
+      jsonLd: head.jsonLd
+    }
+  };
+  return { summary, entry };
+}
+function contentSlugDiagnostics(areas) {
+  return areas.flatMap((area) => area.entries.flatMap(({ content, path }) => content && !content.draft && content.slug.length > SITE_CONTENT_SLUG_MAX_LENGTH ? [
+    {
+      severity: "error",
+      file: null,
+      code: "slug_too_long",
+      message: `The URL of ${path} is ${content.slug.length} characters long; the content API serves entries with URLs up to ${SITE_CONTENT_SLUG_MAX_LENGTH} characters. Shorten its file or folder names.`
+    }
+  ] : []));
+}
+async function writeContentFiles(params) {
+  const units = [
+    ...params.areas.map((area) => ({ area, isDefault: true })),
+    ...params.translatedAreas.map((area) => ({ area, isDefault: false }))
+  ];
+  const writes = [];
+  for (const { area, isDefault } of units) {
+    const locale = area.language ?? params.defaultLanguage;
+    const entries = [];
+    for (const page of area.entries) {
+      const built = buildEntry(area, locale, page, params);
+      if (!built) {
+        continue;
+      }
+      writes.push(writeFileEnsured(join2(params.outDir, siteContentEntryPath(area.indexPath, built.entry.slug)), JSON.stringify({ entry: built.entry })));
+      if (!built.summary.hidden) {
+        entries.push(built.summary);
+      }
+    }
+    const featured = area.featured ?? [];
+    const rank = (slug) => {
+      const index = featured.indexOf(slug);
+      return index === -1 ? featured.length : index;
+    };
+    entries.sort((a, b) => rank(a.slug) - rank(b.slug));
+    const index = {
+      version: 1,
+      area: area.area,
+      locale,
+      default: isDefault,
+      title: area.sectionTitle ?? area.title,
+      description: area.description ?? null,
+      url: new URL(area.indexPath, params.publicOrigin).href,
+      feedUrl: new URL(joinMountPath(area.indexPath, "feed.xml"), params.assetOrigin).href,
+      sitemapUrl: new URL(joinMountPath(area.indexPath, "sitemap.xml"), params.assetOrigin).href,
+      siteName: params.siteName,
+      siteDescription: params.siteDescription ?? null,
+      entries
+    };
+    writes.push(writeFileEnsured(join2(params.outDir, siteContentIndexPath(area.indexPath)), JSON.stringify(index)));
+  }
+  await Promise.all(writes);
 }
 
 // compiler/constants/search-text.ts
@@ -5955,6 +6437,7 @@ function whenToUseSection(params) {
 `);
 }
 function llmsTxt(params) {
+  const files = params.assetOrigin ?? params.origin;
   const parts = [`# ${params.name}`];
   if (params.description) {
     parts.push(`> ${params.description}`);
@@ -5965,27 +6448,27 @@ function llmsTxt(params) {
   }
   parts.push(whenToUseSection(params));
   parts.push([
-    "Every page is also available as Markdown: append `.md` to its URL or request it with `Accept: text/markdown`.",
+    files === params.origin ? "Every page is also available as Markdown: append `.md` to its URL or request it with `Accept: text/markdown`." : `Every page is also available as Markdown on ${files}: use the Markdown links below.`,
     `When you quote or summarize a page, cite its HTML URL (without \`.md\`) on ${params.origin}. Entries are listed newest first with their publish date; the Markdown pages also give the authors, the last update and, for changelog entries, the version.`,
-    `To find pages by keyword or question instead of reading them all, search with \`GET ${new URL(params.searchPath, params.origin)}?q={query}\`, which returns the best matches as Markdown.`
+    `To find pages by keyword or question instead of reading them all, search with \`GET ${new URL(params.searchPath, files)}?q={query}\`, which returns the best matches as Markdown.`
   ].join(" "));
   for (const area of params.areas) {
     const entries = area.entries.filter((entry) => !entry.hidden && entry.indexable);
     parts.push([
       `## ${area.title}`,
       "",
-      `- [${area.title} index](${new URL(pageFile(area.indexPath, "md"), params.origin)})${area.description ? `: ${area.description}` : ""}`,
-      ...entries.map((entry) => entryLink(entry, params.origin))
+      `- [${area.title} index](${new URL(pageFile(area.indexPath, "md"), files)})${area.description ? `: ${area.description}` : ""}`,
+      ...entries.map((entry) => entryLink(entry, files))
     ].join(`
 `));
   }
   parts.push([
     "## Optional",
     "",
-    `- [Full text](${new URL(params.fullTextPath, params.origin)}): every page above in one file`,
+    `- [Full text](${new URL(params.fullTextPath, files)}): every page above in one file`,
     ...params.areas.flatMap((area) => [
-      `- [${area.title} RSS feed](${new URL(joinMountPath(area.indexPath, "feed.xml"), params.origin)}): new ${area.area === "blog" ? "posts" : "entries"} as they are published`,
-      `- [${area.title} sitemap](${new URL(joinMountPath(area.indexPath, "sitemap.xml"), params.origin)}): every page with its last modification date`
+      `- [${area.title} RSS feed](${new URL(joinMountPath(area.indexPath, "feed.xml"), files)}): new ${area.area === "blog" ? "posts" : "entries"} as they are published`,
+      `- [${area.title} sitemap](${new URL(joinMountPath(area.indexPath, "sitemap.xml"), files)}): every page with its last modification date`
     ])
   ].join(`
 `));
@@ -5999,6 +6482,7 @@ function noindexMarkdownPaths(areas) {
 }
 async function writeAgentFiles(params) {
   const { outDir, origin } = params;
+  const files = params.assetOrigin ?? origin;
   const instructions = instructionsSection(params.instructions);
   const fullText = new Map;
   const writes = [];
@@ -6009,9 +6493,13 @@ async function writeAgentFiles(params) {
     for (const entry of area.entries) {
       const url = new URL(entry.path, origin).toString();
       const html = params.pageHtml.get(pageFile(entry.path, "html")) ?? "";
-      const body = htmlToMarkdown(html, url);
+      const body = params.assetOrigin && params.outputFiles ? htmlToMarkdown(html, url, (value) => value.trim().startsWith("#") ? new URL(value, url).href : absoluteContentUrl(value, entry.path, {
+        publicOrigin: origin,
+        assetOrigin: files,
+        outputFiles: params.outputFiles ?? new Set
+      })) : htmlToMarkdown(html, url);
       const markdown = entryMarkdown(entry, url, body);
-      writes.push(writeFileEnsured(join2(outDir, pageFile(entry.path, "md")), instructions ? `${markdown}
+      writes.push(writeFileEnsured(join3(outDir, pageFile(entry.path, "md")), instructions ? `${markdown}
 ${instructions}
 ` : markdown));
       if (!entry.hidden && entry.indexable) {
@@ -6028,7 +6516,7 @@ ${instructions}
       }
     }
     fullText.set(area.indexPath, texts);
-    writes.push(writeFileEnsured(join2(outDir, agentSearchIndexPath(area.indexPath)), JSON.stringify(searchIndex)));
+    writes.push(writeFileEnsured(join3(outDir, agentSearchIndexPath(area.indexPath)), JSON.stringify(searchIndex)));
     const notFound = [
       `# ${params.notFound.title ?? "This page doesn't exist"}`,
       params.notFound.description ?? "It may have moved, or the link is wrong.",
@@ -6040,8 +6528,8 @@ ${instructions}
     ].join(`
 
 `);
-    writes.push(writeFileEnsured(join2(outDir, joinMountPath(area.indexPath, "404.md")), `${notFound}
-`), writeFileEnsured(join2(outDir, pageFile(area.indexPath, "md")), indexMarkdown(area, origin)));
+    writes.push(writeFileEnsured(join3(outDir, joinMountPath(area.indexPath, "404.md")), `${notFound}
+`), writeFileEnsured(join3(outDir, pageFile(area.indexPath, "md")), indexMarkdown(area, files)));
   }
   await Promise.all(writes);
   const scopes = [
@@ -6053,21 +6541,22 @@ ${instructions}
     const llmsPath = `${scope.prefix}/llms.txt`;
     const areaTitle = scope.prefix ? scope.areas[0]?.title : undefined;
     const name = areaTitle ? withSiteName(params.siteName, areaTitle) : params.siteName;
-    if (!await exists(join2(outDir, llmsPath))) {
-      await writeFileEnsured(join2(outDir, llmsPath), llmsTxt({
+    if (!await exists(join3(outDir, llmsPath))) {
+      await writeFileEnsured(join3(outDir, llmsPath), llmsTxt({
         name,
         siteName: params.siteName,
         description: params.siteDescription,
         areas: scope.areas,
         origin,
+        assetOrigin: params.assetOrigin,
         fullTextPath,
         searchPath: agentSearchPath(scope.prefix || "/"),
         instructions: params.instructions
       }));
     }
-    if (!await exists(join2(outDir, fullTextPath))) {
+    if (!await exists(join3(outDir, fullTextPath))) {
       const pages = scope.areas.flatMap((area) => fullText.get(area.indexPath) ?? []);
-      await writeFileEnsured(join2(outDir, fullTextPath), [
+      await writeFileEnsured(join3(outDir, fullTextPath), [
         instructions ? `# ${name}
 
 ${instructions}` : `# ${name}`,
@@ -6099,12 +6588,13 @@ var TRANSLATED_TEXT_ASSET = /\.(?:css|js|mjs)$/;
 
 // compiler/content-images.ts
 import { createHash } from "node:crypto";
-import { mkdir as mkdir2, readFile as readFile2, stat, writeFile as writeFile2 } from "node:fs/promises";
-import { basename, extname, join as join3, relative, resolve } from "node:path";
+import { copyFile, mkdir as mkdir2, readFile as readFile2, stat, writeFile as writeFile2 } from "node:fs/promises";
+import { basename, extname, join as join4, relative, resolve } from "node:path";
 
 // compiler/constants/content-images.ts
 var CONTENT_ROOT_CLASS = "mdx-content";
 var CONTENT_IMAGE_ATTRIBUTE = "data-notra-image";
+var CONTENT_IMAGE_AVATAR = "avatar";
 var CONTENT_IMAGE_EXTENSIONS = new Set([
   ".jpg",
   ".jpeg",
@@ -6117,6 +6607,7 @@ var SIZED_IMAGE_EXTENSIONS = new Set([
   ".avif"
 ]);
 var CONTENT_IMAGE_WIDTHS = [640, 960, 1280, 1920, 2560];
+var AVATAR_IMAGE_WIDTHS = [64, 128, 256];
 var CONTENT_IMAGE_WEBP = {
   lossless: { nearLossless: true, quality: 60 },
   lossy: { quality: 90, smartSubsample: true }
@@ -6161,7 +6652,7 @@ function isAnimatedPng(data) {
 
 // compiler/utils/content-image-tags.ts
 import { SAXParser } from "parse5-sax-parser";
-var attribute = (attrs, name) => attrs.find((attr) => attr.name === name)?.value;
+var attribute2 = (attrs, name) => attrs.find((attr) => attr.name === name)?.value;
 var OPTIMIZABLE_SRC = /^\/(?!\/)[^\s,?#&"'<>]+$/;
 function findContentImages(html) {
   if (!((html.includes(CONTENT_ROOT_CLASS) || html.includes(CONTENT_IMAGE_ATTRIBUTE)) && /<img[\s/>]/i.test(html))) {
@@ -6173,9 +6664,9 @@ function findContentImages(html) {
   let depth = 0;
   let bodyImages = 0;
   parser.on("startTag", (token) => {
-    const marked = token.tagName === "img" && attribute(token.attrs, CONTENT_IMAGE_ATTRIBUTE) !== undefined;
+    const marked = token.tagName === "img" && attribute2(token.attrs, CONTENT_IMAGE_ATTRIBUTE) !== undefined;
     if (rootTag === null && !marked) {
-      const classes = attribute(token.attrs, "class")?.split(/\s+/) ?? [];
+      const classes = attribute2(token.attrs, "class")?.split(/\s+/) ?? [];
       if (classes.includes(CONTENT_ROOT_CLASS) && !token.selfClosing) {
         rootTag = token.tagName;
         depth = 1;
@@ -6194,21 +6685,25 @@ function findContentImages(html) {
     if (inBody) {
       bodyImages += 1;
     }
-    const src = attribute(token.attrs, "src");
-    if (!src || !OPTIMIZABLE_SRC.test(src) || attribute(token.attrs, "srcset") !== undefined) {
+    const src = attribute2(token.attrs, "src");
+    if (!src || !OPTIMIZABLE_SRC.test(src) || attribute2(token.attrs, "srcset") !== undefined) {
       return;
     }
     const { endOffset } = token.sourceCodeLocation;
-    const hasWidth = attribute(token.attrs, "width") !== undefined;
-    const hasHeight = attribute(token.attrs, "height") !== undefined;
+    const width = attribute2(token.attrs, "width");
+    const hasWidth = width !== undefined;
+    const hasHeight = attribute2(token.attrs, "height") !== undefined;
+    const avatarWidth = attribute2(token.attrs, CONTENT_IMAGE_ATTRIBUTE) === CONTENT_IMAGE_AVATAR ? Number(width) : Number.NaN;
     images.push({
       src,
       insertAt: html[endOffset - 2] === "/" ? endOffset - 2 : endOffset - 1,
-      loading: attribute(token.attrs, "loading")?.toLowerCase(),
-      hasSizes: attribute(token.attrs, "sizes") !== undefined,
+      loading: attribute2(token.attrs, "loading")?.toLowerCase(),
+      hasSizes: attribute2(token.attrs, "sizes") !== undefined,
       hasDimensions: hasWidth && hasHeight,
       hasAnyDimension: hasWidth || hasHeight,
-      deferrable
+      hasDecoding: attribute2(token.attrs, "decoding") !== undefined,
+      deferrable: deferrable && attribute2(token.attrs, "fetchpriority")?.toLowerCase() !== "high",
+      avatarWidth: avatarWidth > 0 ? avatarWidth : null
     });
   });
   parser.on("endTag", (token) => {
@@ -6236,7 +6731,10 @@ function addedAttributes(image, info) {
   let { loading } = image;
   if (loading === undefined && image.deferrable) {
     loading = "lazy";
-    added += ' loading="lazy" decoding="async"';
+    added += ' loading="lazy"';
+    if (!image.hasDecoding) {
+      added += ' decoding="async"';
+    }
   }
   const { variants } = info;
   const original = variants?.at(-1);
@@ -6244,7 +6742,8 @@ function addedAttributes(image, info) {
     const srcset = variants.map((candidate) => `${candidate.url} ${candidate.width}w`).join(", ");
     added += ` srcset="${srcset}"`;
     if (!image.hasSizes) {
-      added += ` sizes="${contentImageSizes(loading, hasDimensions, original.width)}"`;
+      const sizes = image.avatarWidth === null ? contentImageSizes(loading, hasDimensions, original.width) : `${image.avatarWidth}px`;
+      added += ` sizes="${sizes}"`;
     }
   }
   return added;
@@ -6253,7 +6752,7 @@ function addContentImageAttributes(html, images, infoFor) {
   let result = "";
   let offset = 0;
   for (const image of [...images].sort((a, b) => a.insertAt - b.insertAt)) {
-    const info = infoFor(image.src);
+    const info = infoFor(image.src, image);
     const added = info ? addedAttributes(image, info) : "";
     if (!added) {
       continue;
@@ -6284,10 +6783,13 @@ function outputFile(outDir, src, mounts) {
   const file = resolve(outDir, `.${path}`);
   return relative(outDir, file).startsWith("..") ? null : file;
 }
+function sourceKey(src, avatar) {
+  return avatar ? `avatar:${src}` : src;
+}
 function assetsUrl(src, mounts) {
   return joinMountPath(mountOf(decodeURI(src), mounts) ?? "/", CONTENT_IMAGES_DIR);
 }
-async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
+async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, encoded, avatar) {
   const data = await readFile2(file);
   const metadata = await sharp(data).metadata();
   const width = metadata.autoOrient?.width ?? metadata.width;
@@ -6297,16 +6799,16 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
   if (!(width && CONTENT_IMAGE_EXTENSIONS.has(extname(file).toLowerCase())) || (metadata.pages ?? 1) > 1 || isAnimatedPng(data)) {
     return none;
   }
-  const widths = CONTENT_IMAGE_WIDTHS.filter((candidate) => candidate < width);
+  const widths = avatar ? AVATAR_IMAGE_WIDTHS.filter((candidate) => candidate < Math.min(width, height ?? width)) : CONTENT_IMAGE_WIDTHS.filter((candidate) => candidate < width);
   if (widths.length === 0) {
     return none;
   }
-  const hash = createHash("sha256").update(CONTENT_IMAGE_SETTINGS_VERSION).update(data).digest("hex").slice(0, 10);
+  const hash = createHash("sha256").update(CONTENT_IMAGE_SETTINGS_VERSION).update(data).digest("hex");
   const stem = basename(file, extname(file)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "image";
-  const encoding = CONTENT_IMAGE_LOSSLESS_FORMATS.has(metadata.format ?? "") ? CONTENT_IMAGE_WEBP.lossless : CONTENT_IMAGE_WEBP.lossy;
+  const encoding = !avatar && CONTENT_IMAGE_LOSSLESS_FORMATS.has(metadata.format ?? "") ? CONTENT_IMAGE_WEBP.lossless : CONTENT_IMAGE_WEBP.lossy;
   const keepProfile = Boolean(metadata.icc && CONTENT_IMAGE_RGB_SPACES.has(metadata.space ?? ""));
   const baseUrl = assetsUrl(src, mounts);
-  const directory = join3(outDir, `.${baseUrl}`);
+  const directory = join4(outDir, `.${baseUrl}`);
   await mkdir2(directory, { recursive: true });
   const candidates = [];
   for (const target of widths) {
@@ -6316,21 +6818,40 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now) {
       }
       break;
     }
-    let output;
+    const name = `${stem}-${hash.slice(0, 10)}-${target}.webp`;
+    const destination = join4(directory, name);
+    const key = `${hash}-${target}`;
+    const encode = async () => {
+      const pipeline = sharp(data).timeout({ seconds: CONTENT_IMAGE_ENCODE_TIMEOUT_SECONDS }).autoOrient().resize(avatar ? { width: target, height: target, fit: "cover" } : { width: target, withoutEnlargement: true });
+      const output = await (keepProfile ? pipeline.keepIccProfile() : pipeline).webp(encoding).toBuffer();
+      if (output.byteLength >= data.byteLength) {
+        return null;
+      }
+      await writeFile2(destination, output);
+      return destination;
+    };
     try {
-      const pipeline = sharp(data).timeout({ seconds: CONTENT_IMAGE_ENCODE_TIMEOUT_SECONDS }).autoOrient().resize({ width: target, withoutEnlargement: true });
-      output = await (keepProfile ? pipeline.keepIccProfile() : pipeline).webp(encoding).toBuffer();
+      let pending = encoded.get(key);
+      if (!pending) {
+        pending = encode().catch((error) => {
+          encoded.delete(key);
+          throw error;
+        });
+        encoded.set(key, pending);
+      }
+      const source = await pending;
+      if (!source) {
+        break;
+      }
+      if (source !== destination) {
+        await copyFile(source, destination);
+      }
     } catch (error) {
       if (candidates.length === 0) {
         throw error;
       }
       break;
     }
-    if (output.byteLength >= data.byteLength) {
-      break;
-    }
-    const name = `${stem}-${hash}-${target}.webp`;
-    await writeFile2(join3(directory, name), output);
     candidates.push({ url: `${baseUrl}/${name}`, width: target });
   }
   if (candidates.length === 0) {
@@ -6358,7 +6879,8 @@ async function optimizeContentImages(params) {
     const tags = findContentImages(html).filter((tag) => {
       const file = outputFile(params.outDir, tag.src, params.mounts);
       if (file) {
-        sources.set(tag.src, file);
+        const avatar = tag.avatarWidth !== null;
+        sources.set(sourceKey(tag.src, avatar), { src: tag.src, file, avatar });
       }
       return file !== null;
     });
@@ -6383,6 +6905,7 @@ async function optimizeContentImages(params) {
     return result;
   }
   const budget = params.budget ?? CONTENT_IMAGE_BUDGET;
+  const encoded = new Map;
   const infos = new Map;
   const failed = [];
   const queue = [...sources].slice(0, budget.maxImages);
@@ -6393,18 +6916,18 @@ async function optimizeContentImages(params) {
         skippedForBudget += 1;
         continue;
       }
-      const [src, file] = next;
+      const [key, { src, file, avatar }] = next;
       try {
         if (!(await stat(file).catch(() => null))?.isFile()) {
           continue;
         }
-        const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now);
+        const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now, encoded, avatar);
         if (made.outOfTime) {
-          infos.set(src, { variants: null, size: made.size });
+          infos.set(key, { variants: null, size: made.size });
           skippedForBudget += 1;
           continue;
         }
-        infos.set(src, { variants: made.variants, size: made.size });
+        infos.set(key, { variants: made.variants, size: made.size });
         if (made.variants) {
           result.images += 1;
           result.variants += made.created;
@@ -6417,7 +6940,7 @@ async function optimizeContentImages(params) {
   await Promise.all(Array.from({ length: budget.concurrency }, worker));
   for (const [urlPath, tags] of tagsByPage) {
     const html = params.pageHtml.get(urlPath) ?? "";
-    const updated = addContentImageAttributes(html, tags, (src) => infos.get(src) ?? null);
+    const updated = addContentImageAttributes(html, tags, (src, tag) => infos.get(sourceKey(src, tag.avatarWidth !== null)) ?? null);
     if (updated !== html) {
       result.pages.set(urlPath, updated);
     }
@@ -6444,7 +6967,7 @@ async function optimizeContentImages(params) {
 
 // compiler/local-favicons.ts
 import { mkdir as mkdir3, writeFile as writeFile3 } from "node:fs/promises";
-import { dirname as dirname2, join as join4 } from "node:path";
+import { dirname as dirname2, join as join5 } from "node:path";
 
 // ../../packages/utils/src/constants/favicon.ts
 var FAVICON_DOMAIN_OVERRIDES = {
@@ -6499,7 +7022,7 @@ async function fallbackIcon() {
 async function writeLocalFavicons(params) {
   const icon = await fetchFavicon(params.host, params.fetch ?? fetch) ?? await fallbackIcon();
   await Promise.all(params.mounts.map(async (mount) => {
-    const file = join4(params.outDir, joinMountPath(mount, `${SITE_FAVICON_DIR}/${params.host}`));
+    const file = join5(params.outDir, joinMountPath(mount, `${SITE_FAVICON_DIR}/${params.host}`));
     await mkdir3(dirname2(file), { recursive: true });
     await writeFile3(file, icon);
   }));
@@ -6508,7 +7031,7 @@ async function writeLocalFavicons(params) {
 // compiler/og-images.ts
 import { readFile as readFile3 } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { extname as extname2, join as join5 } from "node:path";
+import { extname as extname2, join as join6 } from "node:path";
 
 // ../../packages/sites-og/src/constants/og-images.ts
 var OG_IMAGE_WIDTH = 1200;
@@ -6517,7 +7040,8 @@ var OG_FONT_SUBSETS = [
   "latin",
   "latin-ext",
   "cyrillic",
-  "greek"
+  "greek",
+  "vietnamese"
 ];
 var OG_FONT_WEIGHTS = [400, 500, 600, 700];
 var OG_FONT_FILES = OG_FONT_SUBSETS.flatMap((subset) => OG_FONT_WEIGHTS.map((weight) => ({
@@ -6691,6 +7215,7 @@ import { jsxDEV as jsxDEV2 } from "react/jsx-dev-runtime";
 function OgAuthorCard(content) {
   const colors = OG_THEME[content.appearance];
   const { author } = content;
+  const framed = content.framed && content.background;
   return /* @__PURE__ */ jsxDEV2("div", {
     style: {
       width: OG_IMAGE_WIDTH,
@@ -6698,7 +7223,7 @@ function OgAuthorCard(content) {
       display: "flex",
       flexDirection: "column",
       position: "relative",
-      padding: 80,
+      padding: framed ? "48px 80px 112px" : 80,
       backgroundColor: colors.background,
       color: colors.text,
       fontFamily: content.fontFamily ?? OG_FONT_FAMILY
@@ -6706,7 +7231,7 @@ function OgAuthorCard(content) {
     children: [
       content.background ? /* @__PURE__ */ jsxDEV2("img", {
         alt: "",
-        height: OG_IMAGE_HEIGHT / 2,
+        height: framed ? OG_IMAGE_HEIGHT : OG_IMAGE_HEIGHT / 2,
         src: content.background,
         style: { position: "absolute", bottom: 0, left: 0 },
         width: OG_IMAGE_WIDTH
@@ -6719,7 +7244,7 @@ function OgAuthorCard(content) {
           height: OG_AUTHOR_LOGO_SIZE
         },
         children: [
-          content.logo ? /* @__PURE__ */ jsxDEV2("img", {
+          content.logo && !framed ? /* @__PURE__ */ jsxDEV2("img", {
             alt: "",
             height: OG_AUTHOR_LOGO_SIZE,
             src: content.logo,
@@ -6811,7 +7336,7 @@ function OgAuthorCard(content) {
               fontSize: 20,
               fontWeight: 600
             },
-            children: content.domain
+            children: framed ? null : content.domain
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this)
@@ -6875,7 +7400,8 @@ function OgCard(content) {
           fontWeight: 700,
           lineHeight: 1.12,
           letterSpacing: "-0.025em",
-          lineClamp: 3
+          lineClamp: 3,
+          wordBreak: "break-word"
         },
         children: content.title
       }, undefined, false, undefined, this),
@@ -6953,6 +7479,7 @@ function ogEntryCard({
   if (layout === "author") {
     return OgAuthorCard({
       ...style,
+      framed: config.thumbnails.framed,
       label: label ?? areaTitle,
       title: entry.title,
       author: authorWithFallback(entry.authors[0], style.logo)
@@ -6985,7 +7512,12 @@ function ogAreaCard({
     });
   }
   if (layout === "author") {
-    return OgAuthorCard({ ...style, label: category, title });
+    return OgAuthorCard({
+      ...style,
+      framed: config.thumbnails.framed,
+      label: category,
+      title
+    });
   }
   return OgCard({
     ...style,
@@ -7093,7 +7625,7 @@ async function loadBackground(params) {
       }
     };
   }
-  const bytes = await readFile3(join5(params.workDir, "site", "public", normalized));
+  const bytes = await readFile3(join6(params.workDir, "site", "public", normalized));
   return { dataUri: `data:${mimeType};base64,${bytes.toString("base64")}` };
 }
 async function publicImage(params, path) {
@@ -7105,7 +7637,7 @@ async function publicImage(params, path) {
   if (!(mimeType && params.publicFiles.includes(normalized))) {
     return;
   }
-  const bytes = await readFile3(join5(params.workDir, "site", "public", normalized));
+  const bytes = await readFile3(join6(params.workDir, "site", "public", normalized));
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
 async function resolveAuthor(params, authors, ref) {
@@ -7144,11 +7676,11 @@ async function loadCustomFont(params) {
   if (!(isOgFontPath(normalized) && params.publicFiles.includes(normalized))) {
     return warning("is not a TTF, OTF or WOFF file in public/");
   }
-  const font = await loadOgCustomFont(await readFile3(join5(params.workDir, "site", "public", normalized)));
+  const font = await loadOgCustomFont(await readFile3(join6(params.workDir, "site", "public", normalized)));
   return font ? { font } : warning("couldn't be read as a font");
 }
 async function writeCard(params, card, fonts, urlPath) {
-  await writeFileEnsured(join5(params.workDir, "site", "public", urlPath), await renderOgPng(card, fonts));
+  await writeFileEnsured(join6(params.workDir, "site", "public", urlPath), await renderOgPng(card, fonts));
 }
 async function writeOgImages(params) {
   const started = Date.now();
@@ -7206,7 +7738,7 @@ async function writeOgImages(params) {
       }))
     ];
     await Promise.all(entryCards.map(async ({ entry, segment, config: cardConfig }) => {
-      const source = await readFile3(join5(params.workDir, "entries", `${segment}${entry.area}`, `${entry.slug}.${entry.format}`), "utf8");
+      const source = await readFile3(join6(params.workDir, "entries", `${segment}${entry.area}`, `${entry.slug}.${entry.format}`), "utf8");
       const { data } = parseEntryFrontmatter(entry.path, entry.area, source);
       const ownImage = data?.image && isShareableImage(data.image);
       if (!data || ownImage || data.draft && !params.includeDrafts) {
@@ -7232,7 +7764,7 @@ async function writeOgImages(params) {
     }));
   }
   const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
-  await writeFileEnsured(join5(params.workDir, OG_MANIFEST_FILE), `${JSON.stringify(sorted, null, 2)}
+  await writeFileEnsured(join6(params.workDir, OG_MANIFEST_FILE), `${JSON.stringify(sorted, null, 2)}
 `);
   return { manifest: sorted, diagnostics, durationMs: Date.now() - started };
 }
@@ -7240,19 +7772,19 @@ async function writeOgImages(params) {
 // compiler/prepare.ts
 import { createHash as createHash3 } from "node:crypto";
 import { cp as cp2, mkdir as mkdir5, readFile as readFile6, rm as rm2, stat as stat2 } from "node:fs/promises";
-import { dirname as dirname4, join as join10, sep } from "node:path";
+import { dirname as dirname4, join as join11, sep } from "node:path";
 
 // compiler/collect.ts
 import { constants } from "node:fs";
 import { lstat, open, opendir } from "node:fs/promises";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 async function collectSiteSource(siteRoot) {
   const files = [];
   const diagnostics = [];
   let totalBytes = 0;
   let ignoreContent = null;
   try {
-    const file = await open(join6(siteRoot, SITE_IGNORE_FILENAME), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const file = await open(join7(siteRoot, SITE_IGNORE_FILENAME), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stats = await file.stat();
       if (!stats.isFile() || stats.size > SITE_IGNORE_MAX_BYTES) {
@@ -7290,11 +7822,11 @@ async function collectSiteSource(siteRoot) {
           severity: "warning",
           file: relativePath,
           code: "unsafe_filename",
-          message: "Skipped: file names may only use letters, digits, spaces and ._-@()+"
+          message: "Skipped: file names may only use ASCII letters (a-z, A-Z), digits, spaces and ._-@()+, so rename accented or non-Latin characters"
         }
       };
     }
-    const stats = await lstat(join6(siteRoot, relativePath));
+    const stats = await lstat(join7(siteRoot, relativePath));
     if (isIgnored(stats.isDirectory() ? `${relativePath}/` : relativePath)) {
       return { kind: "skip" };
     }
@@ -7332,7 +7864,7 @@ async function collectSiteSource(siteRoot) {
   let stopped = false;
   while (directories.length > 0 && !stopped) {
     const relativeDir = directories.pop() ?? "";
-    const directory = await opendir(join6(siteRoot, relativeDir));
+    const directory = await opendir(join7(siteRoot, relativeDir));
     for await (const entry of directory) {
       const relativePath = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
       const result = await inspect(relativePath);
@@ -7377,7 +7909,7 @@ async function collectSiteSource(siteRoot) {
 // compiler/utils/font-fallbacks.ts
 import { createHash as createHash2 } from "node:crypto";
 import { readFile as readFile4 } from "node:fs/promises";
-import { dirname as dirname3, join as join7 } from "node:path";
+import { dirname as dirname3, join as join8 } from "node:path";
 import { fromBuffer } from "@capsizecss/unpack";
 
 // src/constants/theme.ts
@@ -7506,14 +8038,14 @@ async function roleFontFile(role, params) {
     if (!params.publicFiles.has(path)) {
       throw new Error(`${face.source} is not a file in public/`);
     }
-    return join7(params.siteRoot, "public", path);
+    return join8(params.siteRoot, "public", path);
   }
   if (role.faces.some((item) => item.source) || !params.stylesheet) {
     return;
   }
-  const stylesheet = join7(params.workDir, "site", "public", params.stylesheet);
+  const stylesheet = join8(params.workDir, "site", "public", params.stylesheet);
   const file = googleFontFile(await readFile4(stylesheet, "utf8"), role.family, role.weight);
-  return file?.startsWith("./") ? join7(dirname3(stylesheet), file.slice(2)) : undefined;
+  return file?.startsWith("./") ? join8(dirname3(stylesheet), file.slice(2)) : undefined;
 }
 async function siteFontFallbacks(config, params) {
   const result = { fallbacks: [], diagnostics: [] };
@@ -7542,7 +8074,7 @@ async function siteFontFallbacks(config, params) {
 
 // compiler/utils/site-fonts.ts
 import { cp, mkdir as mkdir4, mkdtemp, readdir as readdir2, rename, rm } from "node:fs/promises";
-import { join as join8 } from "node:path";
+import { join as join9 } from "node:path";
 
 // ../../packages/sites-core/src/constants/fonts.ts
 var GOOGLE_FONTS_CSS_URL = "https://fonts.googleapis.com/css2";
@@ -7573,12 +8105,6 @@ var FONT_WEIGHT_RANGES = [
 var FONT_COMMON_WEIGHTS = [300, 400, 500, 600, 700];
 var DEFAULT_HEADING_WEIGHT = 600;
 var FONT_CACHE_DIR = "font-cache";
-
-// ../../packages/sites-core/src/utils/hash.ts
-async function sha256Hex(data) {
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 // ../../packages/sites-core/src/utils/site-fonts.ts
 var encoder = new TextEncoder;
@@ -7818,15 +8344,15 @@ async function prepareSiteFonts(config, workDir) {
     if (!plan) {
       return { publicFiles: [], diagnostics: [] };
     }
-    const cacheRoot = join8(workDir, FONT_CACHE_DIR);
-    const cacheDir = join8(cacheRoot, plan.key);
+    const cacheRoot = join9(workDir, FONT_CACHE_DIR);
+    const cacheDir = join9(cacheRoot, plan.key);
     const publicPath = `/${SITE_ASSETS_DIR}/fonts/${plan.key}`;
-    publicDir = join8(workDir, "site", "public", publicPath);
+    publicDir = join9(workDir, "site", "public", publicPath);
     if (!await exists(cacheDir)) {
       await mkdir4(cacheRoot, { recursive: true });
-      stagingDir = await mkdtemp(join8(cacheRoot, "batch-"));
+      stagingDir = await mkdtemp(join9(cacheRoot, "batch-"));
       for (const file of await downloadSiteFonts(plan)) {
-        await writeFileEnsured(join8(stagingDir, file.name), file.data);
+        await writeFileEnsured(join9(stagingDir, file.name), file.data);
       }
       await rename(stagingDir, cacheDir);
       stagingDir = undefined;
@@ -7860,7 +8386,7 @@ async function prepareSiteFonts(config, workDir) {
 
 // compiler/utils/translations.ts
 import { readFile as readFile5 } from "node:fs/promises";
-import { join as join9 } from "node:path";
+import { join as join10 } from "node:path";
 
 // src/utils/dates.ts
 function isoDate(date) {
@@ -7936,7 +8462,7 @@ function translationMountConflicts(units, mounts) {
 }
 async function listedSiteAreas(workDir, entries) {
   const listed = await Promise.all(entries.map(async (entry) => {
-    const source = await readFile5(join9(workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), "utf8").catch(() => "");
+    const source = await readFile5(join10(workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), "utf8").catch(() => "");
     const { data } = parseEntryFrontmatter(entry.path, entry.area, source);
     return data && !data.hidden ? entry.area : null;
   }));
@@ -7949,7 +8475,7 @@ async function readSiteFiles(siteRoot) {
   if (hasErrors(collected.diagnostics)) {
     return { collected, files: new Map };
   }
-  const texts = await Promise.all(collected.files.map((file) => isTextSourceFile(file.path) ? readFile6(join10(siteRoot, file.path), "utf8") : null));
+  const texts = await Promise.all(collected.files.map((file) => isTextSourceFile(file.path) ? readFile6(join11(siteRoot, file.path), "utf8") : null));
   const files = new Map(collected.files.map((file, index) => [file.path, texts[index] ?? null]));
   if (collected.ignoreContent !== null) {
     files.set(SITE_IGNORE_FILENAME, collected.ignoreContent);
@@ -7988,19 +8514,19 @@ async function prepareSite(params) {
     };
   }
   if (params.incremental) {
-    const siteDir = join10(params.workDir, "site");
-    const entriesDir = join10(params.workDir, "entries");
+    const siteDir = join11(params.workDir, "site");
+    const entriesDir = join11(params.workDir, "entries");
     const expected = new Set([
-      ...collected.files.map((file) => join10(siteDir, file.path)),
-      ...[...validation.outputs.keys()].map((path) => join10(siteDir, path)),
-      ...validation.entries.map((entry) => join10(entriesDir, entry.area, `${entry.slug}.${entry.format}`)),
-      ...validation.translations.map((translation) => join10(entriesDir, translationEntryPath(translation)))
+      ...collected.files.map((file) => join11(siteDir, file.path)),
+      ...[...validation.outputs.keys()].map((path) => join11(siteDir, path)),
+      ...validation.entries.map((entry) => join11(entriesDir, entry.area, `${entry.slug}.${entry.format}`)),
+      ...validation.translations.map((translation) => join11(entriesDir, translationEntryPath(translation)))
     ]);
     const staged = [
       ...await listFiles(siteDir).catch(() => []),
       ...await listFiles(entriesDir).catch(() => [])
     ];
-    const generated = `${join10(siteDir, "public", "_notra")}${sep}`;
+    const generated = `${join11(siteDir, "public", "_notra")}${sep}`;
     await Promise.all(staged.filter((path) => !expected.has(path) && !path.startsWith(generated)).map((path) => rm2(path, { force: true })));
     await Promise.all([...expected].map(async (path) => {
       const existing = await stat2(path).catch(() => null);
@@ -8009,48 +8535,48 @@ async function prepareSite(params) {
       }
     }));
   } else {
-    await rm2(join10(params.workDir, "site"), { recursive: true, force: true });
-    await rm2(join10(params.workDir, "entries"), { recursive: true, force: true });
+    await rm2(join11(params.workDir, "site"), { recursive: true, force: true });
+    await rm2(join11(params.workDir, "entries"), { recursive: true, force: true });
   }
   const languageDirs = [
     "",
     ...validation.config.translations.map((language) => language.toLowerCase())
   ];
-  await Promise.all(languageDirs.flatMap((segment) => SITE_AREAS.map((area) => mkdir5(join10(params.workDir, "entries", segment, area), {
+  await Promise.all(languageDirs.flatMap((segment) => SITE_AREAS.map((area) => mkdir5(join11(params.workDir, "entries", segment, area), {
     recursive: true
   }))));
   await Promise.all(collected.files.map(async (file) => {
-    const target = join10(params.workDir, "site", file.path);
+    const target = join11(params.workDir, "site", file.path);
     const transformed = validation.outputs.get(file.path);
     if (transformed !== undefined) {
       await writeFileEnsured(target, transformed);
       return;
     }
     if (params.incremental) {
-      await writeFileEnsured(target, await readFile6(join10(params.siteRoot, file.path)));
+      await writeFileEnsured(target, await readFile6(join11(params.siteRoot, file.path)));
     } else {
       await mkdir5(dirname4(target), { recursive: true });
-      await cp2(join10(params.siteRoot, file.path), target);
+      await cp2(join11(params.siteRoot, file.path), target);
     }
   }));
-  await Promise.all([...validation.outputs].filter(([path]) => !files.has(path)).map(([path, source]) => writeFileEnsured(join10(params.workDir, "site", path), source)));
-  const customCss = collected.files.filter((file) => isSiteStylesheet(file.path)).map((file) => `@import ${JSON.stringify(join10(params.workDir, "site", file.path))};`).join(`
+  await Promise.all([...validation.outputs].filter(([path]) => !files.has(path)).map(([path, source]) => writeFileEnsured(join11(params.workDir, "site", path), source)));
+  const customCss = collected.files.filter((file) => isSiteStylesheet(file.path)).map((file) => `@import ${JSON.stringify(join11(params.workDir, "site", file.path))};`).join(`
 `);
-  await writeFileEnsured(join10(params.workDir, "custom.css"), `${customCss}
+  await writeFileEnsured(join11(params.workDir, "custom.css"), `${customCss}
 `);
-  await mkdir5(join10(params.workDir, "site", "public", SITE_ASSETS_DIR), {
+  await mkdir5(join11(params.workDir, "site", "public", SITE_ASSETS_DIR), {
     recursive: true
   });
   const customScripts = await Promise.all(sortCustomScriptPaths(collected.files.map((file) => file.path)).map(async (path) => {
-    const source = await readFile6(join10(params.siteRoot, path));
+    const source = await readFile6(join11(params.siteRoot, path));
     const name = path.replace(/\.js$/i, "").replace(/[^A-Za-z0-9_-]+/g, "-");
     const fileName = `custom-${name}.${createHash3("sha256").update(source).digest("hex").slice(0, 10)}.js`;
-    await writeFileEnsured(join10(params.workDir, "site", "public", SITE_ASSETS_DIR, fileName), source);
+    await writeFileEnsured(join11(params.workDir, "site", "public", SITE_ASSETS_DIR, fileName), source);
     return { path, fileName };
   }));
   await Promise.all([
-    ...validation.entries.map((entry) => writeFileEnsured(join10(params.workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), validation.outputs.get(entry.path) ?? files.get(entry.path) ?? "")),
-    ...validation.translations.map((translation) => writeFileEnsured(join10(params.workDir, "entries", translationEntryPath(translation)), validation.outputs.get(translation.path) ?? ""))
+    ...validation.entries.map((entry) => writeFileEnsured(join11(params.workDir, "entries", entry.area, `${entry.slug}.${entry.format}`), validation.outputs.get(entry.path) ?? files.get(entry.path) ?? "")),
+    ...validation.translations.map((translation) => writeFileEnsured(join11(params.workDir, "entries", translationEntryPath(translation)), validation.outputs.get(translation.path) ?? ""))
   ]);
   const fonts = await prepareSiteFonts(validation.config, params.workDir);
   const fallbacks = await siteFontFallbacks(validation.config, {
@@ -8091,6 +8617,154 @@ function createAstroLogFilter() {
     return true;
   }).join(`
 `);
+}
+
+// compiler/utils/changelog-ids.ts
+import { SAXParser as SAXParser2 } from "parse5-sax-parser";
+
+// compiler/constants/changelog-ids.ts
+var CHANGELOG_ENTRY_ATTRIBUTE = "data-changelog-entry";
+var ID_REFERENCE_ATTRIBUTES = [
+  "aria-activedescendant",
+  "aria-controls",
+  "aria-describedby",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
+  "aria-labelledby",
+  "aria-owns",
+  "for"
+];
+var FRAGMENT_DIRECTIVE2 = ":~:";
+
+// compiler/utils/changelog-ids.ts
+var attributeLocation = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+var escapeAttribute = (value) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+var decodeFragment2 = (fragment) => {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+};
+var renamedFragment = (href, renamed) => {
+  const directiveAt = href.indexOf(FRAGMENT_DIRECTIVE2);
+  const fragment = directiveAt === -1 ? href.slice(1) : href.slice(1, directiveAt);
+  const target = renamed.get(decodeFragment2(fragment));
+  return target && `#${encodeURIComponent(target)}${directiveAt === -1 ? "" : href.slice(directiveAt)}`;
+};
+function scopeChangelogIds(html) {
+  if (!html.includes(CHANGELOG_ENTRY_ATTRIBUTE)) {
+    return html;
+  }
+  const parser = new SAXParser2({ sourceCodeLocationInfo: true });
+  const bodies = [];
+  const outside = new Set;
+  let current = null;
+  let depth = 0;
+  parser.on("startTag", (token) => {
+    const location = token.sourceCodeLocation;
+    if (!current) {
+      const entry = token.attrs.find(({ name }) => name === CHANGELOG_ENTRY_ATTRIBUTE);
+      if (entry && token.tagName === "div" && !token.selfClosing) {
+        current = { anchor: entry.value, ids: [], references: [] };
+        bodies.push(current);
+        depth = 1;
+        return;
+      }
+      for (const { name, value } of token.attrs) {
+        if (name === "id") {
+          outside.add(value);
+        }
+      }
+      return;
+    }
+    if (token.tagName === "div" && !token.selfClosing) {
+      depth += 1;
+    }
+    if (!location) {
+      return;
+    }
+    for (const { name, value } of token.attrs) {
+      const at = attributeLocation(location, name);
+      if (!at) {
+        continue;
+      }
+      if (name === "id") {
+        current.ids.push({ ...at, name, value });
+      } else if (name === "href" && value.startsWith("#") || ID_REFERENCE_ATTRIBUTES.includes(name)) {
+        current.references.push({ ...at, name, value });
+      }
+    }
+  });
+  parser.on("endTag", (token) => {
+    if (current && token.tagName === "div") {
+      depth -= 1;
+      if (depth === 0) {
+        current = null;
+      }
+    }
+  });
+  parser.end(html);
+  const original = new Set(outside);
+  for (const body of bodies) {
+    for (const { value } of body.ids) {
+      original.add(value);
+    }
+  }
+  const seen = new Set(outside);
+  const edits = [];
+  for (const body of bodies) {
+    const own = new Set(body.ids.map(({ value }) => value));
+    const renamed = new Map;
+    for (const id of own) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        continue;
+      }
+      const base = `${body.anchor}-${id}`;
+      let next = base;
+      for (let n = 2;seen.has(next) || original.has(next); n += 1) {
+        next = `${base}-${String(n)}`;
+      }
+      renamed.set(id, next);
+      seen.add(next);
+    }
+    if (renamed.size === 0) {
+      continue;
+    }
+    for (const attribute of body.ids) {
+      const next = renamed.get(attribute.value);
+      if (next) {
+        edits.push({
+          startOffset: attribute.startOffset,
+          endOffset: attribute.endOffset,
+          replacement: `id="${escapeAttribute(next)}"`
+        });
+      }
+    }
+    for (const attribute of body.references) {
+      const value = attribute.name === "href" ? renamedFragment(attribute.value, renamed) : attribute.value.split(/\s+/).map((id) => renamed.get(id) ?? id).join(" ");
+      if (value && value !== attribute.value) {
+        edits.push({
+          startOffset: attribute.startOffset,
+          endOffset: attribute.endOffset,
+          replacement: `${attribute.name}="${escapeAttribute(value)}"`
+        });
+      }
+    }
+  }
+  if (edits.length === 0) {
+    return html;
+  }
+  edits.sort((a, b) => a.startOffset - b.startOffset);
+  let result = "";
+  let offset = 0;
+  for (const edit of edits) {
+    result += html.slice(offset, edit.startOffset) + edit.replacement;
+    offset = edit.endOffset;
+  }
+  return result + html.slice(offset);
 }
 
 // ../../packages/sites-core/src/constants/hosts.ts
@@ -8301,6 +8975,49 @@ function consentDiagnostics(config, customScripts, publicOrigin, hostingDomain) 
   return diagnostics;
 }
 
+// compiler/utils/entry-inventory.ts
+function item(page, fields) {
+  return {
+    ...fields,
+    path: page.path,
+    title: page.title,
+    date: page.date,
+    hidden: page.hidden === true,
+    indexable: page.indexable
+  };
+}
+function entryInventory(params) {
+  const pages = new Map([...params.areas, ...params.translatedAreas].flatMap((area) => area.entries.filter((page) => !matchRedirect(params.redirects, page.path)).map((page) => [page.path, page])));
+  const items = [];
+  for (const entry of params.entries) {
+    const mount = params.mounts[entry.area];
+    const page = mount ? pages.get(joinMountPath(mount, entry.slug)) : null;
+    if (page) {
+      items.push({
+        ...item(page, {
+          area: entry.area,
+          locale: params.language,
+          sourcePath: entry.path
+        }),
+        ...page.notraId ? { notraId: page.notraId } : {}
+      });
+    }
+  }
+  for (const translation of params.translations) {
+    const mount = params.mounts[translation.area];
+    const page = mount ? pages.get(joinMountPath(mount, `${translation.segment}/${translation.slug}`)) : null;
+    if (mount && page) {
+      items.push(item(page, {
+        area: translation.area,
+        locale: translation.language,
+        sourcePath: translation.path,
+        translationOf: joinMountPath(mount, translation.slug)
+      }));
+    }
+  }
+  return items;
+}
+
 // compiler/utils/head-scripts.ts
 function siteHeadScripts(config, mount, customScripts, analytics, hostingDomain) {
   const gated = config.integrations.c15t?.scripts ?? {};
@@ -8315,7 +9032,7 @@ function siteHeadScripts(config, mount, customScripts, analytics, hostingDomain)
 }
 
 // compiler/utils/html-ids.ts
-import { SAXParser as SAXParser2 } from "parse5-sax-parser";
+import { SAXParser as SAXParser3 } from "parse5-sax-parser";
 
 // compiler/constants/html-ids.ts
 var CLIENT_ONLY_ISLAND = 'client="only"';
@@ -8326,7 +9043,7 @@ function htmlIds(html) {
     return null;
   }
   const ids = new Set;
-  const parser = new SAXParser2;
+  const parser = new SAXParser3;
   let templates = 0;
   parser.on("startTag", (token) => {
     if (templates === 0) {
@@ -8350,20 +9067,20 @@ function htmlIds(html) {
 }
 
 // compiler/utils/img-alt.ts
-import { SAXParser as SAXParser3 } from "parse5-sax-parser";
-var attributeLocation = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+import { SAXParser as SAXParser4 } from "parse5-sax-parser";
+var attributeLocation2 = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
 function quoteImageAlts(html) {
   if (!/<img[\s/>]/i.test(html)) {
     return html;
   }
-  const parser = new SAXParser3({ sourceCodeLocationInfo: true });
+  const parser = new SAXParser4({ sourceCodeLocationInfo: true });
   const edits = [];
   parser.on("startTag", (token) => {
     const location = token.sourceCodeLocation;
     if (token.tagName !== "img" || !location) {
       return;
     }
-    const alt = attributeLocation(location, "alt");
+    const alt = attributeLocation2(location, "alt");
     if (!alt) {
       const at = location.startOffset + "<img".length;
       edits.push({ startOffset: at, endOffset: at, replacement: ' alt=""' });
@@ -8423,12 +9140,12 @@ function inlineScriptHashes(html) {
 }
 
 // compiler/utils/nested-links.ts
-import { SAXParser as SAXParser4 } from "parse5-sax-parser";
+import { SAXParser as SAXParser5 } from "parse5-sax-parser";
 function unnestLinks(html) {
   if (!/<a(?:\s|\/|>)/i.test(html)) {
     return html;
   }
-  const parser = new SAXParser4({ sourceCodeLocationInfo: true });
+  const parser = new SAXParser5({ sourceCodeLocationInfo: true });
   const dropped = [];
   const edits = [];
   parser.on("startTag", (token) => {
@@ -8456,8 +9173,23 @@ function unnestLinks(html) {
   return result + html.slice(offset);
 }
 
+// compiler/utils/og-image-area.ts
+function ogImageArea(relativePath) {
+  if (!relativePath.startsWith(`${OG_IMAGES_DIR}/`)) {
+    return null;
+  }
+  for (const part of relativePath.slice(OG_IMAGES_DIR.length + 1).split("/")) {
+    const name = part.replace(/\.png$/, "");
+    const area = SITE_AREAS.find((candidate) => candidate === name);
+    if (area) {
+      return area;
+    }
+  }
+  return null;
+}
+
 // compiler/utils/page-title.ts
-import { SAXParser as SAXParser5 } from "parse5-sax-parser";
+import { SAXParser as SAXParser6 } from "parse5-sax-parser";
 
 // compiler/constants/page-title.ts
 var PAGE_TITLE_ID = "page-title";
@@ -8468,7 +9200,7 @@ function demoteThemeTitle(html) {
   if (!html.includes(`id="${PAGE_TITLE_ID}"`) || !CUSTOM_REGION_ATTRIBUTES.some((name) => html.includes(name))) {
     return html;
   }
-  const parser = new SAXParser5({ sourceCodeLocationInfo: true });
+  const parser = new SAXParser6({ sourceCodeLocationInfo: true });
   const edits = [];
   let customDepth = 0;
   let templateDepth = 0;
@@ -8619,7 +9351,7 @@ async function lockWorkDir(lockPath) {
 
 // compiler/build.ts
 function astroBin(toolchainRoot) {
-  const require2 = createRequire2(join11(toolchainRoot, "package.json"));
+  const require2 = createRequire2(join12(toolchainRoot, "package.json"));
   const packageJsonPath = require2.resolve("astro/package.json");
   const packageJson = require2(packageJsonPath);
   const bin = typeof packageJson.bin === "string" ? packageJson.bin : packageJson.bin.astro;
@@ -8668,7 +9400,7 @@ async function buildSite(options) {
   if (options.workDir) {
     return buildInWorkDir(options, options.workDir);
   }
-  const workDir = join11(options.toolchainRoot, ".notra", "work");
+  const workDir = join12(options.toolchainRoot, ".notra", "work");
   const unlock = await lockWorkDir(`${workDir}.lock`);
   try {
     return await buildInWorkDir(options, workDir);
@@ -8689,6 +9421,7 @@ async function buildInWorkDir(options, workDir) {
   ];
   const config = prepared.validation.config;
   const publicOrigin = new URL(options.target.publicOrigin).origin;
+  const assetOrigin = options.target.assetOrigin ? new URL(options.target.assetOrigin).origin : publicOrigin;
   const { hostingDomain } = options.target;
   if (config) {
     diagnostics.push(...consentDiagnostics(config, prepared.customScripts, publicOrigin, hostingDomain));
@@ -8719,8 +9452,8 @@ async function buildInWorkDir(options, workDir) {
 `);
   }
   const publicFileList = [...prepared.publicFiles, ...ogImagePaths];
-  await rm4(join11(workDir, "out"), { recursive: true, force: true });
-  await rm4(join11(workDir, "cache"), { recursive: true, force: true });
+  await rm4(join12(workDir, "out"), { recursive: true, force: true });
+  await rm4(join12(workDir, "cache"), { recursive: true, force: true });
   await rm4(options.outDir, { recursive: true, force: true });
   await mkdir7(options.outDir, { recursive: true });
   const publicFiles = new Set(publicFileList);
@@ -8735,7 +9468,7 @@ async function buildInWorkDir(options, workDir) {
     const assetMount = segment ? mounts[area] ?? mount : mount;
     const label = segment ? `${area} in ${unit.language}` : area;
     const unitConsent = segment ? siteConsent(unitConfig, prepared.customScripts, options.target.analytics, false, publicOrigin, hostingDomain) : consent;
-    const paramsPath = join11(workDir, `params.${segment ? `${area}.${segment}` : area}.json`);
+    const paramsPath = join12(workDir, `params.${segment ? `${area}.${segment}` : area}.json`);
     await writeBuildParams(paramsPath, {
       area,
       mount,
@@ -8746,6 +9479,7 @@ async function buildInWorkDir(options, workDir) {
       } : {},
       translations,
       publicOrigin,
+      ...assetOrigin === publicOrigin ? {} : { assetOrigin },
       hostingDomain,
       websiteHost: options.target.websiteHost,
       siteId: options.target.siteId,
@@ -8781,7 +9515,7 @@ ${log.trim().split(`
       });
       return failedBuild(diagnostics, areas);
     }
-    const areaOut = join11(workDir, "out", segment ? `${area}.${segment}` : area);
+    const areaOut = join12(workDir, "out", segment ? `${area}.${segment}` : area);
     for (const file of await listFiles(areaOut)) {
       const relativePath = relative2(areaOut, file).split("\\").join("/");
       if (relativePath === AREA_PAGES_FILE) {
@@ -8789,6 +9523,10 @@ ${log.trim().split(`
         continue;
       }
       if (segment && publicFiles.has(`/${relativePath}`)) {
+        continue;
+      }
+      const ogArea = ogImageArea(relativePath);
+      if (ogArea && ogArea !== area) {
         continue;
       }
       const urlPath = joinMountPath(mount, relativePath);
@@ -8801,10 +9539,10 @@ ${log.trim().split(`
         });
         continue;
       }
-      const target = join11(options.outDir, urlPath);
+      const target = join12(options.outDir, urlPath);
       await mkdir7(dirname6(target), { recursive: true });
       if (file.endsWith(".html")) {
-        const html = rewritePublicAssetUrls(retargetPublicUrls(demoteThemeTitle(quoteImageAlts(unnestLinks(await readFile8(file, "utf8")))), mount, assetMount, publicFiles), assetMount, publicFiles);
+        const html = rewritePublicAssetUrls(retargetPublicUrls(demoteThemeTitle(scopeChangelogIds(quoteImageAlts(unnestLinks(await readFile8(file, "utf8"))))), mount, assetMount, publicFiles), assetMount, publicFiles);
         pageHtml.set(urlPath, html);
         await writeFile5(target, html);
       } else if (segment && TRANSLATED_TEXT_ASSET.test(file)) {
@@ -8818,7 +9556,7 @@ ${log.trim().split(`
 `);
       continue;
     }
-    const probePath = join11(options.outDir, mount, "_notra", "probe.txt");
+    const probePath = join12(options.outDir, mount, "_notra", "probe.txt");
     await mkdir7(dirname6(probePath), { recursive: true });
     await writeFile5(probePath, `notra-site=${options.target.siteId}
 area=${area}
@@ -8833,7 +9571,7 @@ area=${area}
   diagnostics.push(...contentImages.diagnostics);
   for (const [urlPath, html] of contentImages.pages) {
     pageHtml.set(urlPath, html);
-    await writeFile5(join11(options.outDir, urlPath), html);
+    await writeFile5(join12(options.outDir, urlPath), html);
   }
   if (contentImages.images > 0) {
     process.stderr.write(`Made ${contentImages.variants} smaller copies of ${contentImages.images} ${contentImages.images === 1 ? "image" : "images"} in ${contentImages.durationMs} ms
@@ -8856,9 +9594,13 @@ area=${area}
       host
     })));
   }
+  const builtFiles = await listFiles(options.outDir);
+  const builtPaths = new Set(builtFiles.map((file) => `/${relative2(options.outDir, file).split("\\").join("/")}`));
   await writeAgentFiles({
     outDir: options.outDir,
     origin: publicOrigin,
+    ...assetOrigin === publicOrigin ? {} : { assetOrigin },
+    outputFiles: builtPaths,
     siteName: config.name,
     siteDescription: config.description,
     areas: areaPages,
@@ -8867,6 +9609,27 @@ area=${area}
     instructions: normalizeAgentInstructions(config.markdown.instructions),
     notFound: config.errors[404]
   });
+  if (options.target.headless) {
+    const slugErrors = contentSlugDiagnostics([
+      ...areaPages,
+      ...translatedAreaPages
+    ]);
+    if (slugErrors.length > 0) {
+      return failedBuild([...diagnostics, ...slugErrors], areas);
+    }
+    await writeContentFiles({
+      outDir: options.outDir,
+      publicOrigin,
+      assetOrigin,
+      siteName: config.name,
+      siteDescription: config.description,
+      defaultLanguage: siteLanguage(config),
+      areas: areaPages,
+      translatedAreas: translatedAreaPages,
+      pageHtml,
+      outputFiles: builtPaths
+    });
+  }
   const scriptHashes = new Set([...pageHtml.values()].flatMap((html) => inlineScriptHashes(html)));
   let contentSecurityPolicy = null;
   if (config.security.contentSecurityPolicy && scriptHashes.size > SITE_CSP_MAX_SCRIPT_HASHES) {
@@ -8913,7 +9676,16 @@ area=${area}
     noindexMarkdown: noindexMarkdownPaths([
       ...areaPages,
       ...translatedAreaPages
-    ])
+    ]),
+    entries: entryInventory({
+      entries: prepared.validation.entries,
+      translations: prepared.validation.translations,
+      mounts,
+      language: siteLanguage(config),
+      redirects: siteRedirectRules(config.redirects),
+      areas: areaPages,
+      translatedAreas: translatedAreaPages
+    })
   };
 }
 async function readBuildTarget(path) {
@@ -8975,7 +9747,7 @@ import {
 } from "node:fs";
 import { createServer, request } from "node:http";
 import { connect, createServer as createNetServer } from "node:net";
-import { dirname as dirname7, join as join12, relative as relative3 } from "node:path";
+import { dirname as dirname7, join as join13, relative as relative3 } from "node:path";
 import { pipeline } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -9172,37 +9944,37 @@ async function findUnusedPort(from) {
   throw new Error(`No free port between ${from} and ${from + DEV_PORT_SEARCH_RANGE}`);
 }
 async function startAstroDev(toolchainRoot, area) {
-  const root = join12(dirname7(area.paramsPath), "astro", area.segment ? `${area.area}.${area.segment}` : area.area);
+  const root = join13(dirname7(area.paramsPath), "astro", area.segment ? `${area.area}.${area.segment}` : area.area);
   area.hmrToken ??= randomBytes(18).toString("base64url");
   area.hmrGeneration = (area.hmrGeneration ?? 0) + 1;
   mkdirSync(root, { recursive: true });
-  cpSync(join12(toolchainRoot, "src"), join12(root, "src"), { recursive: true });
-  const tailwindSources = join12(root, ".notra", "work");
+  cpSync(join13(toolchainRoot, "src"), join13(root, "src"), { recursive: true });
+  const tailwindSources = join13(root, ".notra", "work");
   mkdirSync(tailwindSources, { recursive: true });
   for (const dir of ["site", "entries"]) {
-    const link = join12(tailwindSources, dir);
+    const link = join13(tailwindSources, dir);
     if (!existsSync(link)) {
-      symlinkSync(join12(dirname7(area.paramsPath), dir), link, "junction");
+      symlinkSync(join13(dirname7(area.paramsPath), dir), link, "junction");
     }
   }
-  const modules = join12(dirname7(area.paramsPath), "node_modules");
+  const modules = join13(dirname7(area.paramsPath), "node_modules");
   if (!existsSync(modules)) {
     let dependencyRoot = toolchainRoot;
-    while (!existsSync(join12(dependencyRoot, "node_modules"))) {
+    while (!existsSync(join13(dependencyRoot, "node_modules"))) {
       const parent = dirname7(dependencyRoot);
       if (parent === dependencyRoot) {
         throw new Error("Notra Sites runtime dependencies are missing");
       }
       dependencyRoot = parent;
     }
-    symlinkSync(join12(dependencyRoot, "node_modules"), modules, "junction");
+    symlinkSync(join13(dependencyRoot, "node_modules"), modules, "junction");
   }
-  const sourceWatcher = watch(join12(toolchainRoot, "src"), { recursive: true }, (_event, filename) => {
+  const sourceWatcher = watch(join13(toolchainRoot, "src"), { recursive: true }, (_event, filename) => {
     if (!filename) {
       return;
     }
-    const source = join12(toolchainRoot, "src", filename);
-    const destination = join12(root, "src", filename);
+    const source = join13(toolchainRoot, "src", filename);
+    const destination = join13(root, "src", filename);
     try {
       if (existsSync(source)) {
         cpSync(source, destination, { recursive: true });
@@ -9223,7 +9995,7 @@ async function startAstroDev(toolchainRoot, area) {
       "--root",
       root,
       "--config",
-      relative3(root, join12(toolchainRoot, "astro.config.mjs")),
+      relative3(root, join13(toolchainRoot, "astro.config.mjs")),
       "--host",
       "127.0.0.1",
       "--port",
@@ -9556,7 +10328,7 @@ function startDevProxy(port, mounts, areas, waitForReady, siteErrors = () => [],
             delete headers["content-length"];
             delete headers.etag;
             outgoing.writeHead(response.statusCode ?? 502, headers);
-            outgoing.end(demoteThemeTitle(quoteImageAlts(Buffer.concat(chunks).toString("utf8"))));
+            outgoing.end(demoteThemeTitle(scopeChangelogIds(quoteImageAlts(Buffer.concat(chunks).toString("utf8")))));
           });
           return;
         }
@@ -9681,14 +10453,14 @@ async function startDevAreas(toolchainRoot, areas) {
 
 // compiler/utils/dev-generated-assets.ts
 import { rm as rm5 } from "node:fs/promises";
-import { join as join13, relative as relative4, sep as sep2 } from "node:path";
+import { join as join14, relative as relative4, sep as sep2 } from "node:path";
 async function cleanDevGeneratedAssets(workDir, publicFiles, customScripts) {
-  const publicDir = join13(workDir, "site", "public");
+  const publicDir = join14(workDir, "site", "public");
   const retained = new Set([
-    ...publicFiles.map((path) => join13(publicDir, path)),
-    ...customScripts.map((name) => join13(publicDir, SITE_ASSETS_DIR, name))
+    ...publicFiles.map((path) => join14(publicDir, path)),
+    ...customScripts.map((name) => join14(publicDir, SITE_ASSETS_DIR, name))
   ]);
-  const generated = await listFiles(join13(publicDir, "_notra")).catch((error) => {
+  const generated = await listFiles(join14(publicDir, "_notra")).catch((error) => {
     if (error.code === "ENOENT") {
       return [];
     }
@@ -9905,7 +10677,7 @@ import {
   basename as basename2,
   dirname as dirname8,
   isAbsolute,
-  join as join14,
+  join as join15,
   relative as relative5,
   resolve as resolve3,
   sep as sep3
@@ -10023,15 +10795,15 @@ function localMounts(siteRoot, target, area, mounts) {
   if (target) {
     return target.mounts;
   }
-  const sections = readConfigSections(readSourceTextIfExists(join14(siteRoot, SITE_CONFIG_FILENAME)));
+  const sections = readConfigSections(readSourceTextIfExists(join15(siteRoot, SITE_CONFIG_FILENAME)));
   if (sections) {
     if (area && !sections[area]) {
       throw new UsageError(`--area ${area}: ${SITE_CONFIG_FILENAME} sections leave out ${area}. Add it there or pass --mount ${area}=<path>`);
     }
     return sections;
   }
-  const blog = area === "blog" || isDirectory(join14(siteRoot, "blog"));
-  const changelog = area === "changelog" || isDirectory(join14(siteRoot, "changelog"));
+  const blog = area === "blog" || isDirectory(join15(siteRoot, "blog"));
+  const changelog = area === "changelog" || isDirectory(join15(siteRoot, "changelog"));
   return {
     ...blog || !changelog ? { blog: "/blog" } : {},
     ...changelog || !blog ? { changelog: "/changelog" } : {}
@@ -10040,7 +10812,7 @@ function localMounts(siteRoot, target, area, mounts) {
 function sectionsRestartNotice(siteRoot, mounts) {
   let sections;
   try {
-    sections = readConfigSections(readSourceTextIfExists(join14(siteRoot, SITE_CONFIG_FILENAME)));
+    sections = readConfigSections(readSourceTextIfExists(join15(siteRoot, SITE_CONFIG_FILENAME)));
   } catch {
     return null;
   }
@@ -10083,7 +10855,7 @@ function realPath(path) {
   let existing = resolve3(path);
   for (;; ) {
     try {
-      return join14(realpathSync(existing), ...missing.reverse());
+      return join15(realpathSync(existing), ...missing.reverse());
     } catch (error) {
       const parent = dirname8(existing);
       if (error.code !== "ENOENT" || parent === existing) {
@@ -10103,7 +10875,7 @@ function assertOutsideSource(siteRoot, outDir) {
   const inSourceFolder = outside && firstSegment !== ".." && SITE_SOURCE_ROOTS.has(firstSegment ?? "");
   if (!outside || inSourceFolder) {
     const problem = outside ? `is inside the site's ${firstSegment} folder` : "holds the site source";
-    throw new UsageError(`--out ${outDir} ${problem}, and the build empties it first. Use a separate folder, like ${join14(siteRoot, ".notra", "out")}`);
+    throw new UsageError(`--out ${outDir} ${problem}, and the build empties it first. Use a separate folder, like ${join15(siteRoot, ".notra", "out")}`);
   }
 }
 
@@ -10224,7 +10996,7 @@ async function main() {
       process.stderr.write(`Port ${requestedPort} is in use, using ${port} instead.
 `);
     }
-    const workDir = await realpath(await mkdtemp2(join15(tmpdir(), "notra-sites-dev-")));
+    const workDir = await realpath(await mkdtemp2(join16(tmpdir(), "notra-sites-dev-")));
     const mounted = listMountedAreas(mounts);
     const areas = [];
     let nextPort = port + 1;
@@ -10237,7 +11009,7 @@ async function main() {
         mount: segment ? joinMountPath(entry.mount, segment) : entry.mount,
         ...segment ? { segment, language } : {},
         port: areaPort,
-        paramsPath: join15(workDir, `params.dev.${segment ? `${entry.area}.${segment}` : entry.area}.json`)
+        paramsPath: join16(workDir, `params.dev.${segment ? `${entry.area}.${segment}` : entry.area}.json`)
       };
       areas.push(area);
       return area;

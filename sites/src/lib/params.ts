@@ -21,6 +21,11 @@ export function absoluteUrl(path: string): string {
   return new URL(path, params.publicOrigin).toString();
 }
 
+/** An absolute URL for a file the deployment serves, like an image. */
+export function absoluteAssetUrl(path: string): string {
+  return new URL(path, params.assetOrigin ?? params.publicOrigin).toString();
+}
+
 export function assetUrl(path: string | undefined): string | undefined {
   if (!path) {
     return undefined;
