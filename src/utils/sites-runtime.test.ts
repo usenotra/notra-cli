@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import packageJson from '../../package.json' with { type: 'json' };
 import manifest from '../../sites/manifest.json' with { type: 'json' };
 import { NOTRA_SITES_CACHE_DIR_ENV_VAR } from '../constants/sites';
-import { hasToolchain, sitesCacheRoot, sitesDependencies } from './sites-runtime';
+import { hasToolchain, sitesCacheRoot, sitesDependencies, toolchainPackageJson } from './sites-runtime';
 
 const root = await mkdtemp(join(tmpdir(), 'notra-sites-toolchain-'));
 afterAll(() => rm(root, { recursive: true, force: true }));
@@ -33,6 +33,10 @@ test('the lazily installed toolchain gets the CLI and Sites dependencies', () =>
   const dependencies = sitesDependencies(manifest);
   expect(dependencies.astro).toBe(manifest.added.astro);
   expect(dependencies.zod).toBe(packageJson.dependencies.zod);
+});
+
+test('the lazily installed toolchain keeps the security overrides', () => {
+  expect(toolchainPackageJson(sitesDependencies(manifest)).overrides).toEqual(packageJson.overrides);
 });
 
 test('NOTRA_SITES_CACHE_DIR overrides the toolchain cache folder', () => {

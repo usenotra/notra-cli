@@ -78,8 +78,18 @@ export function sitesDependencies(manifest: { added?: Record<string, string> }):
   return { ...packageJson.dependencies, ...manifest.added };
 }
 
+export function toolchainPackageJson(dependencies: Record<string, string>) {
+  return {
+    name: 'notra-sites-toolchain',
+    private: true,
+    type: 'module',
+    dependencies,
+    overrides: packageJson.overrides,
+  };
+}
+
 async function toolchainKey(sitesDir: string, dependencies: Record<string, string>): Promise<string> {
-  const hash = createHash('sha256').update(JSON.stringify(dependencies));
+  const hash = createHash('sha256').update(JSON.stringify(toolchainPackageJson(dependencies)));
   const files = (await readdir(sitesDir, { recursive: true, withFileTypes: true }))
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
@@ -116,12 +126,7 @@ async function installToolchain(sitesDir: string, dependencies: Record<string, s
   const staging = `${target}.tmp-${randomBytes(4).toString('hex')}`;
   try {
     await cp(sitesDir, staging, { recursive: true });
-    await writeFile(join(staging, 'package.json'), `${JSON.stringify({
-      name: 'notra-sites-toolchain',
-      private: true,
-      type: 'module',
-      dependencies,
-    }, null, 2)}\n`);
+    await writeFile(join(staging, 'package.json'), `${JSON.stringify(toolchainPackageJson(dependencies), null, 2)}\n`);
     await runInstaller(staging);
     await writeFile(join(staging, SITES_READY_FILE), `${new Date().toISOString()}\n`);
     if (!existsSync(join(target, SITES_READY_FILE))) {
