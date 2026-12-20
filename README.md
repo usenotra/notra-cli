@@ -444,6 +444,35 @@ the error names the page to connect it on. `disconnect` removes the connection
 for the whole workspace, and `search-console data --no-enabled` drops the
 project's pending Search Console suggestions, so both ask for `--yes`.
 
+### GEO search, keywords, Shelf Space and shopping reads
+
+```bash
+notra geo search-console get <projectId>
+notra geo search-console analytics <projectId> --dimensions query,page --days 28
+notra geo search-console ai-performance <projectId>
+notra geo search-console declining <projectId>
+notra geo search-console opportunities <projectId>
+notra geo search-console inspect <projectId> --url https://acme.com/pricing
+notra geo search-console sitemaps <projectId>
+notra geo search-console sites <projectId>
+notra geo bing get <projectId>
+notra geo keywords list <projectId>
+notra geo keywords get <projectId> <clusterId>
+notra geo shelf pages <projectId> --filter opportunities
+notra geo shelf next <projectId> --limit 5
+notra geo shelf page <projectId> <entryId>
+notra geo shopping brands <projectId> --days 30
+notra geo shopping products <projectId>
+notra geo shopping merchants <projectId>
+notra geo shopping issues <projectId>
+notra events list --types geo.scan.completed --limit 50
+```
+
+These are read-only. `geo shelf list` and `geo shelf scores` read cited shelf
+sources; `geo shelf pages`, `next` and `page` read Shelf Space pages with their
+next steps. `events list` returns the events webhooks deliver, oldest first;
+pass `nextCursor` back as `--cursor`.
+
 ### Analytics setup
 
 ```bash
