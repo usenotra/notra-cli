@@ -3,10 +3,6 @@ import type { CollectionEntry } from "astro:content";
 export type BlogEntry = CollectionEntry<"blog">;
 export type ChangelogEntry = CollectionEntry<"changelog">;
 
-export interface DatedEntry {
-  data: { date: Date };
-}
-
 export interface EntryIdOptions {
   entry: string;
 }
@@ -26,7 +22,7 @@ export interface ChangelogEntryProps {
   layout?: "timeline" | "cards" | "compact";
 }
 
-export interface ChangelogMinimapItem {
+interface ChangelogMinimapItem {
   anchor: string;
   title: string;
   date: string;
@@ -51,6 +47,10 @@ export interface PostCardProps {
   showAuthor?: boolean;
   tile?: boolean;
   priority?: boolean;
+}
+
+export interface RelatedPostsProps {
+  entries: BlogEntry[];
 }
 
 export interface PostPaginationProps {

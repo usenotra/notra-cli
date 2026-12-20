@@ -31,12 +31,12 @@ export interface SiteConsentAnalytics {
   umami?: { websiteId: string; scriptUrl?: string; hostUrl?: string };
 }
 
-export interface SiteConsentCustomScript {
+interface SiteConsentCustomScript {
   fileName: string;
   category: (typeof C15T_SCRIPT_CATEGORIES)[number];
 }
 
-export interface SiteConsentOptions {
+interface SiteConsentOptions {
   ui: "react";
   colorScheme: "none";
   presentation: Pick<SiteC15t, "prompt" | "preferences">;
@@ -115,6 +115,8 @@ export interface BuildParams {
   siteAreas?: ("blog" | "changelog")[];
   translations?: BuildTranslations;
   publicOrigin: string;
+  /** Where the deployment's files are served when that isn't publicOrigin (a headless frontend). */
+  assetOrigin?: string;
   hostingDomain?: string;
   /** Host of the website the site belongs to, from the project's Brand Identity. */
   websiteHost?: string;

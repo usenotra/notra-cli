@@ -8,7 +8,13 @@ import type {
 import type { BlogEntry, ChangelogEntry } from "../types/entries";
 import { mergeAuthorFields } from "../utils/merge-author-fields";
 import { webLink } from "../utils/web-link";
-import { absoluteUrl, assetUrl, config, href } from "./params";
+import {
+  absoluteAssetUrl,
+  absoluteUrl,
+  assetUrl,
+  config,
+  href,
+} from "./params";
 
 function configAuthor(id: string): AuthorFields | undefined {
   return Object.hasOwn(config.authors, id) ? config.authors[id] : undefined;
@@ -119,7 +125,7 @@ export function personNode(author: ResolvedAuthor) {
     "@type": "Person",
     name: author.name,
     url: author.href ? absoluteUrl(author.href) : author.url,
-    image: author.avatar ? absoluteUrl(author.avatar) : undefined,
+    image: author.avatar ? absoluteAssetUrl(author.avatar) : undefined,
     jobTitle: author.title,
     description: author.bio,
     sameAs: author.links.length > 0 ? author.links : undefined,

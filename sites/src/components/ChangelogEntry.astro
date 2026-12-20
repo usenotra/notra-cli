@@ -53,7 +53,7 @@ const summary = layout === "compact" ? (entry.data.description ?? excerpt(entry.
           {entry.data.draft && <span class="ml-2 align-middle text-sm font-normal tracking-normal text-warning">{t("draft")}</span>}
         </h2>
         {image && <img data-notra-image src={image} alt={imageAlt} class="image-outline mt-5 w-full rounded-xl" loading="lazy" />}
-        <div class="mdx-content prose prose-notra mt-4 max-w-none">
+        <div class="mdx-content prose prose-notra mt-4 max-w-none" data-changelog-entry={anchor}>
           <Content />
         </div>
         <TagList tags={tags} class="mt-5" />
@@ -80,7 +80,7 @@ const summary = layout === "compact" ? (entry.data.description ?? excerpt(entry.
         {entry.data.description && <p class:list={["text-pretty text-muted-foreground", standalone ? "mt-4 text-lg leading-8" : "mt-3 text-base leading-7"]}>{entry.data.description}</p>}
         {standalone && config.changelog?.pageActions && <div class="[&:has([data-page-actions])]:mt-5"><CopyArticle markdownHref={markdownHref(href(entry.id))} pagePath={href(entry.id)} title={entry.data.title} /></div>}
         {image && <img data-notra-image src={image} alt={imageAlt} class:list={["image-outline w-full rounded-lg", standalone ? "mt-8" : "mt-6"]} loading={standalone ? "eager" : "lazy"} fetchpriority={standalone ? "high" : undefined} />}
-        <div class:list={["mdx-content prose prose-notra max-w-none", standalone ? "mt-8" : "changelog-body mt-4"]} data-md-root={standalone ? "" : undefined}>
+        <div class:list={["mdx-content prose prose-notra max-w-none", standalone ? "mt-8" : "changelog-body mt-4"]} data-md-root={standalone ? "" : undefined} data-changelog-entry={standalone ? undefined : anchor}>
           <Content />
         </div>
       </div>

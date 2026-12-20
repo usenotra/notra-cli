@@ -51,6 +51,7 @@ export const blogEntrySchema = z.object({
   draft: z.boolean().default(false),
   hidden: z.boolean().default(false),
   noindex: z.boolean().default(false),
+  notraId: z.string().trim().optional(),
 });
 
 export const changelogEntrySchema = z.object({
@@ -63,4 +64,5 @@ export const changelogEntrySchema = z.object({
   imageAlt: z.string().trim().optional(),
   draft: z.boolean().default(false),
   hidden: z.boolean().default(false),
+  notraId: z.string().trim().optional(),
 });

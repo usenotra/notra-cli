@@ -166,12 +166,10 @@ export default defineConfig({
               apply: "serve",
               transform(code, id) {
                 const [file = "", query = ""] = id.split("?");
-                if (
-                  !(
-                    SITE_STYLESHEET.test(file) &&
-                    file.startsWith(`${workDir.replaceAll("\\", "/")}/`)
-                  )
-                ) {
+                if (!(
+                  SITE_STYLESHEET.test(file) &&
+                  file.startsWith(`${workDir.replaceAll("\\", "/")}/`)
+                )) {
                   return null;
                 }
                 const area = new URLSearchParams(query).get(DEV_CSS_AREA_QUERY);
