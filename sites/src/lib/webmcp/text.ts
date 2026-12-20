@@ -1,7 +1,13 @@
 import { WEBMCP_STOP_WORDS, WEBMCP_WORD_REGEX } from "../../constants/webmcp";
 
 export function truncate(value: string, max: number): string {
-  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+  if (value.length <= max) {
+    return value;
+  }
+  const end = max - 1;
+  // Leave room for the ellipsis without splitting a UTF-16 surrogate pair.
+  const splitPair = (value.codePointAt(end - 1) ?? 0) > 0xffff;
+  return `${value.slice(0, splitPair ? end - 1 : end)}…`;
 }
 
 function compactKey(value: string): string {
