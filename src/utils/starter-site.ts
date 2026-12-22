@@ -1,11 +1,12 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { BLOG_JSON_SCHEMA_URL } from '../constants/sites';
 
 function starterSiteFiles(name: string, date: string): Record<string, string> {
   return {
     'blog.json': `${JSON.stringify(
       {
-        $schema: 'https://usenotra.com/schemas/blog.json',
+        $schema: BLOG_JSON_SCHEMA_URL,
         name,
         description: `News and updates from ${name}.`,
         blog: { title: 'Blog', description: 'Notes, guides and announcements.' },
@@ -48,11 +49,14 @@ Our changelog is live. <Badge>New</Badge>
   };
 }
 
+export function siteNameFromFolder(root: string): string {
+  return basename(root).trim().slice(0, 80).trim() || 'My site';
+}
+
 /** Writes every starter file or none, never overwriting one that already exists. */
 export async function createStarterSite(source: string, today = new Date()): Promise<{ root: string; files: string[] }> {
   const root = resolve(source);
-  const name = basename(root).trim().slice(0, 80).trim() || 'My site';
-  const files = starterSiteFiles(name, today.toISOString().slice(0, 10));
+  const files = starterSiteFiles(siteNameFromFolder(root), today.toISOString().slice(0, 10));
   const created: string[] = [];
   try {
     for (const [path, content] of Object.entries(files)) {

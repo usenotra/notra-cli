@@ -5,11 +5,12 @@ import { blogCategories, blogSearchText, entryCategorySlugs } from "../lib/categ
 import { getBlogEntries } from "../lib/entries";
 import { splitFeatured } from "../lib/featured";
 import { blogOptions } from "../lib/options";
-import { areaDescription, areaTitle } from "../lib/params";
+import { areaDescription, areaTitle, params } from "../lib/params";
 import AreaHero from "./AreaHero.astro";
 import BlogEmpty from "./BlogEmpty.astro";
 import CategoryBar from "./CategoryBar.astro";
 import PostCard from "./PostCard.astro";
+import NewsletterSignup from "./NewsletterSignup.astro";
 import SiteSlot from "./SiteSlot.astro";
 import { t } from "../lib/i18n";
 
@@ -32,7 +33,7 @@ const categoriesOf = (entry: (typeof entries)[number]) => (filterable ? entryCat
 const searchTextOf = (entry: (typeof entries)[number]) => (blogOptions.search ? blogSearchText(entry) : undefined);
 ---
 
-<div class="blog-index flex flex-col items-center gap-10 md:gap-14">
+<div class="blog-index flex flex-col items-center gap-10 md:gap-14" data-blog-layout={params.theme ? layout : undefined}>
   <SiteSlot name="blog-hero" class="w-full">
     <AreaHero title={areaTitle("blog")} description={areaDescription("blog")} />
   </SiteSlot>
@@ -41,7 +42,7 @@ const searchTextOf = (entry: (typeof entries)[number]) => (blogOptions.search ? 
     pinnedAbove && (
       <ul data-category-featured class="grid w-full max-w-(--layout-index) grid-cols-1 gap-y-12">
         {featured.map((entry, index) => (
-          <li class="h-full">
+          <li class="h-full" data-categories={categoriesOf(entry)} data-search={searchTextOf(entry)}>
             <PostCard entry={entry} variant="feature" featured={layout === "grid" || split.featured.length > 0} images={images} priority={index === 0} />
           </li>
         ))}
@@ -88,12 +89,6 @@ const searchTextOf = (entry: (typeof entries)[number]) => (blogOptions.search ? 
             <PostCard entry={entry} variant="feature" featured={layout === "grid" || split.featured.length > 0} images={images} priority={index === 0} />
           </li>
         ))}
-        {pinnedAbove &&
-          featured.map((entry) => (
-            <li class:list={["max-sm:py-6", tileAll ? "sm:pb-6" : "sm:pb-14", POST_CARD_CELL]} data-categories={categoriesOf(entry)} data-search={searchTextOf(entry)} data-pinned hidden>
-              <PostCard entry={entry} images={images} tile={tileAll} />
-            </li>
-          ))}
         {plain.map((entry) => (
           <li class:list={["max-sm:py-6", tileAll ? "sm:pb-6" : "sm:pb-14", POST_CARD_CELL]} data-categories={categoriesOf(entry)} data-search={searchTextOf(entry)}>
             <PostCard entry={entry} images={images} tile={tileAll} />
@@ -111,4 +106,5 @@ const searchTextOf = (entry: (typeof entries)[number]) => (blogOptions.search ? 
       </p>
     )
   }
+  <NewsletterSignup class="max-w-(--layout-index)" />
 </div>

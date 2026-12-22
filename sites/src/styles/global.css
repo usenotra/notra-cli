@@ -1081,31 +1081,31 @@ body {
   --code-block-foreground: hsl(0 0% 98%);
 }
 
-/* The code starts below the actions, so they never cover a line. */
+/*
+ * The language and copy button form one small chip in the top-right corner,
+ * level with the first line. It reserves no space above the code, so a
+ * one-line block stays one line tall, and its background hides the text that
+ * scrolls beneath it.
+ */
 .prose-notra .code-block > pre {
-  padding-top: 2.25rem;
+  padding-right: 3rem;
 }
 
 .code-block-actions {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  top: 0.8125rem;
+  right: 0.625rem;
   display: flex;
+  height: 1.75rem;
   align-items: center;
-  gap: 0.5rem;
-  opacity: 0;
-  transition: opacity 150ms ease-out;
+  border-radius: 0.375rem;
+  background: var(--code-block-control);
+  padding-left: 0.5rem;
 }
 
-.code-block:hover .code-block-actions,
-.code-block:focus-within .code-block-actions,
-.code-block-actions[data-state] {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .code-block-actions {
-    opacity: 1;
+@media (max-width: 40rem) {
+  .code-block-language {
+    display: none;
   }
 }
 
@@ -1136,11 +1136,12 @@ body {
   align-items: center;
   justify-content: center;
   border-radius: 0.375rem;
-  background: var(--code-block-control);
   color: var(--code-block-muted);
+  transition: color 150ms ease-out;
 }
 
-.code-block-copy:hover {
+.code-block-copy:hover,
+.code-block-copy:focus-visible {
   color: var(--code-block-foreground);
 }
 

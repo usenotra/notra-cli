@@ -442,6 +442,35 @@ var SITE_FONT_FACES_MAX = 12;
 var SITE_COOKIE_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
 var SITE_LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 
+// ../../packages/sites-core/src/constants/site-themes.ts
+var SITE_DEFAULT_THEME = "notra";
+var SITE_BUILTIN_THEME_IDS = ["notra"];
+var SITE_THEMES_DIR = "themes";
+var SITE_THEME_MANIFEST = "theme.json";
+var SITE_THEME_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+var SITE_THEME_PATH = /^\.\/themes\/([a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)$/;
+var SITE_THEME_MANIFEST_PATH = /^themes\/[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\/theme\.json$/;
+var SITE_THEME_TOKEN_KEYS = [
+  "background",
+  "foreground",
+  "card",
+  "muted",
+  "muted-foreground",
+  "border",
+  "success",
+  "warning",
+  "info",
+  "destructive"
+];
+var SITE_BUILTIN_THEMES = {
+  notra: {
+    name: "notra",
+    version: "1.0.0",
+    description: "The Notra Sites theme.",
+    tokens: {}
+  }
+};
+
 // ../../packages/sites-core/src/constants/integrations.ts
 var UMAMI_SCRIPT_URL = "https://cloud.umami.is/script.js";
 var UMAMI_CONNECT_ORIGIN = "https://gateway.umami.is";
@@ -1434,7 +1463,10 @@ var siteLocalizedSchema = z4.strictObject({
 var shikiThemeName = z4.string().trim().regex(/^[a-z0-9-]+$/);
 var siteConfigSchema = z4.object({
   $schema: z4.string().optional(),
-  theme: z4.enum(["notra"]).default("notra"),
+  theme: z4.union([
+    z4.enum(SITE_BUILTIN_THEME_IDS),
+    z4.string().regex(SITE_THEME_PATH, 'Use "notra" or a theme folder like "./themes/acme"')
+  ]).default(SITE_DEFAULT_THEME).describe('The theme: "notra", or "./themes/<name>" for a theme folder with a theme.json in the site. A theme changes colors, fonts and CSS, never blog.json settings.'),
   name: z4.string().trim().min(1).max(80),
   description: z4.string().trim().max(300).optional(),
   language: languageSchema.optional().describe(`The language your posts are written in, as a language tag like de or pt-BR. Sets the page language for browsers and search engines, the date format and the theme's own text, like "Written by". Defaults to English.`),
@@ -1547,6 +1579,7 @@ var blogFrontmatterSchema = z4.object({
   draft: z4.boolean().default(false),
   hidden: z4.boolean().default(false),
   noindex: z4.boolean().default(false),
+  newsletter: z4.boolean().default(true),
   notraId: z4.string().trim().min(1).max(200).optional()
 });
 var changelogFrontmatterSchema = z4.object({
@@ -1559,6 +1592,7 @@ var changelogFrontmatterSchema = z4.object({
   imageAlt: z4.string().trim().optional(),
   draft: z4.boolean().default(false),
   hidden: z4.boolean().default(false),
+  newsletter: z4.boolean().default(true),
   notraId: z4.string().trim().min(1).max(200).optional()
 });
 
@@ -1628,7 +1662,7 @@ function isSiteStylesheet(path) {
   return path.toLowerCase().endsWith(".css");
 }
 function isSiteSourcePath(path) {
-  return path === SITE_IGNORE_FILENAME || isSiteContentPath(path) || isSiteStylesheet(path) || isCustomScriptPath(path);
+  return path === SITE_IGNORE_FILENAME || isSiteContentPath(path) || isSiteStylesheet(path) || SITE_THEME_MANIFEST_PATH.test(path) || isCustomScriptPath(path);
 }
 function isCollectedSiteSourcePath(path) {
   const segments = path.split("/");
@@ -3228,6 +3262,110 @@ function sharedRelativeImageDiagnostic(file, url, location, files) {
   };
 }
 
+// ../../packages/sites-core/src/schemas/site-themes.ts
+import { z as z5 } from "zod";
+var cssColor = z5.string().trim().min(1).max(120).regex(new RegExp(`^(?:${SITE_HEX_COLOR.source.slice(1, -1)}|[a-zA-Z-]+\\([^;{}<>]*\\))$`), "Use a hex color like #0A0B0D or a CSS color function like oklch(0.2 0 0)");
+var fontStack = z5.string().trim().min(1).max(300).regex(/^[^;{}<>]+$/, 'Use a CSS font stack like "Geist Mono", monospace');
+var modeTokensSchema = z5.partialRecord(z5.enum(SITE_THEME_TOKEN_KEYS), cssColor).describe("Colors for one mode, keyed by the token names packages/ui and shadcn use.");
+var siteThemeTokensSchema = z5.strictObject({
+  light: modeTokensSchema.optional(),
+  dark: modeTokensSchema.optional(),
+  fonts: z5.strictObject({
+    body: fontStack.optional(),
+    heading: fontStack.optional(),
+    code: fontStack.optional()
+  }).optional().describe("Font stacks. Load font files with @font-face in the theme's CSS; fonts in blog.json still win."),
+  headingWeight: z5.number().int().min(100).max(900).optional()
+}).default({});
+var siteThemeManifestSchema = z5.strictObject({
+  $schema: z5.string().optional(),
+  name: z5.string().regex(SITE_THEME_NAME, "Use lowercase letters, digits and dashes"),
+  version: z5.string().regex(/^\d+\.\d+\.\d+$/, 'Use a version like "1.0.0"').default("1.0.0"),
+  description: z5.string().trim().max(200).optional(),
+  tokens: siteThemeTokensSchema
+});
+
+// ../../packages/sites-compiler/src/utils/site-themes.ts
+function isBuiltinTheme(name) {
+  return SITE_BUILTIN_THEME_IDS.includes(name);
+}
+function themeError(file, code, message) {
+  return {
+    theme: null,
+    diagnostics: [{ severity: "error", file, code, message }]
+  };
+}
+function siteThemeFolders(paths) {
+  const folders = new Set;
+  for (const path of paths) {
+    if (SITE_THEME_MANIFEST_PATH.test(path)) {
+      folders.add(path.slice(0, -SITE_THEME_MANIFEST.length - 1));
+    }
+  }
+  return folders;
+}
+function resolveSiteTheme(json, files) {
+  const name = typeof json === "object" && json !== null && !Array.isArray(json) ? json.theme : undefined;
+  if (typeof name !== "string" || name === SITE_DEFAULT_THEME) {
+    return { theme: null, diagnostics: [] };
+  }
+  if (isBuiltinTheme(name)) {
+    const manifest = siteThemeManifestSchema.parse(SITE_BUILTIN_THEMES[name]);
+    return {
+      theme: { id: name, builtin: true, tokens: manifest.tokens, css: [] },
+      diagnostics: []
+    };
+  }
+  const folderName = SITE_THEME_PATH.exec(name)?.[1];
+  if (!folderName) {
+    const suggestion = closestName(name.replace(/^\.\//, ""), [
+      ...SITE_BUILTIN_THEME_IDS
+    ]);
+    const hint = suggestion ? ` Did you mean "${suggestion}"?` : ` Use one of ${SITE_BUILTIN_THEME_IDS.map((id) => `"${id}"`).join(", ")}, or a theme folder like "./${SITE_THEMES_DIR}/acme".`;
+    return themeError(SITE_CONFIG_FILENAME, "theme_unknown", `theme: "${name}" is not a theme.${hint}`);
+  }
+  const folder = `${SITE_THEMES_DIR}/${folderName}`;
+  const manifestPath = `${folder}/${SITE_THEME_MANIFEST}`;
+  const css = [...files.keys()].filter((path) => path.startsWith(`${folder}/`) && isSiteStylesheet(path)).sort();
+  if (!files.has(manifestPath)) {
+    return themeError(SITE_CONFIG_FILENAME, "theme_missing", `theme: "${name}" needs a ${manifestPath}. Add one, or remove "theme" to use the Notra theme.`);
+  }
+  const source = files.get(manifestPath);
+  if (source === null || source === undefined) {
+    return {
+      theme: { id: folderName, builtin: false, tokens: {}, css },
+      diagnostics: []
+    };
+  }
+  let parsedJson;
+  try {
+    parsedJson = JSON.parse(withoutByteOrderMark(source));
+  } catch (error) {
+    return themeError(manifestPath, "theme_json", `${SITE_THEME_MANIFEST} is not valid JSON: ${errorMessage(error)}`);
+  }
+  const manifest = siteThemeManifestSchema.safeParse(parsedJson);
+  if (!manifest.success) {
+    return {
+      theme: null,
+      diagnostics: manifest.error.issues.map((issue) => ({
+        severity: "error",
+        file: manifestPath,
+        code: "theme_invalid",
+        message: `${issue.path.join(".") || SITE_THEME_MANIFEST}: ${issue.message}`
+      }))
+    };
+  }
+  return {
+    theme: {
+      id: folderName,
+      builtin: false,
+      tokens: manifest.data.tokens,
+      css
+    },
+    diagnostics: []
+  };
+}
+
 // ../../packages/sites-compiler/src/utils/tag-checks.ts
 function spelling(tag) {
   return tag.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().trim().replace(/\s+/g, " ");
@@ -3540,10 +3678,11 @@ function substituteSettingVariables(config) {
 function configError(code, message) {
   return { severity: "error", file: SITE_CONFIG_FILENAME, code, message };
 }
-function parseSiteConfig(raw) {
+function parseSiteConfig(raw, files) {
   if (raw === undefined || raw === null) {
     return {
       config: null,
+      theme: null,
       diagnostics: [
         configError("config_missing", `Add a ${SITE_CONFIG_FILENAME} at the site root, e.g. { "name": "Acme" }`)
       ]
@@ -3555,6 +3694,7 @@ function parseSiteConfig(raw) {
   } catch (error) {
     return {
       config: null,
+      theme: null,
       diagnostics: [
         configError("config_json", `${SITE_CONFIG_FILENAME} is not valid JSON: ${errorMessage(error)}`)
       ]
@@ -3564,12 +3704,17 @@ function parseSiteConfig(raw) {
     ...unknownConfigKeyWarnings(json),
     ...navbarPrimaryButtonWarnings(json)
   ];
+  const themed = resolveSiteTheme(json, files);
+  diagnostics.push(...themed.diagnostics);
+  if (hasErrors(themed.diagnostics)) {
+    return { config: null, theme: null, diagnostics };
+  }
   const parsed = siteConfigSchema.safeParse(json);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       diagnostics.push(configError("config_invalid", `${issue.path.join(".") || "config"}: ${issue.message}`));
     }
-    return { config: null, diagnostics };
+    return { config: null, theme: null, diagnostics };
   }
   diagnostics.push(...unknownIconWarnings(parsed.data, raw));
   diagnostics.push(...redirectPatternWarnings(parsed.data));
@@ -3582,6 +3727,7 @@ function parseSiteConfig(raw) {
       blog: settings.config.blog ?? siteBlogSchema.parse({}),
       changelog: settings.config.changelog ?? siteChangelogSchema.parse({})
     },
+    theme: themed.theme,
     diagnostics
   };
 }
@@ -3629,6 +3775,7 @@ function validateSite(input) {
     return {
       ok: false,
       config: null,
+      theme: null,
       entries: [],
       translations: [],
       links: [],
@@ -3656,7 +3803,7 @@ function validateSite(input) {
   }
   const paths = new Set([...files.keys()].filter((path) => !isCustomScriptPath(path)));
   const usesDefaultConfig = !files.has(SITE_CONFIG_FILENAME) && input.defaultConfig !== undefined;
-  const { config, diagnostics } = parseSiteConfig(usesDefaultConfig ? JSON.stringify(input.defaultConfig) : files.get(SITE_CONFIG_FILENAME));
+  const { config, theme, diagnostics } = parseSiteConfig(usesDefaultConfig ? JSON.stringify(input.defaultConfig) : files.get(SITE_CONFIG_FILENAME), files);
   if (usesDefaultConfig && config) {
     outputs.set(SITE_CONFIG_FILENAME, JSON.stringify(config));
   }
@@ -4058,6 +4205,7 @@ function validateSite(input) {
     translations,
     links,
     outputs,
+    theme,
     ok: !hasErrors(diagnostics)
   };
 }
@@ -4415,186 +4563,220 @@ var SITE_CONTENT_KEY_HASH = /^[0-9a-f]{64}$/;
 var SITE_CONTENT_KEYS_MAX = 10;
 var SITE_CONTENT_SLUG_MAX_LENGTH = 512;
 
+// ../../packages/sites-core/src/constants/newsletter.ts
+var NEWSLETTER_LANGUAGES = [
+  "en",
+  "de",
+  "es",
+  "fr",
+  "it",
+  "nl",
+  "pt"
+];
+var SITE_NEWSLETTER_FILE = "_notra/newsletter";
+var SITE_NEWSLETTER_MAX_BODY_BYTES = 4 * 1024;
+var NEWSLETTER_EMAIL_MAX_LENGTH = 254;
+var NEWSLETTER_HONEYPOT_FIELD = "website";
+var SITE_NEWSLETTER_MAX_ENTRIES = 200;
+var SITE_NEWSLETTER_FIELD_MAX_LENGTH = 2000;
+
 // ../../packages/sites-core/src/schemas/deployment.ts
-import { z as z5 } from "zod";
-var siteAreaSchema = z5.enum(SITE_AREAS);
-var siteMountsSchema = z5.object({
-  blog: z5.string().optional(),
-  changelog: z5.string().optional()
+import { z as z6 } from "zod";
+var siteAreaSchema = z6.enum(SITE_AREAS);
+var siteMountsSchema = z6.object({
+  blog: z6.string().optional(),
+  changelog: z6.string().optional()
 }).refine((mounts) => Boolean(mounts.blog ?? mounts.changelog), {
   message: "At least one area needs a mount"
 });
-var siteBuildTargetSchema = z5.object({
-  publicOrigin: z5.url(),
+var siteBuildTargetSchema = z6.object({
+  publicOrigin: z6.url(),
   mounts: siteMountsSchema,
-  noindex: z5.boolean(),
-  branding: z5.boolean().default(true),
+  noindex: z6.boolean(),
+  branding: z6.boolean().default(true),
+  newsletter: z6.literal(true).optional(),
   defaultConfig: siteConfigSchema.optional(),
-  assetOrigin: z5.url().optional(),
-  headless: z5.boolean().optional()
+  assetOrigin: z6.url().optional(),
+  headless: z6.boolean().optional()
 });
-var siteManifestFileSchema = z5.object({
-  path: z5.string().startsWith("/"),
-  size: z5.number().int().nonnegative(),
-  sha256: z5.string().length(64),
-  contentType: z5.string(),
-  immutable: z5.boolean().optional()
+var siteManifestFileSchema = z6.object({
+  path: z6.string().startsWith("/"),
+  size: z6.number().int().nonnegative(),
+  sha256: z6.string().length(64),
+  contentType: z6.string(),
+  immutable: z6.boolean().optional()
 });
-var siteRedirectRuleSchema = z5.object({
-  source: z5.string().startsWith("/"),
-  destination: z5.string(),
-  status: z5.union([
-    z5.literal(301),
-    z5.literal(302),
-    z5.literal(307),
-    z5.literal(308)
+var siteRedirectRuleSchema = z6.object({
+  source: z6.string().startsWith("/"),
+  destination: z6.string(),
+  status: z6.union([
+    z6.literal(301),
+    z6.literal(302),
+    z6.literal(307),
+    z6.literal(308)
   ])
 });
-var siteContentSecurityPolicySchema = z5.string().min(1).max(SITE_CSP_MAX_LENGTH).regex(/^[\u0020-\u007E]+$/);
-var siteNoindexMarkdownSchema = z5.array(z5.string().startsWith("/")).max(SITE_BUILD_LIMITS.maxOutputFiles);
-var siteEntryInventoryItemSchema = z5.object({
+var siteContentSecurityPolicySchema = z6.string().min(1).max(SITE_CSP_MAX_LENGTH).regex(/^[\u0020-\u007E]+$/);
+var siteNoindexMarkdownSchema = z6.array(z6.string().startsWith("/")).max(SITE_BUILD_LIMITS.maxOutputFiles);
+var siteNewsletterEntrySchema = z6.object({
   area: siteAreaSchema,
-  locale: z5.string().min(1).max(35),
-  path: z5.string().startsWith("/").max(1000),
-  sourcePath: z5.string().min(1).max(1000),
-  translationOf: z5.string().startsWith("/").max(1000).optional(),
-  title: z5.string(),
-  date: z5.string().max(40),
-  hidden: z5.boolean(),
-  indexable: z5.boolean(),
-  notraId: z5.string().max(200).optional()
+  path: z6.string().startsWith("/").max(SITE_NEWSLETTER_FIELD_MAX_LENGTH),
+  title: z6.string().min(1).max(500),
+  date: z6.string().max(40),
+  summary: z6.string().max(1000).optional(),
+  image: z6.url().max(SITE_NEWSLETTER_FIELD_MAX_LENGTH).optional()
 });
-var siteEntryInventorySchema = z5.array(siteEntryInventoryItemSchema).max(SITE_BUILD_LIMITS.maxSourceFiles);
-var siteManifestSchema = z5.object({
-  version: z5.literal(1),
-  siteId: z5.string(),
-  deploymentId: z5.string(),
-  commitSha: z5.string(),
-  toolchainVersion: z5.string(),
+var siteNewsletterManifestSchema = z6.object({
+  language: z6.string().max(35),
+  entries: z6.array(siteNewsletterEntrySchema).max(SITE_NEWSLETTER_MAX_ENTRIES),
+  earlier: z6.array(siteNewsletterEntrySchema.omit({ summary: true, image: true })).max(SITE_BUILD_LIMITS.maxOutputFiles).optional()
+});
+var siteEntryInventoryItemSchema = z6.object({
+  area: siteAreaSchema,
+  locale: z6.string().min(1).max(35),
+  path: z6.string().startsWith("/").max(1000),
+  sourcePath: z6.string().min(1).max(1000),
+  translationOf: z6.string().startsWith("/").max(1000).optional(),
+  title: z6.string(),
+  date: z6.string().max(40),
+  hidden: z6.boolean(),
+  indexable: z6.boolean(),
+  notraId: z6.string().max(200).optional()
+});
+var siteEntryInventorySchema = z6.array(siteEntryInventoryItemSchema).max(SITE_BUILD_LIMITS.maxSourceFiles);
+var siteManifestSchema = z6.object({
+  version: z6.literal(1),
+  siteId: z6.string(),
+  deploymentId: z6.string(),
+  commitSha: z6.string(),
+  toolchainVersion: z6.string(),
   target: siteBuildTargetSchema,
-  configHash: z5.string(),
-  createdAt: z5.string(),
-  totalBytes: z5.number().int().nonnegative(),
-  files: z5.array(siteManifestFileSchema),
-  redirects: z5.array(siteRedirectRuleSchema),
-  contentSecurityPolicy: siteContentSecurityPolicySchema.optional(),
-  analyticsConsent: z5.boolean().optional(),
-  indexNow: z5.literal(false).optional(),
-  consentStorageKey: z5.literal(C15T_HOST_STORAGE_KEY).optional(),
-  faviconHosts: z5.array(z5.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
-  faviconHost: z5.string().regex(SITE_FAVICON_HOST).optional(),
-  languageCookie: z5.string().regex(SITE_COOKIE_NAME).optional(),
-  noindexMarkdown: siteNoindexMarkdownSchema.optional(),
-  entries: siteEntryInventorySchema.optional()
-});
-var siteServingPointerSchema = z5.object({
-  deploymentId: z5.string(),
-  generation: z5.number().int().nonnegative(),
-  buildGeneration: z5.number().int().nonnegative().optional(),
-  previousDeploymentId: z5.string().nullable().optional(),
-  activatedAt: z5.string()
-});
-var sitePreviewPasswordSchema = z5.object({
-  algorithm: z5.literal(SITE_PREVIEW_PASSWORD_ALGORITHM),
-  iterations: z5.number().int().positive(),
-  salt: z5.string().min(1),
-  hash: z5.string().min(1),
-  version: z5.string().min(1),
-  updatedAt: z5.string()
-});
-var sitePreviewPointerSchema = z5.object({
-  deploymentId: z5.string(),
-  visibility: z5.enum(SITE_PREVIEW_VISIBILITIES),
-  sequence: z5.number().int().nonnegative(),
-  activatedAt: z5.string(),
-  expiresAt: z5.string().nullable(),
-  access: z5.object({ password: sitePreviewPasswordSchema.nullable() }).optional(),
-  post: z5.object({
-    revision: z5.number().int().nonnegative(),
-    pagePath: z5.string()
-  }).optional()
-});
-var siteHeadlessStateSchema = z5.object({
-  keyHashes: z5.array(z5.string().regex(SITE_CONTENT_KEY_HASH)).max(SITE_CONTENT_KEYS_MAX),
-  hosted: z5.boolean(),
-  frontendOrigin: z5.url().nullable().optional(),
-  paymentRequired: z5.boolean().optional()
-});
-var siteServingStateSchema = z5.object({
-  version: z5.literal(1),
-  siteId: z5.string(),
-  slug: z5.string(),
-  status: z5.enum(SITE_STATUSES),
-  suspension: z5.object({ category: z5.enum(SITE_SUSPENSION_CATEGORIES) }).nullable().default(null),
-  production: siteServingPointerSchema.nullable(),
-  productionRollback: z5.boolean().default(false),
-  previews: z5.record(z5.string(), sitePreviewPointerSchema),
-  removedPreviews: z5.record(z5.string(), z5.number().int().nonnegative()).default({}),
-  previewPassword: sitePreviewPasswordSchema.nullable().default(null),
-  trafficToken: z5.string().nullable().default(null),
-  headless: siteHeadlessStateSchema.nullish(),
-  revokedSessions: z5.record(z5.string(), z5.object({
-    sessions: z5.number().int().nonnegative().optional(),
-    shareLinks: z5.number().int().nonnegative().optional()
-  })).default({}),
-  updatedAt: z5.string()
-});
-var siteHostRecordSchema = z5.object({
-  version: z5.literal(1),
-  siteId: z5.string(),
-  kind: z5.enum(["alias", "custom"])
-});
-
-// ../../packages/sites-core/src/schemas/build.ts
-import { z as z6 } from "zod";
-var siteDiagnosticSchema = z6.object({
-  severity: z6.enum(["error", "warning"]),
-  file: z6.string().nullable(),
-  line: z6.number().int().positive().optional(),
-  column: z6.number().int().positive().optional(),
-  code: z6.string(),
-  message: z6.string()
-});
-var siteBuildRequestSchema = z6.object({
-  siteId: z6.string().min(1),
-  deploymentId: z6.string().min(1),
-  commitSha: z6.string().default(""),
-  publicOrigin: z6.url(),
-  assetOrigin: z6.url().optional(),
-  headless: z6.boolean().default(false),
-  mounts: siteMountsSchema,
-  noindex: z6.boolean().default(false),
-  includeDrafts: z6.boolean().default(false),
-  analytics: z6.boolean().default(false),
-  branding: z6.boolean().default(true),
-  defaultConfig: siteConfigSchema.optional(),
-  hostingDomain: z6.string().regex(/^[a-z0-9.-]+$/).optional(),
-  websiteHost: z6.string().regex(SITE_FAVICON_HOST).optional()
-});
-var siteBuildRedirectSchema = z6.object({
-  source: z6.string().startsWith("/").max(500),
-  destination: z6.string().max(2000).regex(/^(?:\/(?!\/)|https?:\/\/)/),
-  permanent: z6.boolean().default(true)
-});
-var siteBuildResultSchema = z6.object({
-  ok: z6.boolean(),
-  diagnostics: z6.array(siteDiagnosticSchema).max(1000),
-  areas: z6.array(z6.object({
-    area: siteAreaSchema,
-    mount: z6.string(),
-    durationMs: z6.number()
-  })),
-  fileCount: z6.number().int().nonnegative(),
+  configHash: z6.string(),
+  createdAt: z6.string(),
   totalBytes: z6.number().int().nonnegative(),
-  redirects: z6.array(siteBuildRedirectSchema).max(500),
-  contentSecurityPolicy: siteContentSecurityPolicySchema.nullable().default(null),
+  files: z6.array(siteManifestFileSchema),
+  redirects: z6.array(siteRedirectRuleSchema),
+  contentSecurityPolicy: siteContentSecurityPolicySchema.optional(),
   analyticsConsent: z6.boolean().optional(),
-  indexNow: z6.boolean().optional(),
+  indexNow: z6.literal(false).optional(),
   consentStorageKey: z6.literal(C15T_HOST_STORAGE_KEY).optional(),
   faviconHosts: z6.array(z6.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
   faviconHost: z6.string().regex(SITE_FAVICON_HOST).optional(),
   languageCookie: z6.string().regex(SITE_COOKIE_NAME).optional(),
   noindexMarkdown: siteNoindexMarkdownSchema.optional(),
+  newsletter: siteNewsletterManifestSchema.optional(),
+  entries: siteEntryInventorySchema.optional()
+});
+var siteServingPointerSchema = z6.object({
+  deploymentId: z6.string(),
+  generation: z6.number().int().nonnegative(),
+  buildGeneration: z6.number().int().nonnegative().optional(),
+  previousDeploymentId: z6.string().nullable().optional(),
+  activatedAt: z6.string()
+});
+var sitePreviewPasswordSchema = z6.object({
+  algorithm: z6.literal(SITE_PREVIEW_PASSWORD_ALGORITHM),
+  iterations: z6.number().int().positive(),
+  salt: z6.string().min(1),
+  hash: z6.string().min(1),
+  version: z6.string().min(1),
+  updatedAt: z6.string()
+});
+var sitePreviewPointerSchema = z6.object({
+  deploymentId: z6.string(),
+  visibility: z6.enum(SITE_PREVIEW_VISIBILITIES),
+  sequence: z6.number().int().nonnegative(),
+  activatedAt: z6.string(),
+  expiresAt: z6.string().nullable(),
+  access: z6.object({ password: sitePreviewPasswordSchema.nullable() }).optional(),
+  post: z6.object({
+    revision: z6.number().int().nonnegative(),
+    pagePath: z6.string()
+  }).optional()
+});
+var siteHeadlessStateSchema = z6.object({
+  keyHashes: z6.array(z6.string().regex(SITE_CONTENT_KEY_HASH)).max(SITE_CONTENT_KEYS_MAX),
+  hosted: z6.boolean(),
+  frontendOrigin: z6.url().nullable().optional(),
+  paymentRequired: z6.boolean().optional()
+});
+var siteServingStateSchema = z6.object({
+  version: z6.literal(1),
+  siteId: z6.string(),
+  slug: z6.string(),
+  status: z6.enum(SITE_STATUSES),
+  suspension: z6.object({ category: z6.enum(SITE_SUSPENSION_CATEGORIES) }).nullable().default(null),
+  production: siteServingPointerSchema.nullable(),
+  productionRollback: z6.boolean().default(false),
+  previews: z6.record(z6.string(), sitePreviewPointerSchema),
+  removedPreviews: z6.record(z6.string(), z6.number().int().nonnegative()).default({}),
+  previewPassword: sitePreviewPasswordSchema.nullable().default(null),
+  trafficToken: z6.string().nullable().default(null),
+  headless: siteHeadlessStateSchema.nullish(),
+  revokedSessions: z6.record(z6.string(), z6.object({
+    sessions: z6.number().int().nonnegative().optional(),
+    shareLinks: z6.number().int().nonnegative().optional()
+  })).default({}),
+  updatedAt: z6.string()
+});
+var siteHostRecordSchema = z6.object({
+  version: z6.literal(1),
+  siteId: z6.string(),
+  kind: z6.enum(["alias", "custom"])
+});
+
+// ../../packages/sites-core/src/schemas/build.ts
+import { z as z7 } from "zod";
+var siteDiagnosticSchema = z7.object({
+  severity: z7.enum(["error", "warning"]),
+  file: z7.string().nullable(),
+  line: z7.number().int().positive().optional(),
+  column: z7.number().int().positive().optional(),
+  code: z7.string(),
+  message: z7.string()
+});
+var siteBuildRequestSchema = z7.object({
+  siteId: z7.string().min(1),
+  deploymentId: z7.string().min(1),
+  commitSha: z7.string().default(""),
+  publicOrigin: z7.url(),
+  assetOrigin: z7.url().optional(),
+  headless: z7.boolean().default(false),
+  mounts: siteMountsSchema,
+  noindex: z7.boolean().default(false),
+  includeDrafts: z7.boolean().default(false),
+  analytics: z7.boolean().default(false),
+  branding: z7.boolean().default(true),
+  newsletter: z7.boolean().default(false),
+  defaultConfig: siteConfigSchema.optional(),
+  hostingDomain: z7.string().regex(/^[a-z0-9.-]+$/).optional(),
+  websiteHost: z7.string().regex(SITE_FAVICON_HOST).optional()
+});
+var siteBuildRedirectSchema = z7.object({
+  source: z7.string().startsWith("/").max(500),
+  destination: z7.string().max(2000).regex(/^(?:\/(?!\/)|https?:\/\/)/),
+  permanent: z7.boolean().default(true)
+});
+var siteBuildResultSchema = z7.object({
+  ok: z7.boolean(),
+  diagnostics: z7.array(siteDiagnosticSchema).max(1000),
+  areas: z7.array(z7.object({
+    area: siteAreaSchema,
+    mount: z7.string(),
+    durationMs: z7.number()
+  })),
+  fileCount: z7.number().int().nonnegative(),
+  totalBytes: z7.number().int().nonnegative(),
+  redirects: z7.array(siteBuildRedirectSchema).max(500),
+  contentSecurityPolicy: siteContentSecurityPolicySchema.nullable().default(null),
+  analyticsConsent: z7.boolean().optional(),
+  indexNow: z7.boolean().optional(),
+  consentStorageKey: z7.literal(C15T_HOST_STORAGE_KEY).optional(),
+  faviconHosts: z7.array(z7.string().regex(SITE_FAVICON_HOST)).max(SITE_FAVICON_MAX_HOSTS).optional(),
+  faviconHost: z7.string().regex(SITE_FAVICON_HOST).optional(),
+  languageCookie: z7.string().regex(SITE_COOKIE_NAME).optional(),
+  noindexMarkdown: siteNoindexMarkdownSchema.optional(),
+  newsletter: siteNewsletterManifestSchema.optional(),
   entries: siteEntryInventorySchema.optional()
 });
 
@@ -5112,6 +5294,8 @@ var DE_STRINGS = {
   searchPlaceholder: "Suchen…",
   noPostsInCategory: "In dieser Kategorie gibt es noch keine Beiträge.",
   noPostsMatchSearch: "Keine Beiträge gefunden.",
+  onlyFeaturedMatches: "Nur der Beitrag oben passt.",
+  onlyFeaturedMatchesOther: "Nur die Beiträge oben passen.",
   postsFound: {
     one: "{count} Beitrag gefunden",
     other: "{count} Beiträge gefunden"
@@ -5200,6 +5384,8 @@ var EN_STRINGS = {
   searchPlaceholder: "Search…",
   noPostsInCategory: "No posts in this category yet.",
   noPostsMatchSearch: "No posts match your search.",
+  onlyFeaturedMatches: "Only the post above matches.",
+  onlyFeaturedMatchesOther: "Only the posts above match.",
   postsFound: { one: "{count} post found", other: "{count} posts found" },
   noPostsYet: "No posts yet",
   followRss: "Follow via RSS",
@@ -5285,6 +5471,8 @@ var ES_STRINGS = {
   searchPlaceholder: "Buscar…",
   noPostsInCategory: "Todavía no hay artículos en esta categoría.",
   noPostsMatchSearch: "Ningún artículo coincide con tu búsqueda.",
+  onlyFeaturedMatches: "Solo coincide el artículo de arriba.",
+  onlyFeaturedMatchesOther: "Solo coinciden los artículos de arriba.",
   postsFound: {
     one: "{count} artículo encontrado",
     other: "{count} artículos encontrados"
@@ -5373,6 +5561,8 @@ var FR_STRINGS = {
   searchPlaceholder: "Rechercher…",
   noPostsInCategory: "Aucun article dans cette catégorie pour l’instant.",
   noPostsMatchSearch: "Aucun article ne correspond à votre recherche.",
+  onlyFeaturedMatches: "Seul l’article ci-dessus correspond.",
+  onlyFeaturedMatchesOther: "Seuls les articles ci-dessus correspondent.",
   postsFound: {
     one: "{count} article trouvé",
     other: "{count} articles trouvés"
@@ -5461,6 +5651,8 @@ var IT_STRINGS = {
   searchPlaceholder: "Cerca…",
   noPostsInCategory: "Non ci sono ancora articoli in questa categoria.",
   noPostsMatchSearch: "Nessun articolo corrisponde alla ricerca.",
+  onlyFeaturedMatches: "Corrisponde solo l’articolo qui sopra.",
+  onlyFeaturedMatchesOther: "Corrispondono solo gli articoli qui sopra.",
   postsFound: {
     one: "{count} articolo trovato",
     other: "{count} articoli trovati"
@@ -5549,6 +5741,8 @@ var NL_STRINGS = {
   searchPlaceholder: "Zoeken…",
   noPostsInCategory: "Nog geen berichten in deze categorie.",
   noPostsMatchSearch: "Geen berichten gevonden voor je zoekopdracht.",
+  onlyFeaturedMatches: "Alleen het bericht hierboven past.",
+  onlyFeaturedMatchesOther: "Alleen de berichten hierboven passen.",
   postsFound: {
     one: "{count} bericht gevonden",
     other: "{count} berichten gevonden"
@@ -5637,6 +5831,8 @@ var PT_STRINGS = {
   searchPlaceholder: "Pesquisar…",
   noPostsInCategory: "Ainda não há artigos nesta categoria.",
   noPostsMatchSearch: "Nenhum artigo corresponde à sua pesquisa.",
+  onlyFeaturedMatches: "Só o artigo acima corresponde.",
+  onlyFeaturedMatchesOther: "Só os artigos acima correspondem.",
   postsFound: {
     one: "{count} artigo encontrado",
     other: "{count} artigos encontrados"
@@ -5788,10 +5984,10 @@ function siteContentEntryPath(unitMount, slug) {
 }
 
 // compiler/content-files.ts
-import { fromHtml as fromHtml2 } from "hast-util-from-html";
+import { fromHtml } from "hast-util-from-html";
 import { toHtml } from "hast-util-to-html";
 import { toString as hastText } from "hast-util-to-string";
-import { SKIP as SKIP2, visit as visit6 } from "unist-util-visit";
+import { SKIP, visit as visit5 } from "unist-util-visit";
 
 // compiler/constants/content-files.ts
 var CONTENT_URL_ATTRIBUTES = ["href", "src", "poster"];
@@ -5868,23 +6064,18 @@ async function writeFileEnsured(path, content) {
 }
 
 // compiler/utils/html-to-markdown.ts
-import { fromHtml } from "hast-util-from-html";
-import { toMdast } from "hast-util-to-mdast";
-import { gfmToMarkdown } from "mdast-util-gfm";
-import { toMarkdown } from "mdast-util-to-markdown";
-import { SKIP, visit as visit5 } from "unist-util-visit";
-
-// compiler/constants/markdown.ts
-var DROPPED_TAGS = new Set([
-  "script",
-  "style",
-  "template",
-  "button",
-  "svg",
-  "noscript"
-]);
-var BLOCK_TAGS = new Set(["p", "div", "h2", "h3", "h4", "img"]);
-var TEXT_BLOCK_TAGS = new Set(["p", "h2", "h3", "h4"]);
+import { htmlToMarkdown as convert } from "@usenotra/agentside/html";
+function htmlToMarkdown(html, pageUrl, resolve = (url) => new URL(url, pageUrl).toString()) {
+  if (!html.includes("data-md-root")) {
+    return "";
+  }
+  return convert(html, {
+    selector: "[data-md-root]",
+    excludeSelectors: ["[data-md-skip]"],
+    resolveUrl: resolve,
+    title: false
+  }).trim();
+}
 
 // compiler/utils/unsafe-url.ts
 function isUnsafeContentUrl(value, image) {
@@ -5893,157 +6084,6 @@ function isUnsafeContentUrl(value, image) {
     return code > 32 && code !== 127;
   }).join("");
   return CONTENT_UNSAFE_URL_SCHEME_REGEX.test(scheme) && !(image && CONTENT_DATA_IMAGE_REGEX.test(scheme));
-}
-
-// compiler/utils/html-to-markdown.ts
-function text(value) {
-  return { type: "text", value };
-}
-function strong(value) {
-  return {
-    type: "element",
-    tagName: "strong",
-    properties: {},
-    children: [text(value)]
-  };
-}
-function paragraph(children) {
-  return { type: "element", tagName: "p", properties: {}, children };
-}
-function findMarkdownRoot(tree) {
-  let root = null;
-  visit5(tree, "element", (node) => {
-    if (node.properties.dataMdRoot !== undefined) {
-      root = node;
-      return false;
-    }
-    return;
-  });
-  return root;
-}
-function simplify(root) {
-  visit5(root, "comment", (_node, index, parent) => {
-    if (parent && index !== undefined) {
-      parent.children.splice(index, 1);
-      return [SKIP, index];
-    }
-    return;
-  });
-  visit5(root, "element", (node, index, parent) => {
-    if (!parent || index === undefined) {
-      return;
-    }
-    if (isDropped(node)) {
-      parent.children.splice(index, 1);
-      return [SKIP, index];
-    }
-    const props = node.properties;
-    if (node.tagName === "pre" && typeof props.dataLanguage === "string") {
-      const code = node.children.find((child) => child.type === "element" && child.tagName === "code");
-      if (code && props.dataLanguage !== "plaintext") {
-        code.properties.className = [`language-${props.dataLanguage}`];
-      }
-    }
-    if (node.tagName === "aside" && typeof props.ariaLabel === "string") {
-      node.tagName = "blockquote";
-      let titled = false;
-      visit5(node, "element", (inner) => {
-        if (inner.properties.dataCalloutTitle !== undefined) {
-          inner.children = [strong(textOf(inner))];
-          titled = true;
-        }
-      });
-      if (!titled) {
-        node.children.unshift(paragraph([strong(props.ariaLabel)]));
-      }
-    }
-    if (props.dataNotraTabTitle !== undefined || node.tagName === "summary") {
-      node.tagName = "p";
-      node.children = [strong(textOf(node))];
-      return SKIP;
-    }
-    if (node.tagName === "a" && node.children.some((child) => child.type === "element" && BLOCK_TAGS.has(child.tagName))) {
-      const [title = textOf(node), ...rest] = textBlocks(node);
-      parent.children[index] = paragraph([
-        { ...node, children: [text(title)] },
-        ...rest.length > 0 ? [text(`: ${rest.join(" ")}`)] : []
-      ]);
-      return SKIP;
-    }
-    if (node.tagName === "figcaption") {
-      node.tagName = "p";
-      node.children = [
-        {
-          type: "element",
-          tagName: "em",
-          properties: {},
-          children: node.children
-        }
-      ];
-    }
-    return;
-  });
-}
-function isDropped(node) {
-  return DROPPED_TAGS.has(node.tagName) || node.properties.dataMdSkip !== undefined;
-}
-function textOf(node) {
-  if (node.type === "text") {
-    return node.value;
-  }
-  if (node.type !== "element" || isDropped(node)) {
-    return "";
-  }
-  return node.children.map(textOf).join("").trim();
-}
-function textBlocks(node) {
-  const blocks = [];
-  for (const child of node.children) {
-    if (child.type !== "element" || isDropped(child)) {
-      continue;
-    }
-    const hasOwnText = child.children.some((inner) => inner.type === "text" && inner.value.trim() !== "");
-    if (TEXT_BLOCK_TAGS.has(child.tagName) || hasOwnText) {
-      blocks.push(textOf(child));
-    } else {
-      blocks.push(...textBlocks(child));
-    }
-  }
-  return blocks.filter(Boolean);
-}
-function absolutize(tree, rewrite) {
-  visit5(tree, (node, index, parent) => {
-    if ((node.type === "link" || node.type === "image") && node.url) {
-      if (isUnsafeContentUrl(node.url, node.type === "image")) {
-        if (parent && index !== undefined) {
-          parent.children.splice(index, 1, ...node.type === "link" ? node.children : node.alt ? [{ type: "text", value: node.alt }] : []);
-          return index;
-        }
-        node.url = "";
-        return;
-      }
-      try {
-        node.url = rewrite(node.url);
-      } catch {
-        return;
-      }
-    }
-  });
-}
-function htmlToMarkdown(html, pageUrl, resolve = (url) => new URL(url, pageUrl).toString()) {
-  const root = findMarkdownRoot(fromHtml(html));
-  if (!root) {
-    return "";
-  }
-  simplify(root);
-  const mdast = toMdast({ type: "root", children: root.children });
-  absolutize(mdast, resolve);
-  return toMarkdown(mdast, {
-    extensions: [gfmToMarkdown()],
-    bullet: "-",
-    fences: true,
-    rule: "-"
-  }).trim();
 }
 
 // compiler/content-files.ts
@@ -6098,7 +6138,7 @@ function neutralizeActiveContent(node) {
 }
 function findElement(tree, match) {
   let found = null;
-  visit6(tree, "element", (node) => {
+  visit5(tree, "element", (node) => {
     if (found) {
       return false;
     }
@@ -6127,7 +6167,7 @@ function jsonLdNodes(text) {
     const wrapper = parsed && typeof parsed === "object" && "@graph" in parsed ? parsed : null;
     const graph = wrapper ? wrapper["@graph"] : parsed;
     const nodes = Array.isArray(graph) ? graph : [graph];
-    return nodes.filter((node) => Boolean(node) && typeof node === "object" && !Array.isArray(node)).map((node) => wrapper?.["@context"] === undefined || ("@context" in node) ? node : { "@context": wrapper["@context"], ...node });
+    return nodes.filter((node) => Boolean(node) && typeof node === "object" && !Array.isArray(node)).map((node) => wrapper?.["@context"] === undefined || "@context" in node ? node : { "@context": wrapper["@context"], ...node });
   } catch {
     return [];
   }
@@ -6152,7 +6192,7 @@ function readPageHead(tree) {
   const canonical = findElement(head, (node) => node.tagName === "link" && attribute(node, "rel") === "canonical");
   const jsonLd = [];
   const alternates = [];
-  visit6(head, "element", (node) => {
+  visit5(head, "element", (node) => {
     if (node.tagName === "script" && attribute(node, "type") === "application/ld+json") {
       jsonLd.push(...jsonLdNodes(hastText(node)));
     }
@@ -6181,15 +6221,15 @@ function readPageBody(tree, pagePath, params) {
   }
   const body = structuredClone(root);
   const headings = [];
-  visit6(body, "element", (node, index, parent) => {
+  visit5(body, "element", (node, index, parent) => {
     if (parent && index !== undefined) {
       if (CONTENT_DROPPED_TAGS.has(node.tagName)) {
         parent.children.splice(index, 1);
-        return [SKIP2, index];
+        return [SKIP, index];
       }
       if (CONTENT_UNWRAPPED_TAGS.has(node.tagName)) {
         parent.children.splice(index, 1, ...node.children);
-        return [SKIP2, index];
+        return [SKIP, index];
       }
     }
     neutralizeActiveContent(node);
@@ -6232,7 +6272,7 @@ function buildEntry(area, locale, page, params) {
     return null;
   }
   const url = new URL(page.path, params.publicOrigin).href;
-  const tree = fromHtml2(html);
+  const tree = fromHtml(html);
   const body = readPageBody(tree, page.path, params);
   if (!body) {
     return null;
@@ -7062,6 +7102,7 @@ var OG_THEME = {
   light: { background: "#ffffff", text: "#0a0a0a", muted: "#6b7280" },
   dark: { background: "#0a0a0a", text: "#fafafa", muted: "#a1a1aa" }
 };
+var OG_MUTED_TEXT_OPACITY = 0.6;
 var OG_TITLE_SIZES = [
   { maxLength: 40, size: 72 },
   { maxLength: 70, size: 60 },
@@ -7096,9 +7137,9 @@ function titleSize(title) {
 }
 
 // ../../packages/sites-og/src/components/og-article-card.tsx
-import { jsxDEV } from "react/jsx-dev-runtime";
+import { jsx as jsx2, jsxs } from "react/jsx-runtime";
 function OgArticleCard(content) {
-  const colors = OG_THEME[content.appearance];
+  const colors = content.palette ?? OG_THEME[content.appearance];
   const { authors } = content;
   const avatar = (index, fill) => ({
     display: "flex",
@@ -7115,7 +7156,7 @@ function OgArticleCard(content) {
     fontWeight: 600,
     objectFit: "cover"
   });
-  return /* @__PURE__ */ jsxDEV("div", {
+  return /* @__PURE__ */ jsxs("div", {
     style: {
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,
@@ -7130,40 +7171,32 @@ function OgArticleCard(content) {
       fontWeight: 500
     },
     children: [
-      content.background ? /* @__PURE__ */ jsxDEV("img", {
+      content.background ? /* @__PURE__ */ jsx2("img", {
         alt: "",
         height: OG_IMAGE_HEIGHT,
         src: content.background,
         style: { position: "absolute", top: 0, left: 0, objectFit: "cover" },
         width: OG_IMAGE_WIDTH
-      }, undefined, false, undefined, this) : null,
-      /* @__PURE__ */ jsxDEV("div", {
-        style: { display: "flex", gap: 18 },
-        children: [
-          /* @__PURE__ */ jsxDEV("div", {
-            style: { display: "flex" },
-            children: content.date
-          }, undefined, false, undefined, this),
-          /* @__PURE__ */ jsxDEV("div", {
-            style: { display: "flex", color: colors.muted },
-            children: content.category
-          }, undefined, false, undefined, this)
-        ]
-      }, undefined, true, undefined, this),
-      /* @__PURE__ */ jsxDEV("div", {
+      }) : null,
+      /* @__PURE__ */ jsx2("div", {
+        style: { display: "flex", color: colors.muted },
+        children: content.eyebrow
+      }),
+      /* @__PURE__ */ jsx2("div", {
         style: {
           display: "block",
           flexGrow: 1,
           marginTop: 40,
           fontSize: titleSize(content.title),
+          fontWeight: content.titleWeight ?? 500,
           lineHeight: 1.1,
           letterSpacing: "-0.03em",
-          lineClamp: content.description ? 2 : 3,
+          lineClamp: 3,
           wordBreak: "break-word"
         },
         children: content.title
-      }, undefined, false, undefined, this),
-      content.description ? /* @__PURE__ */ jsxDEV("div", {
+      }),
+      content.description ? /* @__PURE__ */ jsx2("div", {
         style: {
           display: "block",
           maxWidth: 920,
@@ -7174,49 +7207,101 @@ function OgArticleCard(content) {
           lineClamp: 2
         },
         children: content.description
-      }, undefined, false, undefined, this) : null,
-      /* @__PURE__ */ jsxDEV("div", {
+      }) : null,
+      /* @__PURE__ */ jsxs("div", {
         style: { display: "flex", alignItems: "center", gap: 14 },
         children: [
-          authors.length > 0 ? /* @__PURE__ */ jsxDEV("div", {
+          authors.length > 0 ? /* @__PURE__ */ jsx2("div", {
             style: { display: "flex" },
-            children: authors.slice(0, OG_ARTICLE_MAX_AVATARS).map((author, index) => author.avatar ? /* @__PURE__ */ jsxDEV("img", {
+            children: authors.slice(0, OG_ARTICLE_MAX_AVATARS).map((author, index) => author.avatar ? /* @__PURE__ */ jsx2("img", {
               alt: "",
               height: OG_ARTICLE_AVATAR_SIZE,
               src: author.avatar,
               style: avatar(index, colors.background),
               width: OG_ARTICLE_AVATAR_SIZE
-            }, author.name, false, undefined, this) : /* @__PURE__ */ jsxDEV("div", {
+            }, author.name) : /* @__PURE__ */ jsx2("div", {
               style: avatar(index, content.accent),
               children: author.name.charAt(0).toUpperCase()
-            }, author.name, false, undefined, this))
-          }, undefined, false, undefined, this) : null,
-          authors.length === 0 && content.logo ? /* @__PURE__ */ jsxDEV("img", {
+            }, author.name))
+          }) : null,
+          authors.length === 0 && content.logo ? /* @__PURE__ */ jsx2("img", {
             alt: "",
             height: 44,
             src: content.logo,
             width: 44
-          }, undefined, false, undefined, this) : null,
-          /* @__PURE__ */ jsxDEV("div", {
+          }) : null,
+          /* @__PURE__ */ jsx2("div", {
             style: {
               display: "flex",
               color: authors.length > 0 ? colors.text : colors.muted
             },
             children: authors.length > 0 ? authors.map((author) => author.name).join(", ") : content.domain
-          }, undefined, false, undefined, this)
+          }),
+          content.date ? /* @__PURE__ */ jsx2("div", {
+            style: {
+              display: "flex",
+              marginLeft: 4,
+              fontWeight: 400,
+              color: colors.muted
+            },
+            children: content.date
+          }) : null
         ]
-      }, undefined, true, undefined, this)
+      })
     ]
-  }, undefined, true, undefined, this);
+  });
 }
 
 // ../../packages/sites-og/src/components/og-author-card.tsx
-import { jsxDEV as jsxDEV2 } from "react/jsx-dev-runtime";
+import { jsx as jsx3, jsxs as jsxs2 } from "react/jsx-runtime";
+function OgAuthorByline({
+  author,
+  muted
+}) {
+  if (!author) {
+    return /* @__PURE__ */ jsx3("div", {
+      style: { display: "flex" }
+    });
+  }
+  return /* @__PURE__ */ jsxs2("div", {
+    style: { display: "flex", alignItems: "center", gap: 16 },
+    children: [
+      author.avatar ? /* @__PURE__ */ jsx3("img", {
+        alt: "",
+        height: OG_AUTHOR_AVATAR_SIZE,
+        src: author.avatar,
+        style: {
+          borderRadius: OG_AUTHOR_AVATAR_SIZE / 2,
+          objectFit: "cover"
+        },
+        width: OG_AUTHOR_AVATAR_SIZE
+      }) : null,
+      /* @__PURE__ */ jsxs2("div", {
+        style: { display: "flex", flexDirection: "column" },
+        children: [
+          /* @__PURE__ */ jsx3("div", {
+            style: { display: "flex", fontSize: 24, fontWeight: 600 },
+            children: author.name
+          }),
+          author.title ? /* @__PURE__ */ jsx3("div", {
+            style: {
+              display: "flex",
+              marginTop: 2,
+              color: muted,
+              fontSize: 18
+            },
+            children: author.title
+          }) : null
+        ]
+      })
+    ]
+  });
+}
 function OgAuthorCard(content) {
-  const colors = OG_THEME[content.appearance];
+  const colors = content.palette ?? OG_THEME[content.appearance];
   const { author } = content;
   const framed = content.framed && content.background;
-  return /* @__PURE__ */ jsxDEV2("div", {
+  return /* @__PURE__ */ jsxs2("div", {
     style: {
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,
@@ -7229,14 +7314,14 @@ function OgAuthorCard(content) {
       fontFamily: content.fontFamily ?? OG_FONT_FAMILY
     },
     children: [
-      content.background ? /* @__PURE__ */ jsxDEV2("img", {
+      content.background ? /* @__PURE__ */ jsx3("img", {
         alt: "",
         height: framed ? OG_IMAGE_HEIGHT : OG_IMAGE_HEIGHT / 2,
         src: content.background,
         style: { position: "absolute", bottom: 0, left: 0 },
         width: OG_IMAGE_WIDTH
-      }, undefined, false, undefined, this) : null,
-      /* @__PURE__ */ jsxDEV2("div", {
+      }) : null,
+      /* @__PURE__ */ jsxs2("div", {
         style: {
           display: "flex",
           alignItems: "center",
@@ -7244,15 +7329,15 @@ function OgAuthorCard(content) {
           height: OG_AUTHOR_LOGO_SIZE
         },
         children: [
-          content.logo && !framed ? /* @__PURE__ */ jsxDEV2("img", {
+          content.logo && !framed ? /* @__PURE__ */ jsx3("img", {
             alt: "",
             height: OG_AUTHOR_LOGO_SIZE,
             src: content.logo,
             width: OG_AUTHOR_LOGO_SIZE
-          }, undefined, false, undefined, this) : /* @__PURE__ */ jsxDEV2("div", {
+          }) : /* @__PURE__ */ jsx3("div", {
             style: { display: "flex" }
-          }, undefined, false, undefined, this),
-          /* @__PURE__ */ jsxDEV2("div", {
+          }),
+          /* @__PURE__ */ jsx3("div", {
             style: {
               display: "flex",
               color: colors.muted,
@@ -7262,10 +7347,10 @@ function OgAuthorCard(content) {
               textTransform: "uppercase"
             },
             children: content.label
-          }, undefined, false, undefined, this)
+          })
         ]
-      }, undefined, true, undefined, this),
-      /* @__PURE__ */ jsxDEV2("div", {
+      }),
+      /* @__PURE__ */ jsx3("div", {
         style: {
           display: "flex",
           flex: 1,
@@ -7273,63 +7358,32 @@ function OgAuthorCard(content) {
           marginTop: 56,
           overflow: "hidden"
         },
-        children: /* @__PURE__ */ jsxDEV2("div", {
+        children: /* @__PURE__ */ jsx3("div", {
           style: {
             display: "block",
             width: "100%",
             fontSize: 64,
-            fontWeight: 600,
+            fontWeight: content.titleWeight ?? 600,
             lineHeight: 1.05,
             letterSpacing: "-0.02em",
             lineClamp: 3,
             wordBreak: "break-word"
           },
           children: content.title
-        }, undefined, false, undefined, this)
-      }, undefined, false, undefined, this),
-      /* @__PURE__ */ jsxDEV2("div", {
+        })
+      }),
+      /* @__PURE__ */ jsxs2("div", {
         style: {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between"
         },
         children: [
-          author ? /* @__PURE__ */ jsxDEV2("div", {
-            style: { display: "flex", alignItems: "center", gap: 16 },
-            children: [
-              author.avatar ? /* @__PURE__ */ jsxDEV2("img", {
-                alt: "",
-                height: OG_AUTHOR_AVATAR_SIZE,
-                src: author.avatar,
-                style: {
-                  borderRadius: OG_AUTHOR_AVATAR_SIZE / 2,
-                  objectFit: "cover"
-                },
-                width: OG_AUTHOR_AVATAR_SIZE
-              }, undefined, false, undefined, this) : null,
-              /* @__PURE__ */ jsxDEV2("div", {
-                style: { display: "flex", flexDirection: "column" },
-                children: [
-                  /* @__PURE__ */ jsxDEV2("div", {
-                    style: { display: "flex", fontSize: 24, fontWeight: 600 },
-                    children: author.name
-                  }, undefined, false, undefined, this),
-                  author.title ? /* @__PURE__ */ jsxDEV2("div", {
-                    style: {
-                      display: "flex",
-                      marginTop: 2,
-                      color: colors.muted,
-                      fontSize: 18
-                    },
-                    children: author.title
-                  }, undefined, false, undefined, this) : null
-                ]
-              }, undefined, true, undefined, this)
-            ]
-          }, undefined, true, undefined, this) : /* @__PURE__ */ jsxDEV2("div", {
-            style: { display: "flex" }
-          }, undefined, false, undefined, this),
-          /* @__PURE__ */ jsxDEV2("div", {
+          /* @__PURE__ */ jsx3(OgAuthorByline, {
+            author,
+            muted: colors.muted
+          }),
+          /* @__PURE__ */ jsx3("div", {
             style: {
               display: "flex",
               color: colors.muted,
@@ -7337,18 +7391,18 @@ function OgAuthorCard(content) {
               fontWeight: 600
             },
             children: framed ? null : content.domain
-          }, undefined, false, undefined, this)
+          })
         ]
-      }, undefined, true, undefined, this)
+      })
     ]
-  }, undefined, true, undefined, this);
+  });
 }
 
 // ../../packages/sites-og/src/components/og-card.tsx
-import { jsxDEV as jsxDEV3 } from "react/jsx-dev-runtime";
+import { jsx as jsx4, jsxs as jsxs3 } from "react/jsx-runtime";
 function OgCard(content) {
-  const colors = OG_THEME[content.appearance];
-  return /* @__PURE__ */ jsxDEV3("div", {
+  const colors = content.palette ?? OG_THEME[content.appearance];
+  return /* @__PURE__ */ jsxs3("div", {
     style: {
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,
@@ -7362,7 +7416,7 @@ function OgCard(content) {
       position: "relative"
     },
     children: [
-      content.background ? /* @__PURE__ */ jsxDEV3("img", {
+      content.background ? /* @__PURE__ */ jsx4("img", {
         alt: "",
         height: OG_IMAGE_HEIGHT,
         src: content.background,
@@ -7373,8 +7427,8 @@ function OgCard(content) {
           objectFit: "cover"
         },
         width: OG_IMAGE_WIDTH
-      }, undefined, false, undefined, this) : null,
-      /* @__PURE__ */ jsxDEV3("div", {
+      }) : null,
+      /* @__PURE__ */ jsx4("div", {
         style: {
           position: "absolute",
           top: 0,
@@ -7383,8 +7437,8 @@ function OgCard(content) {
           height: 12,
           backgroundColor: content.accent
         }
-      }, undefined, false, undefined, this),
-      /* @__PURE__ */ jsxDEV3("div", {
+      }),
+      /* @__PURE__ */ jsx4("div", {
         style: {
           display: "flex",
           fontSize: 30,
@@ -7392,23 +7446,23 @@ function OgCard(content) {
           color: colors.muted
         },
         children: content.eyebrow
-      }, undefined, false, undefined, this),
-      /* @__PURE__ */ jsxDEV3("div", {
+      }),
+      /* @__PURE__ */ jsx4("div", {
         style: {
           display: "block",
           fontSize: titleSize(content.title),
-          fontWeight: 700,
+          fontWeight: content.titleWeight ?? 700,
           lineHeight: 1.12,
           letterSpacing: "-0.025em",
           lineClamp: 3,
           wordBreak: "break-word"
         },
         children: content.title
-      }, undefined, false, undefined, this),
-      /* @__PURE__ */ jsxDEV3("div", {
+      }),
+      /* @__PURE__ */ jsxs3("div", {
         style: { display: "flex", alignItems: "center", fontSize: 28 },
         children: [
-          /* @__PURE__ */ jsxDEV3("div", {
+          /* @__PURE__ */ jsx4("div", {
             style: {
               width: 16,
               height: 16,
@@ -7416,15 +7470,23 @@ function OgCard(content) {
               marginRight: 16,
               backgroundColor: content.accent
             }
-          }, undefined, false, undefined, this),
-          /* @__PURE__ */ jsxDEV3("div", {
+          }),
+          /* @__PURE__ */ jsx4("div", {
             style: { display: "flex", color: colors.muted, fontWeight: 500 },
             children: content.footer
-          }, undefined, false, undefined, this)
+          })
         ]
-      }, undefined, true, undefined, this)
+      })
     ]
-  }, undefined, true, undefined, this);
+  });
+}
+
+// ../../packages/sites-og/src/utils/og-color.ts
+function hexWithOpacity(hex, opacity) {
+  const digits = hex.replace("#", "");
+  const full = digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits;
+  const [red, green, blue] = [0, 2, 4].map((start) => Number.parseInt(full.slice(start, start + 2), 16));
+  return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
 }
 
 // ../../packages/sites-og/src/utils/og-card.ts
@@ -7439,6 +7501,22 @@ function ogLogoPath(config) {
 function ogAccent(config) {
   return config.thumbnails.appearance === "dark" ? config.colors.light ?? config.colors.primary : config.colors.primary;
 }
+function ogPalette(config) {
+  const { appearance } = config.thumbnails;
+  const theme = OG_THEME[appearance];
+  return {
+    background: config.background.color?.[appearance] ?? theme.background,
+    text: theme.text,
+    muted: hexWithOpacity(theme.text, OG_MUTED_TEXT_OPACITY)
+  };
+}
+function ogTitleWeight(config) {
+  const weight = config.fonts?.heading?.weight ?? config.fonts?.weight;
+  if (weight === undefined) {
+    return;
+  }
+  return OG_FONT_WEIGHTS.reduce((nearest, candidate) => Math.abs(candidate - weight) < Math.abs(nearest - weight) ? candidate : nearest);
+}
 function ogDomain(publicOrigin) {
   return new URL(publicOrigin).hostname.replace(/^www\./, "");
 }
@@ -7451,6 +7529,9 @@ function formatShortDate(date, now, language) {
 }
 function formatLongDate(date, language) {
   return new Intl.DateTimeFormat(language ?? OG_DEFAULT_LONG_DATE_LOCALE, OG_LONG_DATE).format(date);
+}
+function articleDate(date, now, config) {
+  return config.metadata.dateFormat === "long" ? formatLongDate(date, config.language) : formatShortDate(date, now, config.language);
 }
 function entryFooter(version, date) {
   return version ? `${version} (${date})` : date;
@@ -7469,8 +7550,8 @@ function ogEntryCard({
   if (layout === "article") {
     return OgArticleCard({
       ...style,
-      date: formatShortDate(entry.date, now, config.language),
-      category: entry.tags[0] ?? label ?? areaTitle,
+      eyebrow: entry.tags[0] ?? label ?? areaTitle,
+      date: articleDate(entry.date, now, config),
       title: entry.title,
       description: entry.description,
       authors: entry.authors
@@ -7504,8 +7585,7 @@ function ogAreaCard({
   if (layout === "article") {
     return OgArticleCard({
       ...style,
-      date: config.name,
-      category: category === title ? "" : category,
+      eyebrow: category === title ? config.name : `${config.name} ${category}`,
       title,
       description,
       authors: []
@@ -7533,7 +7613,9 @@ function ogStyle(config, assets) {
     logo: assets.logo,
     domain: assets.domain,
     background: assets.background,
-    fontFamily: ogFontFamily(assets.customFont)
+    fontFamily: ogFontFamily(assets.customFont),
+    palette: ogPalette(config),
+    titleWeight: ogTitleWeight(config)
   };
 }
 
@@ -8493,7 +8575,8 @@ async function prepareSite(params) {
         entries: [],
         translations: [],
         links: [],
-        outputs: new Map
+        outputs: new Map,
+        theme: null
       },
       collectDiagnostics: collected.diagnostics,
       publicFiles: [],
@@ -8560,9 +8643,16 @@ async function prepareSite(params) {
     }
   }));
   await Promise.all([...validation.outputs].filter(([path]) => !files.has(path)).map(([path, source]) => writeFileEnsured(join11(params.workDir, "site", path), source)));
-  const customCss = collected.files.filter((file) => isSiteStylesheet(file.path)).map((file) => `@import ${JSON.stringify(join11(params.workDir, "site", file.path))};`).join(`
+  const themeCss = new Set(validation.theme?.builtin ? [] : validation.theme?.css ?? []);
+  const themeFolders = [
+    ...siteThemeFolders(collected.files.map((file) => file.path))
+  ];
+  const imports = (paths) => paths.map((path) => `@import ${JSON.stringify(join11(params.workDir, "site", path))};`).join(`
 `);
+  const customCss = imports(collected.files.filter((file) => isSiteStylesheet(file.path) && !themeFolders.some((folder) => file.path.startsWith(`${folder}/`))).map((file) => file.path));
   await writeFileEnsured(join11(params.workDir, "custom.css"), `${customCss}
+`);
+  await writeFileEnsured(join11(params.workDir, "theme.css"), `${imports([...themeCss])}
 `);
   await mkdir5(join11(params.workDir, "site", "public", SITE_ASSETS_DIR), {
     recursive: true
@@ -8638,7 +8728,7 @@ var ID_REFERENCE_ATTRIBUTES = [
 var FRAGMENT_DIRECTIVE2 = ":~:";
 
 // compiler/utils/changelog-ids.ts
-var attributeLocation = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+var attributeLocation = (location, name) => "attrs" in location && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
 var escapeAttribute = (value) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 var decodeFragment2 = (fragment) => {
   try {
@@ -9068,7 +9158,7 @@ function htmlIds(html) {
 
 // compiler/utils/img-alt.ts
 import { SAXParser as SAXParser4 } from "parse5-sax-parser";
-var attributeLocation2 = (location, name) => ("attrs" in location) && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
+var attributeLocation2 = (location, name) => "attrs" in location && typeof location.attrs === "object" && location.attrs ? location.attrs[name] : undefined;
 function quoteImageAlts(html) {
   if (!/<img[\s/>]/i.test(html)) {
     return html;
@@ -9171,6 +9261,196 @@ function unnestLinks(html) {
     offset = edit.endOffset;
   }
   return result + html.slice(offset);
+}
+
+// ../../packages/sites-core/src/constants/newsletter-copy.ts
+var NEWSLETTER_VISITOR_COPY = {
+  en: {
+    heading: "Get new posts by email",
+    text: "Unsubscribe anytime.",
+    emailLabel: "Your email address",
+    subscribe: "Subscribe",
+    sent: "Almost done! Confirm with the link we just emailed you.",
+    invalid: "Enter a valid email address.",
+    limited: "Too many attempts. Try again in a few minutes.",
+    unavailable: "Signing up isn't possible right now.",
+    error: "That didn't work. Please try again later.",
+    back: "Back to the site",
+    confirmTitle: "Confirm your subscription",
+    confirmText: "Get new posts from {site} by email.",
+    confirmButton: "Confirm subscription",
+    confirmed: "New posts will arrive by email.",
+    expired: "Sign up again to get a new one.",
+    confirmedTitle: "You're subscribed",
+    expiredTitle: "This link has expired"
+  },
+  de: {
+    heading: "Neue Beiträge per E-Mail",
+    text: "Abmeldung jederzeit möglich.",
+    emailLabel: "Deine E-Mail-Adresse",
+    subscribe: "Abonnieren",
+    sent: "Fast geschafft! Bestätige deine Anmeldung über den Link in der E-Mail an dich.",
+    invalid: "Bitte gib eine gültige E-Mail-Adresse ein.",
+    limited: "Zu viele Versuche. Versuch es in ein paar Minuten noch mal.",
+    unavailable: "Anmeldung gerade nicht möglich.",
+    error: "Das hat leider nicht geklappt. Bitte versuch es später noch einmal.",
+    back: "Zurück zur Seite",
+    confirmTitle: "Anmeldung bestätigen",
+    confirmText: "Neue Beiträge von {site} per E-Mail bekommen.",
+    confirmButton: "Anmeldung bestätigen",
+    confirmed: "Neue Beiträge kommen ab jetzt per E-Mail.",
+    expired: "Melde dich noch einmal an, um einen neuen zu bekommen.",
+    confirmedTitle: "Du bist angemeldet",
+    expiredTitle: "Dieser Link ist abgelaufen"
+  },
+  es: {
+    heading: "Recibe las nuevas publicaciones por correo",
+    text: "Puedes darte de baja cuando quieras.",
+    emailLabel: "Tu correo electrónico",
+    subscribe: "Suscribirme",
+    sent: "¡Casi listo! Confirma con el enlace que acabamos de enviarte.",
+    invalid: "Introduce un correo electrónico válido.",
+    limited: "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+    unavailable: "Ahora mismo no es posible suscribirse.",
+    error: "No ha funcionado. Inténtalo de nuevo más tarde.",
+    back: "Volver al sitio",
+    confirmTitle: "Confirma tu suscripción",
+    confirmText: "Recibe por correo las nuevas publicaciones de {site}.",
+    confirmButton: "Confirmar suscripción",
+    confirmed: "Recibirás las nuevas publicaciones por correo.",
+    expired: "Vuelve a suscribirte para recibir uno nuevo.",
+    confirmedTitle: "Suscripción confirmada",
+    expiredTitle: "Este enlace ha caducado"
+  },
+  fr: {
+    heading: "Recevoir les nouveaux articles par e-mail",
+    text: "Désinscription à tout moment.",
+    emailLabel: "Ton adresse e-mail",
+    subscribe: "S'abonner",
+    sent: "Presque fini ! Confirme avec le lien qu'on vient de t'envoyer.",
+    invalid: "Saisis une adresse e-mail valide.",
+    limited: "Trop de tentatives. Réessaie dans quelques minutes.",
+    unavailable: "L'inscription n'est pas possible pour le moment.",
+    error: "Ça n'a pas marché. Réessaie plus tard.",
+    back: "Retour au site",
+    confirmTitle: "Confirme ton inscription",
+    confirmText: "Recevoir les nouveaux articles de {site} par e-mail.",
+    confirmButton: "Confirmer l'inscription",
+    confirmed: "Tu recevras les nouveaux articles par e-mail.",
+    expired: "Inscris-toi à nouveau pour en recevoir un autre.",
+    confirmedTitle: "Inscription confirmée",
+    expiredTitle: "Ce lien a expiré"
+  },
+  it: {
+    heading: "Ricevi i nuovi articoli via email",
+    text: "Puoi annullare l'iscrizione quando vuoi.",
+    emailLabel: "Il tuo indirizzo email",
+    subscribe: "Iscriviti",
+    sent: "Quasi fatto! Conferma con il link che ti abbiamo appena inviato.",
+    invalid: "Inserisci un indirizzo email valido.",
+    limited: "Troppi tentativi. Riprova tra qualche minuto.",
+    unavailable: "Al momento non è possibile iscriversi.",
+    error: "Non ha funzionato. Riprova più tardi.",
+    back: "Torna al sito",
+    confirmTitle: "Conferma la tua iscrizione",
+    confirmText: "Ricevi via email i nuovi articoli di {site}.",
+    confirmButton: "Conferma iscrizione",
+    confirmed: "Riceverai i nuovi articoli via email.",
+    expired: "Iscriviti di nuovo per riceverne un altro.",
+    confirmedTitle: "Iscrizione confermata",
+    expiredTitle: "Questo link è scaduto"
+  },
+  nl: {
+    heading: "Nieuwe berichten per e-mail",
+    text: "Altijd af te melden.",
+    emailLabel: "Je e-mailadres",
+    subscribe: "Inschrijven",
+    sent: "Bijna klaar! Bevestig via de link die we je net hebben gemaild.",
+    invalid: "Vul een geldig e-mailadres in.",
+    limited: "Te veel pogingen. Probeer het over een paar minuten opnieuw.",
+    unavailable: "Inschrijven is nu niet mogelijk.",
+    error: "Dat is niet gelukt. Probeer het later opnieuw.",
+    back: "Terug naar de site",
+    confirmTitle: "Bevestig je inschrijving",
+    confirmText: "Ontvang nieuwe berichten van {site} per e-mail.",
+    confirmButton: "Inschrijving bevestigen",
+    confirmed: "Nieuwe berichten komen voortaan per e-mail.",
+    expired: "Schrijf je opnieuw in om een nieuwe te krijgen.",
+    confirmedTitle: "Je bent ingeschreven",
+    expiredTitle: "Deze link is verlopen"
+  },
+  pt: {
+    heading: "Receba os novos posts por e-mail",
+    text: "Cancele quando quiser.",
+    emailLabel: "Seu e-mail",
+    subscribe: "Inscrever-se",
+    sent: "Quase lá! Confirme pelo link que acabamos de enviar.",
+    invalid: "Digite um e-mail válido.",
+    limited: "Muitas tentativas. Tente de novo em alguns minutos.",
+    unavailable: "Não é possível se inscrever agora.",
+    error: "Não deu certo. Tente de novo mais tarde.",
+    back: "Voltar ao site",
+    confirmTitle: "Confirme sua inscrição",
+    confirmText: "Receba por e-mail os novos posts de {site}.",
+    confirmButton: "Confirmar inscrição",
+    confirmed: "Você receberá os novos posts por e-mail.",
+    expired: "Inscreva-se de novo para receber outro.",
+    confirmedTitle: "Inscrição confirmada",
+    expiredTitle: "Este link expirou"
+  }
+};
+
+// ../../packages/sites-core/src/utils/newsletter.ts
+function newsletterLanguage(value) {
+  const base = typeof value === "string" ? value.toLowerCase().split("-")[0] ?? "" : "";
+  return NEWSLETTER_LANGUAGES.includes(base) ? base : "en";
+}
+
+// compiler/utils/newsletter.ts
+function newsletterForm(enabled, mount, siteLanguage, translated) {
+  if (!enabled || translated) {
+    return;
+  }
+  const language = newsletterLanguage(siteLanguage);
+  const copy = NEWSLETTER_VISITOR_COPY[language];
+  return {
+    action: joinMountPath(mount, SITE_NEWSLETTER_FILE),
+    language,
+    honeypot: NEWSLETTER_HONEYPOT_FIELD,
+    emailMaxLength: NEWSLETTER_EMAIL_MAX_LENGTH,
+    heading: copy.heading,
+    text: copy.text,
+    emailLabel: copy.emailLabel,
+    subscribe: copy.subscribe,
+    messages: {
+      sent: copy.sent,
+      invalid: copy.invalid,
+      limited: copy.limited,
+      unavailable: copy.unavailable,
+      error: copy.error
+    }
+  };
+}
+function newsletterManifest(enabled, siteLanguage, areas) {
+  if (!enabled) {
+    return;
+  }
+  const entries = areas.flatMap((area) => area.entries.filter((entry) => entry.newsletter && entry.path.length <= SITE_NEWSLETTER_FIELD_MAX_LENGTH).map((entry) => ({
+    area: area.area,
+    path: entry.path,
+    title: entry.title.slice(0, 500),
+    date: entry.date,
+    ...entry.description || entry.summary ? {
+      summary: (entry.description ?? entry.summary ?? "").slice(0, 1000)
+    } : {},
+    ...entry.image && entry.image.length <= SITE_NEWSLETTER_FIELD_MAX_LENGTH ? { image: entry.image } : {}
+  }))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, SITE_BUILD_LIMITS.maxOutputFiles);
+  const earlier = entries.slice(SITE_NEWSLETTER_MAX_ENTRIES).map(({ area, path, title, date }) => ({ area, path, title, date }));
+  return {
+    language: newsletterLanguage(siteLanguage),
+    entries: entries.slice(0, SITE_NEWSLETTER_MAX_ENTRIES),
+    ...earlier.length > 0 ? { earlier } : {}
+  };
 }
 
 // compiler/utils/og-image-area.ts
@@ -9487,10 +9767,12 @@ async function buildInWorkDir(options, workDir) {
       noindex: options.target.noindex,
       includeDrafts: options.target.includeDrafts,
       branding: options.target.branding,
+      newsletter: newsletterForm(options.target.newsletter, mount, config.language, Boolean(segment)),
       workDir,
       publicFiles: publicFileList,
       fontStylesheet: prepared.fontStylesheet,
       fontFallbacks: prepared.fontFallbacks,
+      ...prepared.validation.theme ? { theme: prepared.validation.theme } : {},
       mounts,
       config: unitConfig,
       hasReactComponents: hasReactComponents(prepared.validation.outputs),
@@ -9677,6 +9959,7 @@ area=${area}
       ...areaPages,
       ...translatedAreaPages
     ]),
+    newsletter: newsletterManifest(options.target.newsletter, config.language, areaPages),
     entries: entryInventory({
       entries: prepared.validation.entries,
       translations: prepared.validation.translations,
@@ -10577,6 +10860,7 @@ function createDevRefresh(options) {
       siteAreas: await listedSiteAreas(options.params.workDir, prepared.validation.entries),
       fontStylesheet: prepared.fontStylesheet,
       fontFallbacks: prepared.fontFallbacks,
+      ...prepared.validation.theme ? { theme: prepared.validation.theme } : {},
       hasReactComponents: hasReactComponents(prepared.validation.outputs),
       publicFiles: [
         ...new Set([
@@ -10872,7 +11156,7 @@ function assertOutsideSource(siteRoot, outDir) {
   const path = relative5(out, source);
   const outside = path === ".." || path.startsWith(`..${sep3}`) || isAbsolute(path);
   const [firstSegment] = relative5(source, out).split(sep3);
-  const inSourceFolder = outside && firstSegment !== ".." && SITE_SOURCE_ROOTS.has(firstSegment ?? "");
+  const inSourceFolder = outside && firstSegment !== ".." && (SITE_SOURCE_ROOTS.has(firstSegment ?? "") || firstSegment === SITE_THEMES_DIR);
   if (!outside || inSourceFolder) {
     const problem = outside ? `is inside the site's ${firstSegment} folder` : "holds the site source";
     throw new UsageError(`--out ${outDir} ${problem}, and the build empties it first. Use a separate folder, like ${join15(siteRoot, ".notra", "out")}`);

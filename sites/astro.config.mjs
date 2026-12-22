@@ -41,6 +41,14 @@ function shikiThemesFor(setting) {
     : setting;
 }
 const shikiThemes = shikiThemesFor(codeblocks);
+// A site theme's stylesheets are @imported from theme.css, which is empty
+// without a theme.
+function themeStylesheet() {
+  const sheet = resolve(workDir, "theme.css");
+  return process.env.NOTRA_DEV_ROOT
+    ? `${sheet}?${DEV_CSS_AREA_QUERY}=${params.area}`
+    : sheet;
+}
 const consent = params.consent;
 async function consentIntegrations() {
   if (!consent) {
@@ -258,6 +266,7 @@ export default defineConfig({
           "components/ThemeToggle.astro"
         ),
         "@notra/builtins": resolve(srcDir, "builtins"),
+        "@notra/theme-css": themeStylesheet(),
         "@notra/custom-css": process.env.NOTRA_DEV_ROOT
           ? `${resolve(workDir, "custom.css")}?${DEV_CSS_AREA_QUERY}=${params.area}`
           : resolve(workDir, "custom.css"),

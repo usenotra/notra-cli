@@ -38,6 +38,9 @@ export interface SiteStrings {
   searchPlaceholder: string;
   noPostsInCategory: string;
   noPostsMatchSearch: string;
+  /** A filter whose only match is the post shown large above the category bar. */
+  onlyFeaturedMatches: string;
+  onlyFeaturedMatchesOther: string;
   postsFound: SitePlural;
   noPostsYet: string;
   followRss: string;
