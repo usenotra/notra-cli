@@ -20,6 +20,7 @@ import type { ThemeInstallPlan, ThemeRegistryIndex, ThemeRegistryItem } from '..
 import { writeTextFileAtomically } from './files';
 import { sanitizeTerminalText } from './output';
 import { siteNameFromFolder } from './starter-site';
+import { themeCssProblem } from './theme-css';
 
 function parseRegistryUrl(value: string, label: string): URL {
   const url = URL.canParse(value) ? new URL(value) : undefined;
@@ -85,6 +86,8 @@ export function validateThemeItem(payload: unknown, expectedName?: string): Them
     if (Buffer.byteLength(file.content) > MAX_THEME_FILE_BYTES) {
       throw invalidTheme(`${file.path} is larger than ${MAX_THEME_FILE_BYTES / 1024} KB`);
     }
+    const problem = file.path === THEME_MANIFEST_FILE ? undefined : themeCssProblem(file.content);
+    if (problem) throw invalidTheme(`${file.path} ${problem}`);
   }
   const manifest = item.files.find((file) => file.path === THEME_MANIFEST_FILE);
   if (!manifest) throw invalidTheme(`${THEME_MANIFEST_FILE} is missing`);
