@@ -47,5 +47,6 @@ export type ThemeInstallPlan = {
   files: ThemeFilePlan[];
   /** Files already in the theme folder that this version does not ship. */
   extraFiles: string[];
-  blogJson: { status: BlogJsonStatus; content?: string };
+  /** `before` is what the plan read, to notice edits made while the user decides. */
+  blogJson: { status: BlogJsonStatus; content?: string; before?: string };
 };

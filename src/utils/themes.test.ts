@@ -130,6 +130,17 @@ describe('setBlogJsonTheme', () => {
       .toBe('{\r\n  "theme": "./themes/paper",\r\n  "name": "Acme"\r\n}\r\n');
   });
 
+  test('changes nothing but the theme in hand-formatted files', () => {
+    expect(setBlogJsonTheme('{ "name": "Acme", "theme": "notra" }', './themes/paper', 'x'))
+      .toBe('{ "name": "Acme", "theme": "./themes/paper" }');
+    const raw = '{\n  "$schema": "x",\n  "name" : "A \\"theme\\": {,}",\n  "tags": ["a", "b"],\n\n  "blog": { "theme": "inner" }\n}\n';
+    expect(setBlogJsonTheme(raw, './themes/paper', 'x')).toBe(raw.replace('"x",', '"x",\n  "theme": "./themes/paper",'));
+    expect(setBlogJsonTheme('{\n  "theme": { "old": [1, {}] },\n  "name": "Acme"\n}', './themes/paper', 'x'))
+      .toBe('{\n  "theme": "./themes/paper",\n  "name": "Acme"\n}');
+    expect(setBlogJsonTheme('{ "$schema": "x" }', './themes/paper', 'x')).toBe('{ "$schema": "x", "theme": "./themes/paper" }');
+    expect(JSON.parse(setBlogJsonTheme('{}', './themes/paper', 'x'))).toEqual({ theme: './themes/paper' });
+  });
+
   test('leaves the file untouched when the theme is already set', () => {
     const raw = '{ "theme": "./themes/paper",   "name": "Acme" }';
     expect(setBlogJsonTheme(raw, './themes/paper', 'x')).toBe(raw);
@@ -215,6 +226,15 @@ describe('installing', () => {
     const again = await planThemeInstall(root, item, true);
     expect(again.files.every((file) => file.status === 'unchanged')).toBe(true);
     expect(again.blogJson.status).toBe('unchanged');
+  });
+
+  test('keeps edits made to blog.json after the plan', async () => {
+    const root = await tempSite();
+    await writeFile(join(root, 'blog.json'), '{\n  "name": "Acme"\n}\n');
+    const plan = await planThemeInstall(root, validateThemeItem(themeItem(), 'paper'), true);
+    await writeFile(join(root, 'blog.json'), '{\n  "name": "New name"\n}\n');
+    await writeThemeInstall(root, plan);
+    expect(await readFile(join(root, 'blog.json'), 'utf8')).toBe('{\n  "theme": "./themes/paper",\n  "name": "New name"\n}\n');
   });
 
   test('reports changed and extra files and leaves blog.json alone without select', async () => {

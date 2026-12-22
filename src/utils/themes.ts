@@ -37,7 +37,7 @@ function themeItemUrl(theme: string, registry: string): { url: URL; name?: strin
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(theme)) return { url: parseRegistryUrl(theme, 'The theme URL') };
   if (!THEME_NAME_PATTERN.test(theme)) {
     throw new Errors.CLIError(
-      `Invalid theme name: ${sanitizeTerminalText(theme)}. Use a registry name like "paper" or an https:// URL to a theme JSON file.`,
+      `Invalid theme name: ${sanitizeTerminalText(theme)}. Use a registry name like "plain" or an https:// URL to a theme JSON file.`,
       { exit: ExitCode.Usage },
     );
   }
@@ -100,9 +100,42 @@ export function validateThemeItem(payload: unknown, expectedName?: string): Them
   return item;
 }
 
+/** Where the top-level values of a valid JSON object start and end, by key. */
+function topLevelValues(raw: string): Map<string, { start: number; end: number }> {
+  const values = new Map<string, { start: number; end: number }>();
+  let depth = 0;
+  let key: string | undefined;
+  let start = -1;
+  let end = -1;
+  const close = () => {
+    if (key !== undefined && start !== -1) values.set(key, { start, end });
+    key = undefined;
+    start = -1;
+  };
+  for (const { 0: token, index } of raw.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:,]|[^\s"{}[\]:,]+/g)) {
+    if (depth === 1 && token === ',') {
+      close();
+      continue;
+    }
+    if (depth === 1 && token === '}') close();
+    if (depth === 1 && token === ':') continue;
+    if (depth === 1 && token !== '}') {
+      if (key === undefined) {
+        key = JSON.parse(token) as string;
+        continue;
+      }
+      if (start === -1) start = index;
+    }
+    if (token === '{' || token === '[') depth += 1;
+    if (token === '}' || token === ']') depth -= 1;
+    end = index + token.length;
+  }
+  return values;
+}
+
 /**
- * Sets `theme` in blog.json and keeps everything else as it was: key order,
- * indentation and line endings. Without a blog.json it returns a minimal one.
+ * Sets `theme` in blog.json and leaves every other character as it was.
+ * Without a blog.json it returns a minimal one.
  */
 export function setBlogJsonTheme(raw: string | undefined, theme: string, siteName: string): string {
   if (raw === undefined) {
@@ -120,15 +153,19 @@ export function setBlogJsonTheme(raw: string | undefined, theme: string, siteNam
     throw new Errors.CLIError('blog.json must contain a JSON object. Fix it, or pass --no-select to only copy the theme files.');
   }
   if (config.theme === theme) return raw;
-  const entries = Object.entries(config);
-  const existing = entries.findIndex(([key]) => key === 'theme');
-  if (existing === -1) entries.splice(entries.findIndex(([key]) => key === '$schema') + 1, 0, ['theme', theme]);
-  else entries[existing] = ['theme', theme];
+  const values = topLevelValues(raw);
+  const value = JSON.stringify(theme);
+  const existing = values.get('theme');
+  if (existing) return raw.slice(0, existing.start) + value + raw.slice(existing.end);
 
-  const indent = /\n([ \t]+)\S/.exec(raw)?.[1] ?? (raw.trim().includes('\n') ? 2 : 0);
-  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
-  const body = JSON.stringify(Object.fromEntries(entries), null, indent).replaceAll('\n', eol);
-  return /\r?\n$/.test(raw) ? `${body}${eol}` : body;
+  // The new line copies the spacing before the first key and after its colon.
+  const open = raw.indexOf('{') + 1;
+  const gap = /^\s*/.exec(raw.slice(open))![0];
+  const member = `"theme":${/^\s*"(?:[^"\\]|\\.)*"\s*:(\s*)/.exec(raw.slice(open))?.[1] ?? ' '}${value}`;
+  const schema = values.get('$schema');
+  if (schema) return `${raw.slice(0, schema.end)},${gap}${member}${raw.slice(schema.end)}`;
+  if (values.size === 0) return `${raw.slice(0, open)} ${member} ${raw.slice(open).trimStart()}`;
+  return `${raw.slice(0, open)}${gap}${member},${raw.slice(open)}`;
 }
 
 export async function planThemeInstall(root: string, item: ThemeRegistryItem, select: boolean): Promise<ThemeInstallPlan> {
@@ -154,16 +191,23 @@ export async function planThemeInstall(root: string, item: ThemeRegistryItem, se
   const raw = await readOptional(join(root, 'blog.json'));
   const content = setBlogJsonTheme(raw, `./${directory}`, siteNameFromFolder(root));
   const status = raw === undefined ? 'created' : raw === content ? 'unchanged' : 'updated';
-  return { item, directory, files, extraFiles, blogJson: { status, content } };
+  return { item, directory, files, extraFiles, blogJson: { status, content, before: raw } };
 }
 
 export async function writeThemeInstall(root: string, plan: ThemeInstallPlan): Promise<void> {
+  const { status, before } = plan.blogJson;
+  let { content } = plan.blogJson;
+  if (status !== 'skipped') {
+    // The overwrite prompt can stay open for a while, so apply the theme to what blog.json says now.
+    const current = await readOptional(join(root, 'blog.json'));
+    if (current !== before) content = setBlogJsonTheme(current, `./${plan.directory}`, siteNameFromFolder(root));
+    if (current === content) content = undefined;
+  }
   await mkdir(join(root, plan.directory), { recursive: true });
   for (const file of plan.files) {
     if (file.status !== 'unchanged') await writeTextFileAtomically(pathToFileURL(file.absolute), file.content);
   }
-  const { status, content } = plan.blogJson;
-  if ((status === 'created' || status === 'updated') && content !== undefined) {
+  if (status !== 'skipped' && content !== undefined) {
     await writeTextFileAtomically(pathToFileURL(join(root, 'blog.json')), content);
   }
 }
