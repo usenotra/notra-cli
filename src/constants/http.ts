@@ -15,3 +15,6 @@ export const WEB_ANALYTICS_UNAVAILABLE_PREFIX = 'web analytics is not available'
 
 // The agent session stream returns its recorded tail index here when asked with includeTailIndex.
 export const STREAM_TAIL_INDEX_HEADER = 'x-eve-stream-tail-index';
+
+// GEO exports in CSV or NDJSON return the next page's cursor here instead of in the body.
+export const GEO_EXPORT_NEXT_CURSOR_HEADER = 'Notra-Next-Cursor';

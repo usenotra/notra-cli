@@ -3,11 +3,12 @@ import { OPENAPI_OPERATIONS, OPENAPI_REQUEST_SCHEMAS } from '../constants/openap
 import { buildOpenApiCatalog } from './openapi-catalog';
 
 describe('OpenAPI catalog generation', () => {
-  test('Autopilot operations accept an optional project except for the workspace mailbox', () => {
+  test('Autopilot operations accept an optional project except for the workspace mailbox and first-time setup', () => {
     for (const operation of OPENAPI_OPERATIONS) {
       if (!operation.path.startsWith('/v1/autopilot/')) continue;
       const project = operation.parameters.find((parameter) => parameter.name === 'projectId');
       if (operation.path === '/v1/autopilot/outreach/mailbox') expect(project).toBeUndefined();
+      else if (operation.path === '/v1/autopilot/setup') expect(project).toEqual({ name: 'projectId', in: 'query', required: true });
       else expect(project, operation.id).toEqual({ name: 'projectId', in: 'query', required: false });
     }
   });
