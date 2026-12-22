@@ -3,6 +3,7 @@ import type { BaseLayoutProps as Props } from "../types/seo";
 import type { SitePageContext } from "../types/site-files";
 import interFont from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import "../styles/global.css";
+import "@notra/theme-css";
 import "@notra/custom-css";
 import Consent from "@notra/consent";
 import Banner from "../components/Banner.astro";
@@ -20,6 +21,7 @@ import { extraMetaTags, socialImage, structuredData, themeColors, touchIcon, twi
 import { listedAreas } from "../lib/entries";
 import { chromeComponent } from "../lib/site-files";
 import { decorationClass, fontFaces, fontPreloads, fontStylesheetUrl, tabIconFor, themeStyle } from "../lib/theme";
+import { themeTokenStyle } from "../utils/theme-tokens";
 import { slotArea } from "../lib/slot-data";
 import { isSiteLanguage, pageLanguages, sectionMount } from "../lib/translations";
 import { AGENT_SEARCH_INSTRUCTIONS, AGENT_SEARCH_PATH } from "../constants/agent-search";
@@ -65,7 +67,7 @@ const pageContext: SitePageContext = { page, area: params.area, path: canonicalP
 ---
 
 <!doctype html>
-<html lang={language} dir={textDirection(language) === "rtl" ? "rtl" : undefined} class:list={[decorationClass(), codeDark && "code-dark"]}>
+<html lang={language} dir={textDirection(language) === "rtl" ? "rtl" : undefined} class:list={[decorationClass(), codeDark && "code-dark"]} data-notra-theme={params.theme?.id} data-notra-area={params.theme ? params.area : undefined} data-notra-page={params.theme ? page : undefined}>
   <head>
     <meta charset="utf-8" />
     {import.meta.env.DEV && process.env.NOTRA_DEV_DOCUMENT_TOKEN && <DevReload />}
@@ -111,7 +113,7 @@ const pageContext: SitePageContext = { page, area: params.area, path: canonicalP
     {preloadInter && <link rel="preload" href={interFont} as="font" type="font/woff2" crossorigin />}
     {preloadFonts.map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
     {fontsUrl && <link rel="stylesheet" href={fontsUrl} />}
-    <style is:inline set:html={`${fontFaces()}${themeStyle()}`}></style>
+    <style is:inline set:html={`${fontFaces()}${themeTokenStyle(params.theme)}${themeStyle()}`}></style>
     <script is:inline define:vars={{ appearance }}>
       let stored = null;
       try {

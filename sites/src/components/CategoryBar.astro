@@ -16,6 +16,8 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
   data-found-other={strings.postsFound.other}
   data-empty-search={t("noPostsMatchSearch")}
   data-empty-category={t("noPostsInCategory")}
+  data-only-featured={t("onlyFeaturedMatches")}
+  data-only-featured-other={t("onlyFeaturedMatchesOther")}
   class:list={["category-bar w-full max-w-(--layout-index)", className]}>
   <div class="flex flex-wrap items-center justify-end gap-4 md:flex-nowrap md:gap-6">
     {options.length > 0 && <div role="group" aria-label={t("categories")} class:list={["category-bar-scroll relative min-w-0 overflow-x-auto py-1", search ? "w-full md:w-auto md:flex-1" : "flex-1"]}>
@@ -108,27 +110,28 @@ const options = categories.length > 0 ? [{ name: t("allCategories"), slug: "" },
         button.setAttribute("aria-pressed", String(button === active));
       }
       const unfiltered = !value && !query;
+      const matches = (item: HTMLElement) => matchesBlogFilter(item.dataset.categories ?? "", item.dataset.search ?? "", value, query);
       const items = [...(list?.querySelectorAll<HTMLElement>("[data-categories]") ?? [])];
       for (const item of items) {
-        item.hidden = (unfiltered && item.hasAttribute("data-pinned")) || !matchesBlogFilter(item.dataset.categories ?? "", item.dataset.search ?? "", value, query);
+        item.hidden = !matches(item);
         item.removeAttribute("data-last-shown");
       }
       const visible = items.filter((item) => !item.hidden);
       visible.at(-1)?.setAttribute("data-last-shown", "");
-      const shown = visible.length + (unfiltered ? (featured?.children.length ?? 0) : 0);
-      if (featured) {
-        // Any filter shows pinned posts inline (their data-pinned copies), so the list above would repeat them.
-        featured.hidden = !unfiltered;
-      }
+      // The post shown large above the bar stays put while filtering, so the bar never moves under the pointer.
+      const featuredMatches = [...(featured?.querySelectorAll<HTMLElement>("[data-categories]") ?? [])].filter(matches).length;
+      const shown = visible.length + featuredMatches;
       if (status) {
         const found = (plural.select(shown) === "one" ? bar.dataset.foundOne : bar.dataset.foundOther) ?? "{count}";
         status.textContent = found.replace("{count}", shown.toLocaleString(bar.dataset.pluralLanguage));
       }
       if (empty) {
-        empty.hidden = shown > 0;
+        empty.hidden = unfiltered || visible.length > 0;
         const label = empty.querySelector("[data-category-name]");
         if (label) {
-          label.textContent = (query ? bar.dataset.emptySearch : bar.dataset.emptyCategory) ?? "";
+          const onlyFeatured = featuredMatches === 1 ? bar.dataset.onlyFeatured : bar.dataset.onlyFeaturedOther;
+          const message = featuredMatches > 0 ? onlyFeatured : query ? bar.dataset.emptySearch : bar.dataset.emptyCategory;
+          label.textContent = message ?? "";
         }
       }
       if (sync) {

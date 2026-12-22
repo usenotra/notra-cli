@@ -4,6 +4,7 @@ import type { JsonLdNode } from "../types/seo";
 import BlogPost from "../components/BlogPost.astro";
 import ChangelogEntry from "../components/ChangelogEntry.astro";
 import BackLink from "../components/BackLink.astro";
+import NewsletterSignup from "../components/NewsletterSignup.astro";
 import SiteSlot from "../components/SiteSlot.astro";
 import Base from "../layouts/Base.astro";
 import { authorsOf, personNode } from "../lib/authors";
@@ -100,6 +101,7 @@ if (faq.length > 0) {
           <ChangelogEntry entry={props.entry} standalone />
         </div>
         <SiteSlot name="after-changelog-entry" data={{ entry: slotChangelogEntry(props.entry) }} class="mt-8" />
+        <NewsletterSignup class="mt-12" />
       </div>
     )
   }

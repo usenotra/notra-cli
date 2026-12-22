@@ -13,6 +13,7 @@ import {
 } from "../lib/entries";
 import { splitFeatured } from "../lib/featured";
 import { language } from "../lib/i18n";
+import { generatedImage } from "../lib/og";
 import { blogOptions } from "../lib/options";
 import {
   areaDescription,
@@ -22,6 +23,7 @@ import {
   href,
   params,
 } from "../lib/params";
+import { socialImage } from "../lib/seo";
 import { entryTags, entryTagNames } from "../lib/tags";
 import type { ResolvedAuthor } from "../types/authors";
 import type { BlogEntry, ChangelogEntry } from "../types/entries";
@@ -100,6 +102,16 @@ export const GET: APIRoute = async () => {
             entry.data.draft ||
             entry.data.noindex
           ),
+          newsletter: !(
+            entry.data.hidden ||
+            entry.data.draft ||
+            !entry.data.newsletter
+          ),
+          image: socialImage(
+            entry.data.image,
+            generatedImage(entry.id),
+            entry.data.imageAlt
+          )?.url,
           notraId: entry.data.notraId,
         }))
       : (await getChangelogRoutes()).map((entry) => ({
@@ -113,6 +125,16 @@ export const GET: APIRoute = async () => {
           tags: entryTagNames(entry),
           hidden: entry.data.hidden,
           indexable: !(entry.data.hidden || entry.data.draft),
+          newsletter: !(
+            entry.data.hidden ||
+            entry.data.draft ||
+            !entry.data.newsletter
+          ),
+          image: socialImage(
+            entry.data.image,
+            generatedImage(entry.id),
+            entry.data.imageAlt
+          )?.url,
           notraId: entry.data.notraId,
         }));
   return new Response(
