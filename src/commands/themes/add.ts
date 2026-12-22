@@ -11,10 +11,10 @@ import { fetchThemeItem, planThemeInstall, writeThemeInstall } from '../../utils
 export default class ThemesAdd extends Command {
   static override description = 'Add a theme from a themes registry to a local Notra Sites folder and select it in blog.json. No login required.';
   static override examples = [
-    '<%= config.bin %> <%= command.id %> paper',
+    '<%= config.bin %> <%= command.id %> plain',
     '<%= config.bin %> <%= command.id %> https://themes.example.com/r/acme.json',
-    '<%= config.bin %> <%= command.id %> paper --source ./hosted-site --no-select',
-    '<%= config.bin %> <%= command.id %> paper --dry-run',
+    '<%= config.bin %> <%= command.id %> plain --source ./hosted-site --no-select',
+    '<%= config.bin %> <%= command.id %> plain --dry-run',
   ];
 
   static override args = {
