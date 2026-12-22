@@ -9,8 +9,25 @@ import type {
   SiteDatabuddy,
   SiteHeadScript,
 } from "@notra/sites-core/types/site-integrations";
+import type { SiteResolvedTheme } from "@notra/sites-core/types/site-themes";
 
 import type { FontFallback } from "./theme";
+
+/** Everything the theme's signup form needs, resolved by the compiler. */
+export interface SiteNewsletterForm {
+  action: string;
+  language: string;
+  honeypot: string;
+  emailMaxLength: number;
+  heading: string;
+  text: string;
+  emailLabel: string;
+  subscribe: string;
+  messages: Record<
+    "sent" | "invalid" | "limited" | "unavailable" | "error",
+    string
+  >;
+}
 
 export interface SiteConsentAnalytics {
   capless?: { key: string; scriptUrl: string };
@@ -125,12 +142,16 @@ export interface BuildParams {
   noindex: boolean;
   includeDrafts: boolean;
   branding: boolean;
+  /** The newsletter signup form, when the site has a connected provider on a paid plan. */
+  newsletter?: SiteNewsletterForm;
   workDir: string;
   publicFiles: string[];
   fontStylesheet?: string;
   fontFallbacks?: FontFallback[];
   mounts: SiteMounts;
   config: SiteConfig;
+  /** The theme the site picked; absent for the default Notra theme. */
+  theme?: SiteResolvedTheme;
   headScripts: SiteHeadScript[];
   consent: SiteConsentParams | null;
   hasReactComponents: boolean;

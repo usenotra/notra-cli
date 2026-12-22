@@ -25,6 +25,8 @@ export const IT_STRINGS: SiteStrings = {
   searchPlaceholder: "Cerca…",
   noPostsInCategory: "Non ci sono ancora articoli in questa categoria.",
   noPostsMatchSearch: "Nessun articolo corrisponde alla ricerca.",
+  onlyFeaturedMatches: "Corrisponde solo l’articolo qui sopra.",
+  onlyFeaturedMatchesOther: "Corrispondono solo gli articoli qui sopra.",
   postsFound: {
     one: "{count} articolo trovato",
     other: "{count} articoli trovati",

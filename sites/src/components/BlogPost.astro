@@ -21,6 +21,7 @@ import CopyArticle from "./CopyArticle.astro";
 import Icon from "./Icon.astro";
 import PostPagination from "./PostPagination.astro";
 import RelatedPosts from "./RelatedPosts.astro";
+import NewsletterSignup from "./NewsletterSignup.astro";
 import SiteSlot from "./SiteSlot.astro";
 import TagLinks from "./TagLinks.astro";
 import Toc from "./Toc.astro";
@@ -165,6 +166,7 @@ const metaItems = [
           <Content />
         </div>
         <SiteSlot name="after-post" data={{ post }} class="mt-12" />
+        <NewsletterSignup class="mt-12" />
         {!compact && !wide && <SiteSlot name="sidebar" data={{ post }} class="mt-12" />}
         {options.related && <RelatedPosts entries={related} />}
         {options.pagination && <PostPagination next={next} previous={previous} />}

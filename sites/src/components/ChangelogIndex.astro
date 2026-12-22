@@ -3,12 +3,13 @@ import { CHANGELOG_SLOT_SPACING } from "../constants/changelog";
 import { getChangelogEntries } from "../lib/entries";
 import { formatDate } from "../lib/dates";
 import { changelogOptions } from "../lib/options";
-import { areaDescription, areaTitle } from "../lib/params";
+import { areaDescription, areaTitle, params } from "../lib/params";
 import { slotChangelogEntry } from "../lib/slot-data";
 import AreaHero from "./AreaHero.astro";
 import ChangelogEmpty from "./ChangelogEmpty.astro";
 import ChangelogEntry from "./ChangelogEntry.astro";
 import ChangelogMinimap from "./ChangelogMinimap.astro";
+import NewsletterSignup from "./NewsletterSignup.astro";
 import SiteSlot from "./SiteSlot.astro";
 
 const entries = await getChangelogEntries();
@@ -31,6 +32,7 @@ const minimap = timeline && showMinimap
       <ChangelogEmpty />
     ) : (
       <div
+        data-changelog-layout={params.theme ? layout : undefined}
         class:list={[
           timeline && "divide-y divide-border",
           layout === "cards" && "flex max-w-(--layout-reading) flex-col gap-6",
@@ -46,4 +48,5 @@ const minimap = timeline && showMinimap
       </div>
     )
   }
+  <NewsletterSignup class="mt-16" />
 </div>

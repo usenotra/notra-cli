@@ -25,6 +25,8 @@ export const EN_STRINGS: SiteStrings = {
   searchPlaceholder: "Search…",
   noPostsInCategory: "No posts in this category yet.",
   noPostsMatchSearch: "No posts match your search.",
+  onlyFeaturedMatches: "Only the post above matches.",
+  onlyFeaturedMatchesOther: "Only the posts above match.",
   postsFound: { one: "{count} post found", other: "{count} posts found" },
   noPostsYet: "No posts yet",
   followRss: "Follow via RSS",

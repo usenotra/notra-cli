@@ -1,0 +1,9 @@
+---
+import { params } from "../lib/params";
+import type { NewsletterSignupProps as Props } from "../types/newsletter";
+import NewsletterForm from "./NewsletterForm.astro";
+
+const { class: className } = Astro.props;
+---
+
+{params.newsletter && <NewsletterForm form={params.newsletter} class={className} />}

@@ -25,6 +25,8 @@ export const DE_STRINGS: SiteStrings = {
   searchPlaceholder: "Suchen…",
   noPostsInCategory: "In dieser Kategorie gibt es noch keine Beiträge.",
   noPostsMatchSearch: "Keine Beiträge gefunden.",
+  onlyFeaturedMatches: "Nur der Beitrag oben passt.",
+  onlyFeaturedMatchesOther: "Nur die Beiträge oben passen.",
   postsFound: {
     one: "{count} Beitrag gefunden",
     other: "{count} Beiträge gefunden",

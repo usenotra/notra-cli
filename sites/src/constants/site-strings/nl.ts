@@ -25,6 +25,8 @@ export const NL_STRINGS: SiteStrings = {
   searchPlaceholder: "Zoeken…",
   noPostsInCategory: "Nog geen berichten in deze categorie.",
   noPostsMatchSearch: "Geen berichten gevonden voor je zoekopdracht.",
+  onlyFeaturedMatches: "Alleen het bericht hierboven past.",
+  onlyFeaturedMatchesOther: "Alleen de berichten hierboven passen.",
   postsFound: {
     one: "{count} bericht gevonden",
     other: "{count} berichten gevonden",

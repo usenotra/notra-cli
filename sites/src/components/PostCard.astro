@@ -3,7 +3,7 @@ import type { PostCardProps as Props } from "../types/entries";
 import { POST_CARD_RADIUS, POST_CARD_TAG_LIMIT } from "../constants/post-card";
 import { authorsOf } from "../lib/authors";
 import { blogOptions } from "../lib/options";
-import { assetUrl, config, href } from "../lib/params";
+import { assetUrl, config, href, params } from "../lib/params";
 import { entryTags } from "../lib/tags";
 import { logoFor } from "../lib/theme";
 import { formatDate } from "../lib/dates";
@@ -32,21 +32,24 @@ const hasMeta = Boolean(author) || show.date || minutes !== undefined || entry.d
 const boxed = tile && !framed;
 const radius = boxed ? "after:rounded-none" : POST_CARD_RADIUS[variant];
 const linkClass = `after:absolute after:inset-0 after:z-10 ${radius} focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-primary`;
+// Stable hooks for theme CSS, only on themed sites so unthemed output stays the same.
+const hook = params.theme ? "" : undefined;
+const variantHook = params.theme ? variant : undefined;
 const titleClass = "font-heading text-balance decoration-foreground/25 decoration-1 underline-offset-[0.2em] group-hover:underline";
 ---
 
 {
   variant === "box" ? (
-    <article class="post-card post-card-box group relative isolate flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-[color-mix(in_oklab,var(--color-primary)_6%,transparent)] p-6 transition-colors duration-150 hover:border-[color-mix(in_oklab,var(--color-primary)_40%,transparent)] hover:bg-[color-mix(in_oklab,var(--color-primary)_10%,transparent)]" data-post-card={entry.id}>
+    <article data-post-variant={variantHook} class="post-card post-card-box group relative isolate flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-[color-mix(in_oklab,var(--color-primary)_6%,transparent)] p-6 transition-colors duration-150 hover:border-[color-mix(in_oklab,var(--color-primary)_40%,transparent)] hover:bg-[color-mix(in_oklab,var(--color-primary)_10%,transparent)]" data-post-card={entry.id}>
       <div class="flex flex-col gap-3">
-        {featured && <p class="text-sm font-medium text-primary">{t("featured")}</p>}
-        <Heading class="post-card-title font-heading text-xl font-medium tracking-[-0.015em] text-balance text-foreground transition-colors duration-150 group-hover:text-primary sm:text-2xl">
+        {featured && <p data-post-featured={hook} class="text-sm font-medium text-primary">{t("featured")}</p>}
+        <Heading data-post-title={hook} class="post-card-title font-heading text-xl font-medium tracking-[-0.015em] text-balance text-foreground transition-colors duration-150 group-hover:text-primary sm:text-2xl">
           <a href={href(entry.id)} class={linkClass}>{entry.data.title}</a>
         </Heading>
-        {summary && <p class="post-card-excerpt line-clamp-3 text-base leading-7 text-pretty text-muted-foreground">{summary}</p>}
+        {summary && <p data-post-excerpt={hook} class="post-card-excerpt line-clamp-3 text-base leading-7 text-pretty text-muted-foreground">{summary}</p>}
       </div>
       {(hasMeta || tags[0]) && (
-        <div class="post-card-meta mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
+        <div data-post-meta={hook} class="post-card-meta mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
           {author && (
             <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
               <AuthorAvatar author={author} size={24} />
@@ -61,19 +64,19 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       )}
     </article>
   ) : variant === "row" ? (
-    <article data-post-card={entry.id} class="group relative grid gap-1.5 py-7 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-8">
-      <div class="text-sm text-muted-foreground tabular-nums sm:pt-1">
+    <article data-post-card={entry.id} data-post-variant={variantHook} class="group relative grid gap-1.5 py-7 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-8">
+      <div data-post-meta={hook} class="text-sm text-muted-foreground tabular-nums sm:pt-1">
         {show.date && <time datetime={isoDate(entry.data.date)}>{formatDate(entry.data.date)}</time>}
-        {featured && <p class="font-medium text-primary">{t("featured")}</p>}
+        {featured && <p data-post-featured={hook} class="font-medium text-primary">{t("featured")}</p>}
       </div>
       <div class="flex min-w-0 flex-col gap-2">
-        <Heading class:list={[titleClass, "text-xl leading-snug font-(--font-heading-weight) tracking-[-0.02em]"]}>
+        <Heading data-post-title={hook} class:list={[titleClass, "text-xl leading-snug font-(--font-heading-weight) tracking-[-0.02em]"]}>
           <a href={href(entry.id)} class={linkClass}>{entry.data.title}</a>
         </Heading>
-        {summary && <p class="line-clamp-2 text-[0.9375rem] leading-7 text-pretty text-muted-foreground">{summary}</p>}
+        {summary && <p data-post-excerpt={hook} class="line-clamp-2 text-[0.9375rem] leading-7 text-pretty text-muted-foreground">{summary}</p>}
         <TagList tags={tags} overlay />
         {(author || minutes !== undefined || entry.data.draft) && (
-          <div class="mt-1 flex items-center gap-x-4 text-sm text-muted-foreground">
+          <div data-post-byline={hook} class="mt-1 flex items-center gap-x-4 text-sm text-muted-foreground">
             {author && (
               <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
                 <AuthorAvatar author={author} size={20} />
@@ -87,9 +90,9 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       </div>
     </article>
   ) : variant === "card" ? (
-    <article data-post-card={entry.id} class:list={["post-card-grid group relative isolate flex flex-row-reverse items-start gap-4 [--post-card-ring:var(--page-background)] sm:row-span-5 sm:grid sm:grid-rows-subgrid sm:gap-0", boxed && "post-card-tile sm:bg-card sm:p-6 sm:[--post-card-ring:var(--card)] lg:p-8"]}>
+    <article data-post-card={entry.id} data-post-variant={variantHook} class:list={["post-card-grid group relative isolate flex flex-row-reverse items-start gap-4 [--post-card-ring:var(--page-background)] sm:row-span-5 sm:grid sm:grid-rows-subgrid sm:gap-0", boxed && "post-card-tile sm:bg-card sm:p-6 sm:[--post-card-ring:var(--card)] lg:p-8"]}>
       {framed && (
-        <div class="image-outline overflow-hidden rounded-md bg-muted max-sm:w-22 max-sm:shrink-0 sm:row-start-1">
+        <div data-post-media={hook} class="image-outline overflow-hidden rounded-md bg-muted max-sm:w-22 max-sm:shrink-0 sm:row-start-1">
           {image ? (
             <img data-notra-image src={image} alt={entry.data.imageAlt ?? ""} loading={priority ? "eager" : "lazy"} fetchpriority={priority ? "high" : undefined} class="aspect-[1200/630] w-full object-cover transition-transform duration-300 ease-[var(--ease-emphasized)] group-hover:scale-[1.015] max-sm:aspect-square" />
           ) : (
@@ -108,14 +111,15 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       )}
       <div class="flex min-w-0 flex-1 flex-col sm:contents">
         {(show.date || tags.length > 0 || entry.data.draft || featured) && (
-          <p class:list={["pointer-events-none relative z-20 flex flex-wrap items-center gap-x-2 text-sm tabular-nums sm:row-start-2", framed && "sm:mt-5"]}>
-            {featured && <span class="font-medium text-primary">{t("featured")}</span>}
+          <p data-post-meta={hook} class:list={["pointer-events-none relative z-20 flex flex-wrap items-center gap-x-2 text-sm tabular-nums sm:row-start-2", framed && "sm:mt-5"]}>
+            {featured && <span data-post-featured={hook} class="font-medium text-primary">{t("featured")}</span>}
             {show.date && <time datetime={isoDate(entry.data.date)} class="text-foreground">{formatDate(entry.data.date)}</time>}
             {tags[0] && (tags[0].href ? <a href={tags[0].href} data-category-link={tags[0].category} class="pointer-events-auto text-muted-foreground transition-colors duration-150 hover:text-foreground">{tags[0].name}</a> : <span class="text-muted-foreground">{tags[0].name}</span>)}
             {entry.data.draft && <span class="text-warning">{t("draft")}</span>}
           </p>
         )}
         <Heading
+          data-post-title={hook}
           class:list={[
             titleClass,
             "mt-2.5 font-(--font-heading-weight) max-sm:mt-1.5 max-sm:text-lg max-sm:leading-snug sm:row-start-3",
@@ -126,10 +130,10 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
           <a href={href(entry.id)} class={linkClass}>{entry.data.title}</a>
         </Heading>
         {summary && (
-          <p class:list={["line-clamp-2 text-[0.9375rem] leading-6 text-pretty text-muted-foreground max-sm:mt-1.5 max-sm:text-sm max-sm:leading-5 sm:row-start-4", boxed ? "mt-3" : "mt-2"]}>{summary}</p>
+          <p data-post-excerpt={hook} class:list={["line-clamp-2 text-[0.9375rem] leading-6 text-pretty text-muted-foreground max-sm:mt-1.5 max-sm:text-sm max-sm:leading-5 sm:row-start-4", boxed ? "mt-3" : "mt-2"]}>{summary}</p>
         )}
         {(authors.length > 0 || minutes !== undefined) && (
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-muted-foreground max-sm:pt-3 max-sm:text-[0.8125rem] sm:row-start-5">
+          <div data-post-byline={hook} class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4 text-sm text-muted-foreground max-sm:pt-3 max-sm:text-[0.8125rem] sm:row-start-5">
             {authors.length > 0 && (
               <a href={authorHref} class:list={["relative z-20 flex items-center gap-2 rounded-sm", authorHref ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
                 <span aria-hidden="true" class="flex shrink-0 -space-x-1.5">
@@ -146,13 +150,14 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
   ) : (
     <article
       data-post-card={entry.id}
+      data-post-variant={variantHook}
       class:list={[
         "group relative isolate flex h-full",
         framed ? "flex-col gap-6 md:grid md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:items-center md:gap-10" : "flex-col border-t border-border pt-8",
       ]}
     >
       {framed && (
-        <div class="image-outline overflow-hidden rounded-lg bg-muted">
+        <div data-post-media={hook} class="image-outline overflow-hidden rounded-lg bg-muted">
           {image ? (
             <img data-notra-image src={image} alt={entry.data.imageAlt ?? ""} loading={priority ? "eager" : "lazy"} fetchpriority={priority ? "high" : undefined} class="aspect-[1200/630] w-full object-cover transition-transform duration-300 ease-[var(--ease-emphasized)] group-hover:scale-[1.015]" />
           ) : (
@@ -171,8 +176,9 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
       )}
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex flex-col gap-2.5">
-          {featured && <p class="text-sm font-medium text-primary">{t("featured")}</p>}
+          {featured && <p data-post-featured={hook} class="text-sm font-medium text-primary">{t("featured")}</p>}
           <Heading
+            data-post-title={hook}
             class:list={[
               titleClass,
               "text-[1.75rem] leading-[1.15] font-(--font-heading-weight) tracking-[-0.035em] sm:text-4xl",
@@ -181,12 +187,12 @@ const titleClass = "font-heading text-balance decoration-foreground/25 decoratio
             <a href={href(entry.id)} class={linkClass}>{entry.data.title}</a>
           </Heading>
           {summary && (
-            <p class="line-clamp-3 text-base leading-7 text-pretty text-muted-foreground sm:text-lg sm:leading-8">{summary}</p>
+            <p data-post-excerpt={hook} class="line-clamp-3 text-base leading-7 text-pretty text-muted-foreground sm:text-lg sm:leading-8">{summary}</p>
           )}
           <TagList tags={tags} overlay class="pt-0.5" />
         </div>
         {hasMeta && (
-          <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
+          <div data-post-byline={hook} class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-6 text-sm text-muted-foreground tabular-nums">
             {author && (
               <a href={author.href} class:list={["relative z-20 flex items-center gap-2 rounded-sm", author.href ? "transition-colors duration-150 hover:text-foreground" : "pointer-events-none"]}>
                 <AuthorAvatar author={author} size={20} />

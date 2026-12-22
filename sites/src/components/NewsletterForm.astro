@@ -1,0 +1,101 @@
+---
+import type { NewsletterFormProps as Props } from "../types/newsletter";
+
+const { form, class: className } = Astro.props;
+---
+
+<section
+  id="notra-newsletter"
+  data-newsletter
+  data-messages={JSON.stringify(form.messages)}
+  class:list={["not-prose w-full border-t border-border pt-8", className]}
+  aria-labelledby="notra-newsletter-heading"
+>
+  <h2 id="notra-newsletter-heading" class="font-heading text-lg font-medium tracking-[-0.01em] text-balance">{form.heading}</h2>
+  <p class="mt-1 text-sm leading-6 text-pretty text-muted-foreground">{form.text}</p>
+  <form method="post" action={form.action} class="relative mt-4 flex max-w-md gap-2" data-newsletter-form>
+    <input type="hidden" name="lang" value={form.language} />
+    <input type="hidden" name="return" value={Astro.url.pathname} />
+    <div aria-hidden="true" class="absolute -left-[9999px] h-px w-px overflow-hidden">
+      <label>
+        Website
+        <input type="text" name={form.honeypot} tabindex="-1" autocomplete="off" />
+      </label>
+    </div>
+    <label class="min-w-0 flex-1">
+      <span class="sr-only">{form.emailLabel}</span>
+      <input
+        type="email"
+        name="email"
+        required
+        maxlength={form.emailMaxLength}
+        autocomplete="email"
+        inputmode="email"
+        spellcheck="false"
+        placeholder={form.emailLabel}
+        class="h-10 w-full rounded-[min(var(--field-radius,0.375rem),0.75rem)] border border-border bg-transparent px-3 text-base text-foreground outline-offset-2 placeholder:text-muted-foreground"
+      />
+    </label>
+    <button type="submit" class="btn btn-primary h-10 shrink-0 px-4 aria-busy:opacity-60">{form.subscribe}</button>
+  </form>
+  <p data-newsletter-status role="status" aria-live="polite" class="mt-3 text-sm text-muted-foreground empty:hidden"></p>
+</section>
+
+<script>
+  type NewsletterResult = "sent" | "invalid" | "limited" | "unavailable" | "error";
+
+  for (const section of document.querySelectorAll<HTMLElement>("[data-newsletter]")) {
+    const form = section.querySelector<HTMLFormElement>("[data-newsletter-form]");
+    const status = section.querySelector<HTMLElement>("[data-newsletter-status]");
+    const messages: Record<string, string> = JSON.parse(section.dataset.messages ?? "{}");
+    const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
+    // The field takes the corners of the site's own buttons.
+    if (form && submit) {
+      form.style.setProperty("--field-radius", getComputedStyle(submit).borderTopLeftRadius);
+    }
+    const show = (result: string | null) => {
+      if (!(status && result && messages[result])) {
+        return;
+      }
+      status.textContent = messages[result];
+      status.dataset.result = result;
+      if (result === "sent") {
+        form?.reset();
+      }
+    };
+
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submit?.getAttribute("aria-busy") === "true") {
+        return;
+      }
+      submit?.setAttribute("aria-busy", "true");
+      if (submit) {
+        submit.disabled = true;
+      }
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          body: new URLSearchParams(new FormData(form) as unknown as Record<string, string>),
+        });
+        const isJson = (response.headers.get("Content-Type") ?? "").includes("application/json");
+        const body =
+          !response.ok && isJson
+            ? ((await response.json().catch(() => null)) as { result?: NewsletterResult } | null)
+            : await response.text().then(
+                () => null,
+                () => null
+              );
+        show(response.ok ? "sent" : (body?.result ?? "error"));
+      } catch {
+        show("error");
+      } finally {
+        submit?.removeAttribute("aria-busy");
+        if (submit) {
+          submit.disabled = false;
+        }
+      }
+    });
+  }
+</script>
