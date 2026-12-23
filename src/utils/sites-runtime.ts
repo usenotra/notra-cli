@@ -14,6 +14,7 @@ import {
 } from '../constants/sites';
 import type { SitesRuntimeResult } from '../types/sites';
 import { satisfiesRange } from './version-range';
+import { CLI } from './cli-command';
 
 function packageRoot(): string {
   let directory = dirname(fileURLToPath(import.meta.url));
@@ -155,7 +156,7 @@ export function assertSitesNode(command: string): void {
   const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
   if (!process.versions.bun && (major < 22 || (major === 22 && minor < 12))) {
     throw new Errors.CLIError(
-      `notra ${command} needs Node.js 22.12 or newer, but this is Node.js ${process.versions.node}. Update Node.js or run bunx --bun notra ${command}.`,
+      `${CLI} ${command} needs Node.js 22.12 or newer, but this is Node.js ${process.versions.node}. Update Node.js or run bunx --bun notra ${command}.`,
       { exit: 1 },
     );
   }

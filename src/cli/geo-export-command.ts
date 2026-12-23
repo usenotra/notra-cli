@@ -16,6 +16,7 @@ import type { PreparedOperation } from '../types/api-command';
 import type { GeoExportDataset } from '../types/geo';
 import { getOperation, prepareOperation } from '../utils/api-command';
 import { geoExportRetryDelayMs, readGeoExportPage } from '../utils/geo-export';
+import { CLI } from '../utils/cli-command';
 
 export function createGeoExportCommand(dataset: GeoExportDataset): typeof NotraCommand {
   const spec = getOperation(GEO_EXPORT_OPERATIONS[dataset]);
@@ -40,7 +41,7 @@ export function createGeoExportCommand(dataset: GeoExportDataset): typeof NotraC
       'updated-since': Flags.string({
         description: 'Only answers inserted or changed at or after this ISO time, ordered by updatedAt. Pass the largest updatedAt you exported for an incremental sync.',
       }),
-      engine: Flags.string({ description: 'Engine ID from `notra geo engines`. Repeat or separate with commas.', multiple: true, delimiter: ',' }),
+      engine: Flags.string({ description: `Engine ID from \`${CLI} geo engines\`. Repeat or separate with commas.`, multiple: true, delimiter: ',' }),
       prompt: Flags.string({ description: 'Prompt ID. Repeat or separate with commas.', multiple: true, delimiter: ',' }),
       format: Flags.string({ description: 'csv (default), ndjson, or json for one array of rows.', options: GEO_EXPORT_FORMATS, default: 'csv' }),
       limit: Flags.integer({ min: 1, description: 'Stop after this many rows and print the cursor to resume from on stderr.' }),

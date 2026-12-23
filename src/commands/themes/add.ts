@@ -7,6 +7,7 @@ import { confirmAction } from '../../utils/confirm';
 import { renderJson, sanitizeTerminalText } from '../../utils/output';
 import { resolveSiteSource } from '../../utils/site-source';
 import { fetchThemeItem, planThemeInstall, writeThemeInstall } from '../../utils/themes';
+import { CLI } from '../../utils/cli-command';
 
 export default class ThemesAdd extends Command {
   static override description = 'Add a theme from a themes registry to a local Notra Sites folder and select it in blog.json. No login required.';
@@ -96,7 +97,7 @@ export default class ThemesAdd extends Command {
     if (blogJson) this.log(dryRun ? `Would: ${blogJson}` : `${chalk.green('✓ ')}${blogJson}`);
     if (dryRun) return;
 
-    const dev = source === '.' ? 'notra dev' : `notra dev --source ${/^[\w./-]+$/.test(source) ? source : JSON.stringify(source)}`;
+    const dev = source === '.' ? `${CLI} dev` : `${CLI} dev --source ${/^[\w./-]+$/.test(source) ? source : JSON.stringify(source)}`;
     this.log(plan.blogJson.status === 'skipped'
       ? `\nNext: set ${setting} in blog.json, then run \`${dev}\` to preview it.`
       : `\nNext: run \`${dev}\` to preview it.`);

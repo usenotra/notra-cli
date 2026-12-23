@@ -9,6 +9,7 @@ import { withAuthLock } from '../../utils/auth-lock';
 import { authGuidance, AuthGuidanceError } from '../../utils/auth-context';
 import { apiResponseDecoder } from '../../utils/parse-api-response';
 import { sanitizeTerminalText } from '../../utils/output';
+import { CLI } from '../../utils/cli-command';
 
 export default class WorkspacesUse extends NotraCommand {
   static override description =
@@ -60,7 +61,7 @@ export default class WorkspacesUse extends NotraCommand {
     );
     if (!target) {
       this.error(
-        `No workspace "${args.workspace}" for these credentials. Run \`notra workspaces list\` to see the available workspaces.`,
+        `No workspace "${args.workspace}" for these credentials. Run \`${CLI} workspaces list\` to see the available workspaces.`,
         { exit: ExitCode.NotFound },
       );
     }

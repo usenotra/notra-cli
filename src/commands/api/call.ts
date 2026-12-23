@@ -7,6 +7,7 @@ import { getOperationConfirmation } from '../../utils/api-confirmation';
 import { confirmAction } from '../../utils/confirm';
 import { readJsonFromFileOrStdin } from '../../utils/files';
 import { parseKeyValuePairs } from '../../utils/key-value';
+import { CLI } from '../../utils/cli-command';
 
 export default class ApiCall extends NotraCommand {
   static override description = 'Call any endpoint by its OpenAPI operation ID.';
@@ -35,7 +36,7 @@ export default class ApiCall extends NotraCommand {
   public async run(): Promise<void> {
     const { args, flags } = await this.parse(ApiCall);
     if (!OPENAPI_OPERATIONS.some((operation) => operation.id === args.operationId)) {
-      this.error(`Unknown operation ${args.operationId}. Run \`notra api operations\` to list IDs.`, {
+      this.error(`Unknown operation ${args.operationId}. Run \`${CLI} api operations\` to list IDs.`, {
         exit: ExitCode.Usage,
       });
     }

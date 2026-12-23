@@ -10,6 +10,7 @@ import type {
 } from '../types/content';
 import type { WatchStatus } from '../types/api-command';
 import { formatBool, formatDate, renderKv, renderTable, sanitizeTerminalText, shouldUseColor, truncate } from './output';
+import { CLI } from './cli-command';
 
 export const success = (message: string) => `${shouldUseColor() ? chalk.green('✓ ') : '✓ '}${message}`;
 
@@ -187,7 +188,7 @@ export function renderBrandGenerationStatus(result: unknown): string {
 export function renderPostGenerate(result: unknown, flags: Record<string, unknown>): string | undefined {
   const job = generationJob(result);
   if (!flags.wait) {
-    return `${success(`Queued generation job ${job.id}.`)}\nTrack progress: notra posts status ${job.id}`;
+    return `${success(`Queued generation job ${job.id}.`)}\nTrack progress: ${CLI} posts status ${job.id}`;
   }
   if (job.status === 'failed') return undefined;
   if (job.status === 'completed' && job.postId) return success(`Created post ${job.postId}.`);
@@ -197,7 +198,7 @@ export function renderPostGenerate(result: unknown, flags: Record<string, unknow
 export function renderBrandGenerate(result: unknown, flags: Record<string, unknown>): string | undefined {
   const job = generationJob(result);
   if (!flags.wait) {
-    return `${success(`Queued brand-identity job ${job.id}.`)}\nTrack progress: notra brands status ${job.id}`;
+    return `${success(`Queued brand-identity job ${job.id}.`)}\nTrack progress: ${CLI} brands status ${job.id}`;
   }
   if (job.status === 'failed') return undefined;
   if (job.status === 'completed') return success(`Created brand identity ${job.brandIdentityId}.`);

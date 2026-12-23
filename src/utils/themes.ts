@@ -21,6 +21,7 @@ import { writeTextFileAtomically } from './files';
 import { sanitizeTerminalText } from './output';
 import { siteNameFromFolder } from './starter-site';
 import { themeCssProblem } from './theme-css';
+import { CLI } from './cli-command';
 
 function parseRegistryUrl(value: string, label: string): URL {
   const url = URL.canParse(value) ? new URL(value) : undefined;
@@ -59,7 +60,7 @@ export async function fetchThemeItem(theme: string, registry: string): Promise<{
   const { url, name } = themeItemUrl(theme, registry);
   const notFound = name === undefined
     ? `No theme at ${url.href}.`
-    : `No theme named "${name}" in ${registryBase(registry).href}. Run notra themes list to see the available themes.`;
+    : `No theme named "${name}" in ${registryBase(registry).href}. Run ${CLI} themes list to see the available themes.`;
   const payload = await fetchRegistryJson(url, MAX_THEME_ITEM_BYTES, notFound);
   return { url, item: validateThemeItem(payload, name) };
 }
