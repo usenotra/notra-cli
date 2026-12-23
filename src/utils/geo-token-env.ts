@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core';
 import { assertEnvFileWritable, updateEnvFile } from './env-file';
 import { sanitizeTerminalText } from './output';
+import { CLI } from './cli-command';
 
 export const GEO_TOKEN_ENV = 'NOTRA_GEO_TOKEN';
 
@@ -47,7 +48,7 @@ export async function saveGeoTokenToEnvFile(
       ? ' The token WAS rotated and the old tokens no longer work, so do not rotate again.'
       : '';
     throw new Error(
-      `Could not write ${sanitizeTerminalText(filePath)}: ${reason}.${rotated} Run \`notra geo traffic token${project} --save-env <path>\` to save the current token.`,
+      `Could not write ${sanitizeTerminalText(filePath)}: ${reason}.${rotated} Run \`${CLI} geo traffic token${project} --save-env <path>\` to save the current token.`,
     );
   }
 }

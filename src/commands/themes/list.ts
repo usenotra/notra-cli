@@ -2,6 +2,7 @@ import { Command, Flags } from '../../cli/core';
 import { DEFAULT_THEME_REGISTRY } from '../../constants/themes';
 import { renderJson, renderTable } from '../../utils/output';
 import { fetchThemeIndex } from '../../utils/themes';
+import { CLI } from '../../utils/cli-command';
 
 export default class ThemesList extends Command {
   static override description = 'List the themes in a themes registry. No login required.';
@@ -35,6 +36,6 @@ export default class ThemesList extends Command {
       ],
       empty: 'No themes in this registry.',
     }));
-    if (index.items.length > 0) this.log('\nAdd one with `notra themes add <name>`.');
+    if (index.items.length > 0) this.log(`\nAdd one with \`${CLI} themes add <name>\`.`);
   }
 }

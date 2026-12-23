@@ -6,6 +6,7 @@ import { getOperationConfirmation } from '../../../utils/api-confirmation';
 import { confirmAction } from '../../../utils/confirm';
 import { pollJob } from '../../../utils/poll';
 import { isRecord } from '../../../utils/records';
+import { CLI } from '../../../utils/cli-command';
 
 export default class GeoScansStart extends NotraCommand {
   static override description =
@@ -28,7 +29,7 @@ export default class GeoScansStart extends NotraCommand {
     }),
     engine: Flags.string({
       description:
-        'Run only this answer engine ID, from `notra geo engines`. Repeat for several. Omit to run every tracked engine.',
+        `Run only this answer engine ID, from \`${CLI} geo engines\`. Repeat for several. Omit to run every tracked engine.`,
       multiple: true,
     }),
     wait: Flags.boolean({ description: 'Wait for the scan to finish before returning.' }),

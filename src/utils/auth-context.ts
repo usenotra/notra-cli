@@ -2,11 +2,12 @@ import { AGENT_LOGIN_TIMEOUT_MS, MILLISECONDS_PER_SECOND } from '../constants/au
 import { NOTRA_API_KEY_ENV_VAR } from '../constants/config';
 import { ExitCode } from '../constants/exit';
 import { hasBrowserBridge } from './browser';
+import { CLI } from './cli-command';
 
 type AuthContext = 'ci' | 'ssh' | 'cloud' | 'agent' | 'non-interactive' | 'headless' | 'terminal';
 
 const KEY = `\`${NOTRA_API_KEY_ENV_VAR}\``;
-const LOGIN = '`notra auth login`';
+const LOGIN = `\`${CLI} auth login\``;
 const KEY_DOCS = 'https://www.usenotra.com/docs/api/getting-started#create-an-api-key';
 const NO_CHAT = 'Never paste an API key into chat.';
 

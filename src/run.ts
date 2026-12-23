@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Command, Errors } from './cli/core';
 import { VERSION } from './constants/version';
 import { isCommandTopic, resolveCommand } from './utils/command-resolution';
+import { CLI } from './utils/cli-command';
 
 // Reuse V8 bytecode for the bundled command chunks across runs (Node 22.1+).
 // Must run before the command module below is imported.
@@ -41,8 +42,8 @@ if (!resolved) {
     }));
   } else {
     console.error(`Unknown command: ${attempted}`);
-    if (suggestion) console.error(`Did you mean \`notra ${suggestion}\`?`);
-    else console.error('Run `notra --help` to list commands.');
+    if (suggestion) console.error(`Did you mean \`${CLI} ${suggestion}\`?`);
+    else console.error(`Run \`${CLI} --help\` to list commands.`);
   }
   process.exit(2);
 }
@@ -95,7 +96,7 @@ async function printTopicHelp(topic: string): Promise<void> {
   }
   const commands = [...children].sort(([left], [right]) => left.localeCompare(right))
     .map(([name, nested]) => `${prefix}${name}${nested ? ' <command>' : ''}`);
-  console.log(topic ? `Usage: notra ${topic} <command> [flags]\n` : 'Usage: notra <command> [flags]\n');
+  console.log(topic ? `Usage: ${CLI} ${topic} <command> [flags]\n` : `Usage: ${CLI} <command> [flags]\n`);
   console.log('Commands:');
   for (const command of commands) console.log(`  ${command}`);
   console.log('\nGlobal flags:');
@@ -142,7 +143,7 @@ function printCommandHelp(name: string, command: typeof Command): void {
   const baseFlags = (Object.getPrototypeOf(command) as typeof Command).baseFlags ?? {};
   const flags = { ...baseFlags, ...(command.flags ?? {}) };
   const usageArgs = args.map(([arg, definition]) => definition.required ? `<${arg}>` : `[${arg}]`).join(' ');
-  console.log(`Usage: notra ${name}${usageArgs ? ` ${usageArgs}` : ''} [flags]\n`);
+  console.log(`Usage: ${CLI} ${name}${usageArgs ? ` ${usageArgs}` : ''} [flags]\n`);
   if (command.description) console.log(`${command.description}\n`);
   if (args.length > 0) {
     console.log('Arguments:');
@@ -162,7 +163,7 @@ function printCommandHelp(name: string, command: typeof Command): void {
     console.log('\nExamples:');
     for (const example of command.examples) {
       const rendered = example
-        .replaceAll('<%= config.bin %>', 'notra')
+        .replaceAll('<%= config.bin %>', CLI)
         .replaceAll('<%= command.id %>', name);
       console.log(`  ${rendered}`);
     }
