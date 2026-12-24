@@ -30,7 +30,8 @@ beforeEach(() => {
   // Never prompt: the overwrite rule for scripts is what these tests check.
   process.stdin.isTTY = false;
   writeMock = spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
-    output += String(chunk);
+    // The release job forces colors on.
+    output += Bun.stripANSI(String(chunk));
     return true;
   });
   fetchMock = spyOn(globalThis, 'fetch').mockImplementation(respondWith(paper));
