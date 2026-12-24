@@ -29,6 +29,12 @@ import { t } from "../lib/i18n";
     wrapper.className = "code-block";
     pre.replaceWith(wrapper);
     wrapper.append(pre);
+    // The code scrolls now, so it takes the keyboard focus from the pre.
+    const code = pre.querySelector("code");
+    if (code) {
+      code.tabIndex = 0;
+      pre.removeAttribute("tabindex");
+    }
     const actions = document.createElement("div");
     actions.className = "code-block-actions";
     const status = document.createElement("span");
@@ -40,6 +46,7 @@ import { t } from "../lib/i18n";
       const label = document.createElement("span");
       label.className = "code-block-language";
       label.textContent = language;
+      wrapper.style.setProperty("--code-block-label", String(language.length));
       actions.append(label);
     }
     const button = document.createElement("button");

@@ -91,4 +91,6 @@ export const DE_STRINGS: SiteStrings = {
   calloutCheck: "Erledigt",
   calloutWarning: "Warnung",
   calloutDanger: "Gefahr",
+  chartNumbers: "Zahlen anzeigen",
+  chartSource: "Quelle: {source}",
 };

@@ -91,4 +91,6 @@ export const NL_STRINGS: SiteStrings = {
   calloutCheck: "Klaar",
   calloutWarning: "Waarschuwing",
   calloutDanger: "Gevaar",
+  chartNumbers: "Toon de cijfers",
+  chartSource: "Bron: {source}",
 };
