@@ -98,7 +98,8 @@ notra themes add paper
 notra dev
 ```
 
-`notra themes add <name>` downloads a theme from the
+`notra themes add` lets you pick a theme from a list, and
+`notra themes add <name>` adds that one. It downloads the theme from the
 [Notra themes registry](https://notrathemes.com) into `themes/<name>/`
 (`theme.json` and its CSS files) and sets `"theme": "./themes/<name>"` in
 `blog.json`, keeping the rest of the file as it is. Without a `blog.json`, it
@@ -106,8 +107,10 @@ creates one. Pass a full `https://` URL to a theme JSON file instead of a name
 to install from another registry, or `--registry <url>` to use another
 registry for names and `notra themes list`. The CLI checks every file before
 writing: only `theme.json` and flat `.css` files inside `themes/<name>/` are
-accepted. If the theme folder has files that differ from the registry version,
-the CLI asks before replacing them; scripts must pass `--overwrite`.
+accepted. They are yours to edit afterwards. Adding a theme
+again updates it: if your files differ from the registry version, the CLI can
+show the changes before it replaces anything. Scripts pass `--diff` to print
+them and `--overwrite` to replace the files.
 `--no-select` only copies the files, `--dry-run` shows what would change, and
 `--json` prints the result. Like `notra dev`, it runs in the current folder or
 `--source <folder>` and needs no login.

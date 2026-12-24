@@ -36,6 +36,8 @@ type ThemeFilePlan = {
   target: string;
   absolute: string;
   content: string;
+  /** What the file holds now, if it exists. */
+  before?: string;
   status: ThemeFileStatus;
 };
 
@@ -44,6 +46,8 @@ type BlogJsonStatus = 'created' | 'updated' | 'unchanged' | 'skipped';
 export type ThemeInstallPlan = {
   item: ThemeRegistryItem;
   directory: string;
+  /** The version already in the site, if its theme.json says one. */
+  currentVersion?: string;
   files: ThemeFilePlan[];
   /** Files already in the theme folder that this version does not ship. */
   extraFiles: string[];
