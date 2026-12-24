@@ -81,6 +81,16 @@ const languageClass = {
   },
 };
 
+// Shiki gives a line 500 ms by default, so a stalled build lost colors. A length
+// limit protects against endless lines and gives every machine the same page.
+const highlightLimits = {
+  name: "notra-highlight-limits",
+  preprocess(_code, options) {
+    options.tokenizeTimeLimit = 0;
+    options.tokenizeMaxLineLength = 20_000;
+  },
+};
+
 const smartQuotes = params.config.styling?.smartQuotes !== false;
 
 // A table wider than the text column scrolls in its own box instead of widening the page.
@@ -133,7 +143,7 @@ export default defineConfig({
       shikiConfig: {
         themes: shikiThemes,
         wrap: false,
-        transformers: [languageClass],
+        transformers: [languageClass, highlightLimits],
       },
     }),
     ...(params.hasReactComponents || consent
@@ -145,7 +155,7 @@ export default defineConfig({
     shikiConfig: {
       themes: { light: "github-light", dark: "github-dark" },
       wrap: true,
-      transformers: [languageClass],
+      transformers: [languageClass, highlightLimits],
     },
   },
   vite: {
