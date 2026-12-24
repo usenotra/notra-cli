@@ -62,7 +62,6 @@ test('add and list parse their flags', () => {
   });
   expect(parseArgv(['paper', '--no-select', '--dry-run', '--overwrite'], ThemesAdd.args, ThemesAdd.flags).flags)
     .toMatchObject({ select: false, 'dry-run': true, overwrite: true });
-  expect(() => parseArgv([], ThemesAdd.args, ThemesAdd.flags)).toThrow('Missing required argument: theme');
   expect(parseArgv(['--json'], {}, ThemesList.flags).flags).toEqual({ registry: 'https://notrathemes.com/r', json: true });
 });
 
@@ -109,7 +108,7 @@ test('changed files need --overwrite when not interactive', async () => {
   await mkdir(join(root, 'themes/paper'), { recursive: true });
   await writeFile(join(root, 'themes/paper/theme.css'), 'body { color: red; }\n');
   await expect(add('paper', '--source', root)).rejects.toMatchObject({
-    message: expect.stringContaining('Pass --overwrite'), oclif: { exit: 2 },
+    message: expect.stringContaining('--overwrite to replace it'), oclif: { exit: 2 },
   });
   expect(await readFile(join(root, 'themes/paper/theme.css'), 'utf8')).toBe('body { color: red; }\n');
   expect(await readFile(join(root, 'blog.json'), 'utf8')).toBe('{"name":"Acme"}');
@@ -129,6 +128,49 @@ test('re-adding an unchanged theme needs no --overwrite', async () => {
   await add('paper', '--source', root, '--json');
   expect(JSON.parse(output)).toMatchObject({ blogJson: 'unchanged' });
   expect(JSON.parse(output).files.every((file: { status: string }) => file.status === 'unchanged')).toBe(true);
+});
+
+test('re-adding an unchanged theme says it is up to date', async () => {
+  const root = await site('{"name":"Acme"}');
+  await add('paper', '--source', root);
+  expect(output).toContain('The files are yours to edit');
+  output = '';
+  await add('paper', '--source', root);
+  expect(output).toContain('Paper 1.2.0 is already up to date in themes/paper');
+});
+
+test('an update names both versions', async () => {
+  const root = await site('{"name":"Acme"}');
+  await mkdir(join(root, 'themes/paper'), { recursive: true });
+  await writeFile(join(root, 'themes/paper/theme.json'), '{ "name": "paper", "version": "1.1.0" }');
+  await add('paper', '--source', root, '--overwrite');
+  expect(output).toContain('Updated themes/paper from 1.1.0 to Paper 1.2.0');
+});
+
+test('--diff shows the changed lines and writes nothing', async () => {
+  const root = await site('{"name":"Acme"}');
+  await mkdir(join(root, 'themes/paper'), { recursive: true });
+  await writeFile(join(root, 'themes/paper/theme.css'), 'body { color: red; }\n');
+  await add('paper', '--source', root, '--diff');
+  expect(output).toContain('- body { color: red; }');
+  expect(output).toContain('+ body { color: black; }');
+  expect(output).toContain('themes/paper/theme.json is new, 3 lines');
+  expect(await readFile(join(root, 'themes/paper/theme.css'), 'utf8')).toBe('body { color: red; }\n');
+  expect(await readFile(join(root, 'blog.json'), 'utf8')).toBe('{"name":"Acme"}');
+});
+
+test('without a name, a script gets told how to pass one', async () => {
+  await expect(add('--source', await site())).rejects.toThrow('themes add plain');
+});
+
+test('an unknown name suggests the closest theme', async () => {
+  const items = ['paper', 'plain'].map((name) => ({ name, title: name, kinds: ['blog'], version: '1.0.0' }));
+  fetchMock!.mockImplementation((async (url: string | URL) => String(url).endsWith('index.json')
+    ? Response.json({ items })
+    : new Response(null, { status: 404 })) as unknown as typeof fetch);
+  const root = await site();
+  await expect(add('papr', '--source', root)).rejects.toThrow('Did you mean "paper"?');
+  await expect(add('something-else', '--source', root)).rejects.toThrow('Available: paper, plain.');
 });
 
 test('an invalid registry payload writes nothing', async () => {
@@ -163,8 +205,8 @@ test('themes help works without authentication', async () => {
     process.execPath, 'src/run.ts', 'themes', 'add', '--help',
   ], { stdout: 'pipe', stderr: 'pipe' }));
   expect(result.code).toBe(0);
-  expect(result.stdout).toContain('Usage: notra themes add <theme>');
-  for (const flag of ['--source', '--registry', '--no-select', '--overwrite', '--dry-run']) expect(result.stdout).toContain(flag);
+  expect(result.stdout).toContain('Usage: notra themes add [theme]');
+  for (const flag of ['--source', '--registry', '--no-select', '--overwrite', '--dry-run', '--diff']) expect(result.stdout).toContain(flag);
   expect(result.stdout).not.toContain('--api-key');
 });
 

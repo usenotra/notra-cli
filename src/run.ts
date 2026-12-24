@@ -9,6 +9,7 @@ import { Command, Errors } from './cli/core';
 import { VERSION } from './constants/version';
 import { isCommandTopic, resolveCommand } from './utils/command-resolution';
 import { CLI } from './utils/cli-command';
+import { editDistance } from './utils/edit-distance';
 
 // Reuse V8 bytecode for the bundled command chunks across runs (Node 22.1+).
 // Must run before the command module below is imported.
@@ -65,6 +66,8 @@ try {
   try {
     await command.catch(error);
   } catch (unhandled) {
+    // Ctrl+C at a question is a choice, not a failure to explain.
+    if (unhandled instanceof Error && unhandled.name === 'ExitPromptError') process.exit(130);
     const message = unhandled instanceof Error ? unhandled.message : String(unhandled);
     const exit = unhandled instanceof Errors.CLIError ? unhandled.oclif.exit : 1;
     console.error(message);
@@ -120,22 +123,6 @@ async function suggestCommand(attempted: string): Promise<string | undefined> {
   return best && best.distance <= Math.max(2, Math.floor(attempted.length / 3))
     ? best.command
     : undefined;
-}
-
-function editDistance(left: string, right: string): number {
-  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
-  for (let row = 1; row <= left.length; row += 1) {
-    const current = [row];
-    for (let column = 1; column <= right.length; column += 1) {
-      current[column] = Math.min(
-        (current[column - 1] ?? 0) + 1,
-        (previous[column] ?? 0) + 1,
-        (previous[column - 1] ?? 0) + (left[row - 1] === right[column - 1] ? 0 : 1),
-      );
-    }
-    previous.splice(0, previous.length, ...current);
-  }
-  return previous[right.length] ?? right.length;
 }
 
 function printCommandHelp(name: string, command: typeof Command): void {
