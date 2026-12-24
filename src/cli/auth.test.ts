@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { DEFAULT_OAUTH_CLIENT_ID, DEFAULT_OAUTH_ISSUER } from '../constants/auth';
 import { readCliProcess } from '../utils/cli-test';
 
 const root = join(import.meta.dir, '../..');
@@ -20,11 +21,13 @@ describe('environment-aware authentication', () => {
   let home: string;
   let server: Bun.Server<undefined>;
   let requests: string[];
+  let tokenClients: (string | null)[];
   let registrationDelay: number;
 
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'notra-cli-auth-'));
     requests = [];
+    tokenClients = [];
     registrationDelay = 0;
     server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
       const path = new URL(request.url).pathname;
@@ -35,6 +38,10 @@ describe('environment-aware authentication', () => {
       }
       if (path === '/oauth2/token') {
         const body = new URLSearchParams(await request.text());
+        tokenClients.push(body.get('client_id'));
+        if (body.get('grant_type') === 'refresh_token') {
+          return Response.json({ access_token: 'refreshed-access', refresh_token: 'refreshed-refresh', expires_in: 3600 });
+        }
         if (body.get('code') !== 'test-code' || !body.get('code_verifier')) {
           return Response.json({ error: 'invalid_grant' }, { status: 400 });
         }
@@ -185,6 +192,54 @@ describe('environment-aware authentication', () => {
     const whoami = await run(['whoami'], env);
     expect(JSON.parse(whoami.stdout).error).toBe('Not signed in.');
     expect(requests).toEqual(['/oauth2/register']);
+  });
+
+  async function defaultIssuer(config: Record<string, unknown>) {
+    const hook = await preload(`
+      const send = globalThis.fetch;
+      globalThis.fetch = (url, init) => send(String(url).replace('${DEFAULT_OAUTH_ISSUER}', '${server.url.origin}'), init);
+    `);
+    const env = { CURSOR_AGENT: '1', NOTRA_OAUTH_ISSUER: DEFAULT_OAUTH_ISSUER };
+    const { path } = JSON.parse((await run(['config', 'path'], env)).stdout);
+    await writeFile(path, JSON.stringify(config));
+    return { env, hook, saved: async () => JSON.parse(await readFile(path, 'utf8')) };
+  }
+
+  test.each([
+    ['the Notra application instead of a saved registration', {}, DEFAULT_OAUTH_CLIENT_ID],
+    ['the client ID override', { NOTRA_WORKOS_CLIENT_ID: 'override-client' }, 'override-client'],
+  ])('the default issuer signs in with %s', async (_name, override, clientId) => {
+    const { env, hook, saved } = await defaultIssuer({
+      oauthIssuer: DEFAULT_OAUTH_ISSUER, oauthClientId: 'registered-client', oauthRedirectUri: 'http://127.0.0.1:0/callback',
+    });
+    const child = spawn(['auth', 'login'], { ...env, ...override }, hook);
+    await withLogin(child, async (line, remaining) => {
+      const { authorizationUrl } = JSON.parse(line);
+      expect(new URL(authorizationUrl).searchParams.get('client_id')).toBe(clientId);
+      const callback = oauthCallback(authorizationUrl);
+      callback.searchParams.set('code', 'test-code');
+      expect((await fetch(callback)).status).toBe(200);
+      expect(JSON.parse(await remaining()).status).toBe('ready');
+      expect(await child.exited).toBe(0);
+    });
+    expect(requests).toEqual(['/oauth2/token']);
+    expect(tokenClients).toEqual([clientId]);
+    expect(await saved()).toMatchObject({ authClientId: clientId, authIssuer: DEFAULT_OAUTH_ISSUER });
+  });
+
+  test('an existing session refreshes with the client it signed in with', async () => {
+    const { env, hook, saved } = await defaultIssuer({
+      accessToken: 'old-access', refreshToken: 'old-refresh', accessTokenExpiresAt: 0,
+      authClientId: 'registered-client', authIssuer: DEFAULT_OAUTH_ISSUER,
+    });
+    await run(['skills', 'list'], env, hook);
+    expect(requests).toEqual(['/oauth2/token', '/v1/skills']);
+    expect(tokenClients).toEqual(['registered-client']);
+    expect(await saved()).toMatchObject({ refreshToken: 'refreshed-refresh', authClientId: 'registered-client' });
+  });
+
+  test('the default client ID is a real WorkOS client ID', () => {
+    expect(DEFAULT_OAUTH_CLIENT_ID).toMatch(/^client_[0-9A-Z]{26}$/);
   });
 
   test('slow client registration does not consume the approval window', async () => {

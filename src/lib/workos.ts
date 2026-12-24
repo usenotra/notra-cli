@@ -1,6 +1,7 @@
 import {
   ACCESS_TOKEN_REFRESH_LEEWAY_MS,
   AUTHORIZATION_CODE_GRANT_TYPE,
+  DEFAULT_OAUTH_CLIENT_ID,
   DEFAULT_OAUTH_ISSUER,
   MILLISECONDS_PER_SECOND,
   OAUTH_CLIENT_NAME,
@@ -64,6 +65,7 @@ export async function getWorkosClientId(redirectUri: string): Promise<string> {
     return override.trim();
   }
   const issuer = getOAuthIssuer();
+  if (issuer === DEFAULT_OAUTH_ISSUER) return DEFAULT_OAUTH_CLIENT_ID;
   const cached = getOAuthClientId(issuer, redirectUri);
   if (cached) return cached;
   const { response, body } = await fetchOAuthJson(`${issuer}/oauth2/register`, {
