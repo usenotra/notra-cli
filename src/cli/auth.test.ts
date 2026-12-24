@@ -238,7 +238,7 @@ describe('environment-aware authentication', () => {
     expect(await saved()).toMatchObject({ refreshToken: 'refreshed-refresh', authClientId: 'registered-client' });
   });
 
-  test.todo('the default client ID is a real WorkOS client ID', () => {
+  test('the default client ID is a real WorkOS client ID', () => {
     expect(DEFAULT_OAUTH_CLIENT_ID).toMatch(/^client_[0-9A-Z]{26}$/);
   });
 

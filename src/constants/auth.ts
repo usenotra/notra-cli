@@ -1,5 +1,5 @@
 export const DEFAULT_OAUTH_ISSUER = 'https://oauth.usenotra.com';
-export const DEFAULT_OAUTH_CLIENT_ID = 'REPLACE_WITH_NOTRA_CLI_WORKOS_CLIENT_ID';
+export const DEFAULT_OAUTH_CLIENT_ID = 'client_01MAM3N69JZ7F92H8RKSF6QVPS';
 export const OAUTH_ISSUER_ENV_VAR = 'NOTRA_OAUTH_ISSUER';
 export const WORKOS_CLIENT_ID_ENV_VAR = 'NOTRA_WORKOS_CLIENT_ID';
 export const OAUTH_SCOPES = ['openid', 'offline_access'] as const;
