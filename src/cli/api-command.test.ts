@@ -516,6 +516,7 @@ describe('curated API commands end to end', () => {
       ['alerts', 'update', 'alert_1', '--name', 'Drop', '--source', '{"signal":"visibility_drop","threshold":10}', '--actions', '{"slack":true,"email":false,"webhook":false}'],
       ['geo', 'search-console', 'select', 'project_1', '--site-url', 'sc-domain:acme.com'],
       ['geo', 'products', 'delete', 'project_1', 'product_1'],
+      ['geo', 'whats-next', 'done', 'project_1', '--key', 'gap:prompt:p1', '--url', 'https://acme.com/crm', '--recheck'],
       ['geo', 'translations', 'translate', 'project_1'],
       ['api', 'call', 'translateGeoPrompts', '--param', 'projectId=project_1', '--body-file', '-'],
       ['geo', 'search-console', 'data', 'project_1', '--no-enabled'],
@@ -535,6 +536,7 @@ describe('curated API commands end to end', () => {
   test('settings reads and safe writes need no confirmation; invalid settings never reach the API', async () => {
     for (const args of [
       ['members', 'list'], ['alerts', 'destinations'],
+      ['geo', 'whats-next', 'done', 'project_1', '--key', 'readiness:llms-txt', '--recheck'],
       ['geo', 'search-console', 'sync', 'project_1'], ['geo', 'competitors', 'ignore', 'project_1', '--name', 'Initech', '--ignored'],
     ]) {
       const result = await run(args);

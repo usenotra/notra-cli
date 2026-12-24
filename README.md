@@ -424,6 +424,10 @@ selectors in a JSON body without an override are rejected locally.
 ```bash
 notra geo changes <projectId>
 notra geo whats-next <projectId>
+notra geo whats-next done <projectId> --key <key> --url <changedPage> --recheck
+notra geo whats-next get <projectId> --key <key>
+notra geo whats-next dismiss <projectId> --key <key>
+notra geo whats-next reopen <projectId> --key <key>
 notra geo prompts history <projectId> <promptId> --scan-id <scanId>
 notra geo visibility prompt-summaries <projectId> --limit 20 --mentioned false
 notra geo visibility prompt-detail <projectId> <checkId>
@@ -436,7 +440,11 @@ notra geo shelf list <projectId> --offset 0 --limit 20
 
 `geo whats-next` lists everything waiting on a person in the project, ranked
 by what it returns for the time it takes; `featured` marks the items, at most five,
-the dashboard's What's next card shows.
+the dashboard's What's next card shows. Report finished work with `done` and the
+item's `key`. Content gaps need `--recheck` or `--no-recheck`. A recheck looks at
+the page after a day, then daily for up to 7 days, and scans the gap's prompts
+again, which uses AI answers from your plan, so the CLI asks first (`--yes` skips
+the question). `get` shows what the checks found.
 
 Use compact prompt summaries before fetching full answers. `geo snapshot`
 combines eight read-only signals into a bounded diagnosis with recommended next
