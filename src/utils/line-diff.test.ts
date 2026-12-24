@@ -14,3 +14,8 @@ test('changed lines come with context and leave out the rest', () => {
 test('added and dropped lines keep the lines around them', () => {
   expect(lineDiff('a\nb\nc', 'a\nc\nd')).toEqual(['  a', '- b', '  c', '+ d']);
 });
+
+test('huge changes stay fast', () => {
+  const text = (word: string) => Array.from({ length: 20_000 }, (_, index) => `${word}${index}`).join('\n');
+  expect(lineDiff(text('a'), text('b'))).toHaveLength(40_000);
+});

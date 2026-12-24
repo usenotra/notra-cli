@@ -1,4 +1,6 @@
 const CONTEXT = 2;
+/** Comparing every line with every line gets slow and large, so bigger changes count as a full replacement. */
+const MAX_COMPARISONS = 4_000_000;
 
 type Change = { kind: ' ' | '-' | '+'; text: string };
 
@@ -13,6 +15,15 @@ function changes(before: string[], after: string[]): Change[] {
   ) end += 1;
   const left = before.slice(start, before.length - end);
   const right = after.slice(start, after.length - end);
+
+  if (left.length * right.length > MAX_COMPARISONS) {
+    return [
+      ...before.slice(0, start).map((text): Change => ({ kind: ' ', text })),
+      ...left.map((text): Change => ({ kind: '-', text })),
+      ...right.map((text): Change => ({ kind: '+', text })),
+      ...before.slice(before.length - end).map((text): Change => ({ kind: ' ', text })),
+    ];
+  }
 
   // The longest run of lines both sides share, counted from the end.
   const width = right.length + 1;

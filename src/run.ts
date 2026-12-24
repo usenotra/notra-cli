@@ -63,11 +63,11 @@ try {
   await command.init();
   await command.run();
 } catch (error) {
+  // Ctrl+C at a question is a choice, not a failure to explain.
+  if (error instanceof Error && error.name === 'ExitPromptError') process.exit(130);
   try {
     await command.catch(error);
   } catch (unhandled) {
-    // Ctrl+C at a question is a choice, not a failure to explain.
-    if (unhandled instanceof Error && unhandled.name === 'ExitPromptError') process.exit(130);
     const message = unhandled instanceof Error ? unhandled.message : String(unhandled);
     const exit = unhandled instanceof Errors.CLIError ? unhandled.oclif.exit : 1;
     console.error(message);
