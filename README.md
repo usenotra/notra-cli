@@ -124,8 +124,9 @@ checks the login state before exchanging the code. Tokens are saved locally
 with owner-only file permissions and refreshed automatically. No copy-pasting
 tokens or embedding client secrets.
 
-The CLI automatically registers and caches a public Connect client. No WorkOS
-dashboard setup is needed when dynamic client registration is enabled.
+The CLI signs in with Notra's own public WorkOS application, so there is nothing
+to set up. With another `NOTRA_OAUTH_ISSUER`, it registers a public Connect client
+and saves its ID, which needs dynamic client registration enabled there.
 Use `notra auth login --no-browser` to open the printed URL manually **on the
 same computer**. In a regular terminal, the callback closes after ten minutes.
 
@@ -621,7 +622,7 @@ Environment overrides:
 | `NOTRA_CLOUD_SANDBOX` | – | Set to `1` for cloud sandboxes the CLI cannot detect |
 | `NOTRA_BASE_URL` | `https://api.usenotra.com` | API base URL |
 | `NOTRA_ORGANIZATION_ID` | – | Workspace ID or slug an account API key acts on (same as `--org`) |
-| `NOTRA_WORKOS_CLIENT_ID` | automatically registered | Optional public **Connect application** client ID, not the WorkOS environment client ID; its redirect settings must permit the loopback callback |
+| `NOTRA_WORKOS_CLIENT_ID` | Notra's CLI application; registered automatically for another `NOTRA_OAUTH_ISSUER` | Optional public **Connect application** client ID, not the WorkOS environment client ID; its redirect settings must permit the loopback callback |
 | `NOTRA_OAUTH_ISSUER` | `https://oauth.usenotra.com` | Connect authorization server for dev/staging; HTTPS required except for loopback test servers |
 
 Or persist them:
