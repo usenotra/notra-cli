@@ -65,7 +65,7 @@
     "@tailwindcss/vite": "4.3.5",
     "@types/bun": "^1.1.14",
     "@types/proper-lockfile": "^4.1.4",
-    "@usenotra/agentside": "0.6.4",
+    "@usenotra/agentside": "0.7.0",
     "acorn": "8.19.2",
     "acorn-jsx": "5.3.2",
     "astro": "7.5.2",
