@@ -79,6 +79,7 @@ function collapseRepeatedWarnings(diagnostics) {
 }
 
 // ../../packages/sites-core/src/constants/entries.ts
+var SITE_ENTRY_ID_PATTERN = String.raw`sent\_%`;
 var SITE_ENTRY_FILE = /^(blog|changelog)\/(.+)\.(mdx?)$/;
 var SITE_ENTRY_SLUG = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
 var SITE_ENTRY_INDEX_SUFFIX = "/index";
