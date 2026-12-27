@@ -96,6 +96,8 @@ export interface SiteStrings {
   calloutCheck: string;
   calloutWarning: string;
   calloutDanger: string;
+  chartNumbers: string;
+  chartSource: string;
 }
 
 export type SiteStringKey = {

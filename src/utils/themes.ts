@@ -17,6 +17,7 @@ import {
 import { VERSION } from '../constants/version';
 import { themeRegistryIndexSchema, themeRegistryItemSchema } from '../schemas/themes';
 import type { ThemeInstallPlan, ThemeRegistryIndex, ThemeRegistryItem } from '../types/themes';
+import { editDistance } from './edit-distance';
 import { writeTextFileAtomically } from './files';
 import { sanitizeTerminalText } from './output';
 import { siteNameFromFolder } from './starter-site';
@@ -58,11 +59,22 @@ export async function fetchThemeIndex(registry: string): Promise<ThemeRegistryIn
 
 export async function fetchThemeItem(theme: string, registry: string): Promise<{ url: URL; item: ThemeRegistryItem }> {
   const { url, name } = themeItemUrl(theme, registry);
-  const notFound = name === undefined
-    ? `No theme at ${url.href}.`
-    : `No theme named "${name}" in ${registryBase(registry).href}. Run ${CLI} themes list to see the available themes.`;
-  const payload = await fetchRegistryJson(url, MAX_THEME_ITEM_BYTES, notFound);
+  const notFound = name === undefined ? `No theme at ${url.href}.` : `No theme named "${name}" in ${registryBase(registry).href}.`;
+  const payload = await fetchRegistryJson(url, MAX_THEME_ITEM_BYTES, notFound).catch(async (error: unknown) => {
+    if (name === undefined || !(error instanceof Errors.CLIError) || error.message !== notFound) throw error;
+    throw new Errors.CLIError(`${notFound} ${await themeSuggestion(name, registry)}`, { exit: ExitCode.NotFound });
+  });
   return { url, item: validateThemeItem(payload, name) };
+}
+
+/** What to try instead of a theme name the registry does not have. */
+async function themeSuggestion(name: string, registry: string): Promise<string> {
+  const names = await fetchThemeIndex(registry).then((index) => index.items.map((item) => item.name), () => []);
+  const [closest] = names
+    .map((candidate) => ({ candidate, distance: editDistance(name, candidate) }))
+    .sort((a, b) => a.distance - b.distance);
+  if (closest && closest.distance <= Math.max(2, Math.floor(name.length / 3))) return `Did you mean "${closest.candidate}"?`;
+  return names.length > 0 ? `Available: ${names.join(', ')}.` : `Run ${CLI} themes list to see the available themes.`;
 }
 
 /** Checks an untrusted registry item before any of it touches the disk. */
@@ -172,6 +184,16 @@ export function setBlogJsonTheme(raw: string | undefined, theme: string, siteNam
   return `${raw.slice(0, open)}${gap}${member},${raw.slice(open)}`;
 }
 
+/** The version in a theme.json, which its owner may have edited into anything. */
+function manifestVersion(raw: string | undefined): string | undefined {
+  try {
+    const manifest: unknown = JSON.parse(raw ?? '');
+    return isPlainObject(manifest) && typeof manifest.version === 'string' ? manifest.version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function planThemeInstall(root: string, item: ThemeRegistryItem, select: boolean): Promise<ThemeInstallPlan> {
   const directory = `${THEMES_DIR}/${item.name}`;
   const folder = join(root, THEMES_DIR, item.name);
@@ -182,7 +204,7 @@ export async function planThemeInstall(root: string, item: ThemeRegistryItem, se
     await assertNotSymlink(absolute);
     const existing = await readOptional(absolute);
     const status = existing === undefined ? 'created' : existing === file.content ? 'unchanged' : 'updated';
-    return { target: `${directory}/${file.path}`, absolute, content: file.content, status } as const;
+    return { target: `${directory}/${file.path}`, absolute, content: file.content, before: existing, status } as const;
   }));
   const shipped = new Set(item.files.map((file) => file.path));
   const present = await readdir(folder).catch((error: unknown) => {
@@ -190,12 +212,13 @@ export async function planThemeInstall(root: string, item: ThemeRegistryItem, se
     throw error;
   });
   const extraFiles = present.filter((name) => !shipped.has(name)).sort().map((name) => `${directory}/${name}`);
-  if (!select) return { item, directory, files, extraFiles, blogJson: { status: 'skipped' } };
+  const currentVersion = manifestVersion(files.find((file) => file.target.endsWith(`/${THEME_MANIFEST_FILE}`))?.before);
+  if (!select) return { item, directory, currentVersion, files, extraFiles, blogJson: { status: 'skipped' } };
 
   const raw = await readOptional(join(root, 'blog.json'));
   const content = setBlogJsonTheme(raw, `./${directory}`, siteNameFromFolder(root));
   const status = raw === undefined ? 'created' : raw === content ? 'unchanged' : 'updated';
-  return { item, directory, files, extraFiles, blogJson: { status, content, before: raw } };
+  return { item, directory, currentVersion, files, extraFiles, blogJson: { status, content, before: raw } };
 }
 
 export async function writeThemeInstall(root: string, plan: ThemeInstallPlan): Promise<void> {

@@ -1,0 +1,141 @@
+---
+import { CHART_LINES } from "../constants/chart";
+import { t } from "../lib/i18n";
+import type { ChartProps as Props } from "../types/builtins";
+import { chartAxis, chartDrawingLabel, chartLabels, chartTable } from "../utils/chart";
+
+const { type, title, source, data } = Astro.props;
+const { header, rows } = chartTable(await Astro.slots.render("default"));
+const [corner = "", ...series] = header;
+const isLine = type === "line";
+const single = series.length === 1;
+const largest = Math.max(0, ...data.rows.flat()) || 1;
+const axis = chartAxis(data);
+const last = Math.max(1, data.rows.length - 1);
+const labels = chartLabels(data.rows.length);
+const lines = series.map((name, index) => ({
+  name,
+  ...CHART_LINES[index % CHART_LINES.length]!,
+  points: data.rows.map((row, x) => `${(x / last) * 100},${100 - ((row[index] ?? 0) / axis.max) * 100}`).join(" "),
+}));
+const bar = (row: number, index: number) => {
+  const value = data.rows[row]?.[index] ?? 0;
+  return value > 0 ? `width: max(1px, ${(value / largest) * 100}%)` : "width: 0";
+};
+---
+
+<figure class="chart not-prose my-8 text-[0.9375rem] leading-6 [&_a]:underline [&_a]:underline-offset-2" data-notra-markdown aria-label={title}>
+  <p class="text-base text-foreground"><strong class="font-medium">{title}</strong></p>
+  {isLine ? (
+    <>
+      <div class="mt-3 text-[0.8125rem] leading-5 text-muted-foreground" data-chart-drawing data-md-skip data-hosted-only aria-hidden="true">
+        {!single && (
+          <ul class="mb-4 flex flex-wrap gap-x-5 gap-y-1">
+            {lines.map((line) => (
+              <li class="flex items-center gap-2">
+                <svg width="24" height="2" viewBox="0 0 24 2" class="shrink-0"><line x1="0" y1="1" x2="24" y2="1" stroke-width="2" stroke-dasharray={line.dash} style={`stroke: ${line.color}`} /></svg>
+                <span set:html={chartDrawingLabel(line.name)} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <div class="flex gap-3 pt-2.5 tabular-nums">
+          <div class="relative h-52 shrink-0 text-right whitespace-nowrap sm:h-64">
+            {axis.ticks.map((tick) => (
+              <>
+                <span class="invisible block h-0">{tick.label}</span>
+                <span class="absolute right-0 -translate-y-1/2" style={`top: ${100 - (tick.value / axis.max) * 100}%`}>{tick.label}</span>
+              </>
+            ))}
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="relative h-52 sm:h-64">
+              {axis.ticks.map((tick) => <span class="absolute inset-x-0 border-t border-border" style={`top: ${100 - (tick.value / axis.max) * 100}%`} />)}
+              <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
+                {lines.map((line) => <polyline points={line.points} stroke-width="2" stroke-linejoin="round" stroke-dasharray={line.dash} vector-effect="non-scaling-stroke" style={`stroke: ${line.color}`} />)}
+              </svg>
+            </div>
+            <div class="relative mt-2 h-5">
+              {labels.map((label, index) => (
+                <span
+                  class:list={[
+                    "absolute top-0 max-w-(--label-phone) truncate sm:max-w-(--label)",
+                    index > 0 && (index === labels.length - 1 ? "-translate-x-full" : "-translate-x-1/2"),
+                    !label.onPhone && "max-sm:hidden",
+                  ]}
+                  style={`left: ${(label.row / last) * 100}%; --label: ${label.width}%; --label-phone: ${label.phoneWidth}%`}
+                  set:html={chartDrawingLabel(rows[label.row]?.[0] ?? "")}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <details class="mt-3" data-hosted-only="wrapper">
+        <summary class="w-fit text-[0.8125rem] text-muted-foreground hover:text-foreground" data-md-skip data-hosted-only>{t("chartNumbers")}</summary>
+        <div class="mt-2 overflow-x-auto" tabindex="0" data-hosted-only="wrapper">
+          <table class="w-full tabular-nums">
+            <thead>
+              <tr class="border-b border-border">
+                <th scope="col" class="py-1.5 pr-4 text-left font-medium" set:html={corner} />
+                {series.map((name) => <th scope="col" class="py-1.5 pl-4 text-right font-medium" set:html={name} />)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label = "", ...values]) => (
+                <tr class="border-b border-border">
+                  <th scope="row" class="py-1.5 pr-4 text-left font-normal" set:html={label} />
+                  {values.map((value) => <td class="py-1.5 pl-4 text-right" set:html={value} />)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </>
+  ) : single ? (
+    <table class="mt-3 w-full tabular-nums">
+      <thead class="sr-only">
+        <tr>
+          <th scope="col" set:html={corner} />
+          <td aria-hidden="true" data-md-skip data-hosted-only />
+          <th scope="col" set:html={series[0]} />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label = "", value = ""], row) => (
+          <tr>
+            <th scope="row" class="w-px py-1 text-left font-normal"><div class="w-max max-w-[min(14rem,34vw)] break-words" set:html={label} /></th>
+            <td class="px-3 py-1 sm:px-4" aria-hidden="true" data-md-skip data-hosted-only><div class="h-4 rounded-[2px] bg-primary" style={bar(row, 0)} /></td>
+            <td class="w-px py-1 text-right whitespace-nowrap" set:html={value} />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <div class="mt-3 overflow-x-auto" tabindex="0" data-hosted-only="wrapper">
+      <table class="w-full table-fixed tabular-nums" style={`min-width: ${7 + series.length * 5}rem`}>
+        <thead>
+          <tr class="align-bottom text-[0.8125rem] leading-5 text-muted-foreground">
+            <th scope="col" class="w-[30%] pb-1 text-left font-normal break-words" set:html={corner} />
+            {series.map((name) => <th scope="col" class="pb-1 pl-3 text-left font-normal break-words sm:pl-4" set:html={name} />)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label = "", ...values], row) => (
+            <tr>
+              <th scope="row" class="py-1.5 text-left font-normal break-words" set:html={label} />
+              {values.map((value, index) => (
+                <td class="py-1.5 pl-3 sm:pl-4">
+                  <span set:html={value} />
+                  <span class="mt-1 block h-2 rounded-[2px] bg-primary" style={bar(row, index)} aria-hidden="true" data-hosted-only />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+  <figcaption class="mt-3 text-[0.8125rem] leading-5 text-muted-foreground">{t("chartSource", { source })}</figcaption>
+</figure>

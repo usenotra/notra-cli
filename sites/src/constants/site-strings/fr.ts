@@ -91,4 +91,6 @@ export const FR_STRINGS: SiteStrings = {
   calloutCheck: "Terminé",
   calloutWarning: "Attention",
   calloutDanger: "Danger",
+  chartNumbers: "Afficher les chiffres",
+  chartSource: "Source : {source}",
 };

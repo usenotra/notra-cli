@@ -37,6 +37,39 @@ export interface CardGroupProps {
   cols?: number;
 }
 
+export interface ChartProps {
+  type: "bar" | "line";
+  title: string;
+  source: string;
+  /** The table's numbers, added by the compiler. */
+  data: ChartData;
+}
+
+export interface ChartData {
+  prefix: string;
+  suffix: string;
+  rows: number[][];
+}
+
+/** The inner HTML of the table's cells, as the post wrote them. */
+export interface ChartTable {
+  header: string[];
+  rows: string[][];
+}
+
+export interface ChartAxis {
+  max: number;
+  ticks: { value: number; label: string }[];
+}
+
+export interface ChartLabel {
+  row: number;
+  /** Percent of the chart's width. */
+  width: number | undefined;
+  phoneWidth: number | undefined;
+  onPhone: boolean;
+}
+
 export interface CheckProps {
   title?: string;
 }

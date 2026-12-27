@@ -88,4 +88,6 @@ export const EN_STRINGS: SiteStrings = {
   calloutCheck: "Done",
   calloutWarning: "Warning",
   calloutDanger: "Danger",
+  chartNumbers: "Show the numbers",
+  chartSource: "Source: {source}",
 };

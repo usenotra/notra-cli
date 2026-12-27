@@ -1934,6 +1934,7 @@ var BUILTIN_COMPONENTS = [
   "Step",
   "CodeGroup",
   "Frame",
+  "Chart",
   "Badge",
   "Update",
   "Video",
@@ -1961,6 +1962,7 @@ var BUILTIN_COMPONENT_PROPS = {
   Step: ["title"],
   CodeGroup: [],
   Frame: ["caption"],
+  Chart: ["type", "title", "source"],
   Badge: [],
   Update: ["label", "description"],
   Video: ["src", "poster", "title"],
@@ -2388,6 +2390,159 @@ var BLOCKED_HTML_ELEMENTS = new Set(["script"]);
 var BLOCKED_ELEMENT_HINT = "is not allowed in content. Put JavaScript in script.js or scripts/*.js.";
 var HTML_OPENING_TAG = /<\s*([a-z][a-z0-9-]*)/gi;
 
+// ../../packages/sites-compiler/src/constants/chart.ts
+var CHART_TYPES = new Set(["bar", "line"]);
+var CHART_MAX_SERIES = 4;
+var CHART_LINE_MIN_ROWS = 2;
+var CHART_TABLE_HINT = "Put one Markdown table inside <Chart>, with the labels in the first column and numbers in the others.";
+var CHART_NUMBER_HINT = "Write numbers like 1,234.5, 98.5% or $20.";
+var CHART_LINE_BREAK = /\r?\n[ \t>]*/g;
+var CHART_DELIMITER_CELL = /^:?-+:?$/;
+var CHART_NUMBER_MARKS = /[*_`]/g;
+var CHART_NUMBER = /^([$€£¥]?)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s?[^\d\s.,][^\d]*)?$/;
+var CHART_NEGATIVE_NUMBER = /^[$€£¥]?[-−–]\s?[$€£¥]?\d/;
+
+// ../../packages/sites-compiler/src/utils/chart.ts
+function splitLines(text, start, end) {
+  const lines = [];
+  let lineStart = start;
+  for (const match of text.slice(start, end).matchAll(CHART_LINE_BREAK)) {
+    lines.push({ start: lineStart, end: start + match.index });
+    lineStart = start + match.index + match[0].length;
+  }
+  lines.push({ start: lineStart, end });
+  return lines;
+}
+function splitCells(text, line) {
+  const cells = [];
+  const add = (start, end) => {
+    const raw = text.slice(start, end);
+    const trimmed = raw.trimStart();
+    cells.push({
+      text: trimmed.trimEnd(),
+      offset: start + raw.length - trimmed.length
+    });
+  };
+  let start = line.start;
+  for (let at = line.start;at < line.end; at += 1) {
+    if (text[at] === "\\") {
+      at += 1;
+    } else if (text[at] === "|") {
+      if (at > line.start) {
+        add(start, at);
+      }
+      start = at + 1;
+    }
+  }
+  if (text.slice(start, line.end).trim() !== "") {
+    add(start, line.end);
+  }
+  return cells;
+}
+function readNumber(text) {
+  const match = CHART_NUMBER.exec(text.replace(CHART_NUMBER_MARKS, "").trim());
+  if (!match) {
+    return null;
+  }
+  const [, prefix = "", digits = "", suffix = ""] = match;
+  return { value: Number(digits.replaceAll(",", "")), prefix, suffix };
+}
+function numberProblem(cell, column) {
+  if (cell.text === "") {
+    return `The chart has no value for "${column}" in this row. ${CHART_NUMBER_HINT}`;
+  }
+  return CHART_NEGATIVE_NUMBER.test(cell.text.replace(CHART_NUMBER_MARKS, "")) ? `"${cell.text}" is negative, and charts only draw numbers from 0 up.` : `"${cell.text}" is not a number a chart can draw. ${CHART_NUMBER_HINT}`;
+}
+function propProblems(element, start) {
+  const problems = [];
+  const find = (name) => element.attributes.find((attribute) => attribute.type === "mdxJsxAttribute" && attribute.name === name);
+  const type = find("type");
+  if (!(typeof type?.value === "string" && CHART_TYPES.has(type.value))) {
+    problems.push({
+      message: '<Chart> needs type="bar" or type="line".',
+      offset: type?.position?.start.offset ?? start
+    });
+  }
+  for (const [name, example] of [
+    ["title", 'title="Visits per month"'],
+    ["source", 'source="Acme analytics, October 2026"']
+  ]) {
+    const attribute = find(name);
+    const { value } = attribute ?? {};
+    if (!value || typeof value === "string" && value.trim() === "") {
+      problems.push({
+        message: `<Chart> needs a ${name}, like ${example}.`,
+        offset: attribute?.position?.start.offset ?? start
+      });
+    }
+  }
+  return problems;
+}
+function analyzeChart(element, text) {
+  const start = element.position?.start.offset ?? 0;
+  const problems = propProblems(element, start);
+  const fail = (message, offset = start) => ({
+    problems: [...problems, { message, offset }],
+    data: null
+  });
+  const [table, ...others] = element.children;
+  const range = table?.position;
+  if (table?.type !== "paragraph" || !range || others.length > 0) {
+    return fail(CHART_TABLE_HINT);
+  }
+  const [header, delimiter, ...body] = splitLines(text, range.start.offset ?? 0, range.end.offset ?? 0).map((line) => ({ ...line, cells: splitCells(text, line) }));
+  if (!(header && delimiter) || delimiter.cells.length !== header.cells.length || !delimiter.cells.every((cell) => CHART_DELIMITER_CELL.test(cell.text))) {
+    return fail(CHART_TABLE_HINT);
+  }
+  const [, ...columns] = header.cells;
+  if (columns.length === 0) {
+    return fail(CHART_TABLE_HINT, header.start);
+  }
+  if (columns.length > CHART_MAX_SERIES) {
+    return fail(`This chart has ${columns.length} number columns, and the most a chart can show is ${CHART_MAX_SERIES}. Remove some or split the table into two charts.`, header.start);
+  }
+  const isLine = element.attributes.some((attribute) => attribute.type === "mdxJsxAttribute" && attribute.name === "type" && attribute.value === "line");
+  if (body.length < (isLine ? CHART_LINE_MIN_ROWS : 1)) {
+    return fail(isLine ? `A line chart needs at least ${CHART_LINE_MIN_ROWS} rows.` : "This chart's table has no rows.", header.start);
+  }
+  let unit = null;
+  const rows = [];
+  for (const line of body) {
+    if (line.cells.length > header.cells.length) {
+      problems.push({
+        message: `This row has ${line.cells.length} cells, but the chart's table has ${header.cells.length} columns.`,
+        offset: line.start
+      });
+      continue;
+    }
+    const row = [];
+    for (const [index, column] of columns.entries()) {
+      const cell = line.cells[index + 1] ?? { text: "", offset: line.start };
+      const number = readNumber(cell.text);
+      if (!number) {
+        problems.push({
+          message: numberProblem(cell, column.text),
+          offset: cell.offset
+        });
+        continue;
+      }
+      unit ??= number;
+      if (number.prefix !== unit.prefix || number.suffix.trim() !== unit.suffix.trim()) {
+        problems.push({
+          message: `"${cell.text}" has another unit than the chart's first number. One chart shows one unit, so write every number the same way.`,
+          offset: cell.offset
+        });
+      }
+      row.push(number.value);
+    }
+    rows.push(row);
+  }
+  return {
+    problems,
+    data: problems.length === 0 && unit ? { prefix: unit.prefix, suffix: unit.suffix, rows } : null
+  };
+}
+
 // ../../packages/sites-compiler/src/utils/client-directives.ts
 function analyzeStaticDirectives(elements, components) {
   const result = { edits: [], invalid: [] };
@@ -2738,6 +2893,20 @@ function checkBuiltinProps(pass, element) {
     report(pass, "unknown_prop", props.length > 0 ? `<${name}> has no "${attribute.name}" prop, so it is ignored. Its props are ${props.join(", ")}.` : `<${name}> takes no props, so "${attribute.name}" is ignored.`, attribute.position?.start.offset ?? element.position?.start.offset ?? 0, "warning");
   }
 }
+function checkChart(pass, element) {
+  const { problems, data } = analyzeChart(element, pass.text);
+  for (const problem of problems) {
+    report(pass, "chart_invalid", problem.message, problem.offset);
+  }
+  const at = element.attributes.at(-1)?.position?.end.offset;
+  if (data && at !== undefined) {
+    pass.edits.push({
+      start: at,
+      end: at,
+      text: ` data={${JSON.stringify(data)}}`
+    });
+  }
+}
 function walkContent(pass, tree, scan) {
   const localNames = new Set([...scan.importedNames, ...scan.exportedNames]);
   const usedBuiltins = new Set;
@@ -2797,6 +2966,9 @@ function walkContent(pass, tree, scan) {
       usedBuiltins.add(root);
       if (name === root) {
         checkBuiltinProps(pass, node);
+        if (name === "Chart") {
+          checkChart(pass, node);
+        }
       }
     } else if (!(localNames.has(root) || scan.contentComponents.has(root))) {
       const suggestion = closestName(root, BUILTIN_COMPONENTS);
@@ -5355,7 +5527,9 @@ var DE_STRINGS = {
   calloutTip: "Tipp",
   calloutCheck: "Erledigt",
   calloutWarning: "Warnung",
-  calloutDanger: "Gefahr"
+  calloutDanger: "Gefahr",
+  chartNumbers: "Zahlen anzeigen",
+  chartSource: "Quelle: {source}"
 };
 
 // src/constants/site-strings/en.ts
@@ -5442,7 +5616,9 @@ var EN_STRINGS = {
   calloutTip: "Tip",
   calloutCheck: "Done",
   calloutWarning: "Warning",
-  calloutDanger: "Danger"
+  calloutDanger: "Danger",
+  chartNumbers: "Show the numbers",
+  chartSource: "Source: {source}"
 };
 
 // src/constants/site-strings/es.ts
@@ -5532,7 +5708,9 @@ var ES_STRINGS = {
   calloutTip: "Consejo",
   calloutCheck: "Hecho",
   calloutWarning: "Advertencia",
-  calloutDanger: "Peligro"
+  calloutDanger: "Peligro",
+  chartNumbers: "Mostrar los números",
+  chartSource: "Fuente: {source}"
 };
 
 // src/constants/site-strings/fr.ts
@@ -5622,7 +5800,9 @@ var FR_STRINGS = {
   calloutTip: "Astuce",
   calloutCheck: "Terminé",
   calloutWarning: "Attention",
-  calloutDanger: "Danger"
+  calloutDanger: "Danger",
+  chartNumbers: "Afficher les chiffres",
+  chartSource: "Source : {source}"
 };
 
 // src/constants/site-strings/it.ts
@@ -5712,7 +5892,9 @@ var IT_STRINGS = {
   calloutTip: "Suggerimento",
   calloutCheck: "Fatto",
   calloutWarning: "Attenzione",
-  calloutDanger: "Pericolo"
+  calloutDanger: "Pericolo",
+  chartNumbers: "Mostra i numeri",
+  chartSource: "Fonte: {source}"
 };
 
 // src/constants/site-strings/nl.ts
@@ -5802,7 +5984,9 @@ var NL_STRINGS = {
   calloutTip: "Tip",
   calloutCheck: "Klaar",
   calloutWarning: "Waarschuwing",
-  calloutDanger: "Gevaar"
+  calloutDanger: "Gevaar",
+  chartNumbers: "Toon de cijfers",
+  chartSource: "Bron: {source}"
 };
 
 // src/constants/site-strings/pt.ts
@@ -5892,7 +6076,9 @@ var PT_STRINGS = {
   calloutTip: "Dica",
   calloutCheck: "Concluído",
   calloutWarning: "Atenção",
-  calloutDanger: "Perigo"
+  calloutDanger: "Perigo",
+  chartNumbers: "Mostrar os números",
+  chartSource: "Fonte: {source}"
 };
 
 // src/constants/site-strings/index.ts
@@ -6225,6 +6411,11 @@ function readPageBody(tree, pagePath, params) {
     if (parent && index !== undefined) {
       if (CONTENT_DROPPED_TAGS.has(node.tagName)) {
         parent.children.splice(index, 1);
+        return [SKIP, index];
+      }
+      if (node.properties.dataHostedOnly !== undefined) {
+        const kept = node.properties.dataHostedOnly === "wrapper" ? node.children : [];
+        parent.children.splice(index, 1, ...kept);
         return [SKIP, index];
       }
       if (CONTENT_UNWRAPPED_TAGS.has(node.tagName)) {
