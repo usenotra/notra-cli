@@ -623,6 +623,12 @@ describe('curated API commands end to end', () => {
     const { steps } = JSON.parse(result.stdout);
     expect(steps).toHaveLength(9);
     expect(steps).toContainEqual(expect.objectContaining({ type: 'autopilot.decide', sourcePort: ['yes', 'no'] }));
+    expect(steps).toContainEqual(expect.objectContaining({ type: 'core.trigger', output: ['startedAt', 'trigger', 'input'] }));
+    expect(steps).toContainEqual(expect.objectContaining({ type: 'autopilot.compare-visibility', output: expect.arrayContaining(['behind', 'summary']) }));
+    expect(steps).toContainEqual(expect.objectContaining({ type: 'autopilot.check-links', output: expect.arrayContaining(['brokenCount', 'report']) }));
+    expect(result.stdout).toContain('geo prompts list <projectId>');
+    expect(result.stdout).toContain('{{nodes.geo.output.behind}}');
+    expect(result.stdout).toContain('{{nodes.links.output.brokenCount}}');
     expect(result.stdout).toContain('maxPages');
     expect(requests).toBe(before);
   });
