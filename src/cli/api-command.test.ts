@@ -15,6 +15,15 @@ describe('curated API commands end to end', () => {
   let errorStatus = 0;
   let errorMessage = 'Mock API error';
   let lastBody: unknown;
+  const workflow = {
+    name: 'Monday report', description: 'Check visibility', schedule: { frequency: 'weekly', dayOfWeek: 1 },
+    nodes: [
+      { id: 'start', type: 'core.trigger', title: 'Start' },
+      { id: 'compare', type: 'autopilot.compare-visibility', title: 'Compare', config: { days: 7 } },
+      { id: 'report', type: 'autopilot.post-to-slack', title: 'Report', config: { message: '{{nodes.compare.output.summary}}' } },
+    ],
+    edges: [{ source: 'start', target: 'compare' }, { source: 'compare', target: 'report' }],
+  };
   let lastAuthorization: string | null;
   let serveSnapshot = false;
   let chatError = false;
@@ -38,6 +47,10 @@ describe('curated API commands end to end', () => {
         const body = request.method === 'GET' || request.method === 'DELETE' ? null : await request.json().catch(() => null);
         lastBody = body;
         lastAuthorization = request.headers.get('authorization');
+        if (url.pathname === '/v1/autopilot/workflows/wf' && request.method === 'GET') {
+          if (url.searchParams.get('projectId') !== 'project_1') return Response.json({}, { status: 404 });
+          return Response.json({ workflowId: 'wf', definition: workflow, enabled: true, requiresDashboardApproval: false });
+        }
         if (serveSnapshot) {
           if (url.pathname.endsWith('/visibility/overview')) return Response.json({
             organization: POST_GENERATION_RESPONSE.organization, configured: true, engines: [],
@@ -601,6 +614,63 @@ describe('curated API commands end to end', () => {
         method: 'GET', path: '/v1/autopilot/settings', query: options ? { options } : {}, body: null,
       });
     }
+  });
+
+  test('workflow steps are available offline and include settings and branches', async () => {
+    const before = requests;
+    const result = await run(['autopilot', 'workflows', 'steps'], true, undefined, false);
+    expect(result.code).toBe(0);
+    const { steps } = JSON.parse(result.stdout);
+    expect(steps).toHaveLength(9);
+    expect(steps).toContainEqual(expect.objectContaining({ type: 'autopilot.decide', sourcePort: ['yes', 'no'] }));
+    expect(result.stdout).toContain('maxPages');
+    expect(requests).toBe(before);
+  });
+
+  test('workflow creation from a file and a one-step edit from stdin keep JSON and review instructions separate', async () => {
+    const path = join(directory, 'workflow.json');
+    await Bun.write(path, JSON.stringify(workflow));
+    const project = ['--project-id', 'project_1'];
+    const created = await run(['autopilot', 'workflows', 'create', ...project, '--body-file', path, '--yes']);
+    expect(created.code, created.stdout).toBe(0);
+    expect(JSON.parse(created.stdout)).toMatchObject({
+      method: 'POST', path: '/v1/autopilot/workflows', query: { projectId: 'project_1' }, body: workflow,
+    });
+    expect(created.stderr).toContain('owner or admin');
+    const read = await run(['autopilot', 'workflows', 'get', 'wf', ...project], true);
+    const { definition } = JSON.parse(read.stdout);
+    expect(definition).toEqual(workflow);
+    definition.nodes[1].config.days = 30;
+    const before = requests;
+    const edited = await run(['autopilot', 'workflows', 'edit', 'wf', ...project, '--body-file', '-', '--yes'],
+      true, JSON.stringify({ nodes: definition.nodes }));
+    expect(edited.code, edited.stdout).toBe(0);
+    expect(requests - before).toBe(2);
+    expect(JSON.parse(edited.stdout)).toMatchObject({
+      method: 'PUT', path: '/v1/autopilot/workflows/wf', query: { projectId: 'project_1' },
+    });
+    expect(lastBody).toEqual(definition);
+    expect(edited.stderr).toContain('dashboard');
+  });
+
+  test('workflow writes require confirmation, reject activation fields and stop after a failed read', async () => {
+    const before = requests;
+    for (const args of [
+      ['autopilot', 'workflows', 'create'], ['autopilot', 'workflows', 'edit', 'wf'],
+      ['api', 'call', 'createAutopilotWorkflow'], ['api', 'request', 'PUT', '/v1/autopilot/workflows/wf'],
+    ]) {
+      const result = await run([...args, '--body-file', '-'], false, JSON.stringify(workflow));
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toContain('--yes');
+    }
+    const edit = ['autopilot', 'workflows', 'edit', 'wf', '--body-file', '-', '--yes'];
+    for (const input of [{}, { ...workflow, enabled: true }, { nodes: [] }]) {
+      expect((await run(edit, false, JSON.stringify(input))).code).not.toBe(0);
+    }
+    expect(requests).toBe(before);
+    const missing = await run(edit, false, JSON.stringify({ name: 'Rename' }));
+    expect(missing.code).toBe(5);
+    expect(requests).toBe(before + 1);
   });
 
   test('Autopilot settings preserve empty lists, nested filters and field overrides from stdin', async () => {
