@@ -224,7 +224,7 @@ complete settings document. The API does not support atomic partial updates.
 | `sites publish-post`, `sites publication-status` | `publish-post` queues the job that opens or updates a saved post's pull request on a Notra Site, waits until it succeeded or failed, and exits with 1 on failure (`--no-wait` prints the queued job, whose pull request fields are `null` until known); `publication-status` reads that job, and `--watch` follows it |
 | `comments` | Find posts with open comments (also by preview link), read threads, reply, resolve |
 | `schedules` | List, create from GitHub and/or Linear integrations, update only the fields you send, delete; run once now, list recent runs |
-| `autopilot` | Inspect or update settings, review briefs and runs, manage findings and standing rules, and start, stop, enable or delete custom workflows |
+| `autopilot` | Inspect or update settings, review briefs and runs, manage findings and standing rules, and create, edit, run, enable, disable or delete custom workflows |
 | `autopilot outreach` | List and read pitches, log contacts you made yourself, edit drafts, send or schedule, cancel, mark sent or listed, correct stage, follow-up, deal or notes, delete; show or disconnect the mailbox |
 | `brands colors` | List, create, update, delete brand guideline colors |
 | `integrations activity` | List merged pull requests, commits or releases of a connected GitHub repository |
@@ -292,6 +292,41 @@ owner or admin using `notra auth login` or an account API key. Changes need
 `autopilot.write`. An organization key granted `autopilot.write` by an owner
 or admin can also start or stop runs. If you signed in before
 Autopilot was added, sign in again to grant its permissions.
+
+### Custom workflows
+
+Use an owner's or admin's OAuth session or account key, not an organization
+key. Reading a definition needs `autopilot.read`, creating needs
+`autopilot.write`, and editing needs both. Add `--project-id` on each request
+when the workspace has several Autopilots.
+
+```bash
+notra autopilot workflows steps
+notra autopilot workflows create --body-file workflow.json --yes
+notra autopilot workflows get workflow_123 | jq '.definition' > saved.json
+jq '(.nodes[] | select(.id == "links").config.maxPages) = 10' saved.json |
+  notra autopilot workflows edit workflow_123 --body-file - --yes
+```
+
+Use a JSON definition like this for `workflow.json`:
+
+```json
+{
+  "name": "Monday link check",
+  "schedule": { "frequency": "weekly", "dayOfWeek": 1 },
+  "nodes": [
+    { "id": "start", "type": "core.trigger", "title": "Start" },
+    { "id": "links", "type": "autopilot.check-links", "title": "Check links" }
+  ],
+  "edges": [{ "source": "start", "target": "links" }]
+}
+```
+
+`steps` lists step types, settings and branch names offline. `edit` reads the
+saved definition first and keeps omitted fields. If you supply `nodes` or
+`edges`, include the **whole list**. Confirm with `--yes` when using `--json`
+or piping input or output. Saving switches the workflow off, even on edits.
+An owner or admin must review and turn it on in the dashboard before it can run.
 
 ### Autopilot settings
 
