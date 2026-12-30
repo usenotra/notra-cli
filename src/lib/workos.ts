@@ -1,5 +1,6 @@
 import {
   ACCESS_TOKEN_REFRESH_LEEWAY_MS,
+  AUTH_REQUEST_TIMEOUT_MS,
   AUTHORIZATION_CODE_GRANT_TYPE,
   DEFAULT_OAUTH_CLIENT_ID,
   DEFAULT_OAUTH_ISSUER,
@@ -134,6 +135,21 @@ export async function exchangeAuthorizationCode(
     );
   }
   return authenticationResponseSchema.parse(body);
+}
+
+export async function revokeRefreshToken(issuer: string, clientId: string, refreshToken: string): Promise<boolean> {
+  const response = await fetch(`${getOAuthIssuer(issuer)}/oauth2/revoke`, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS),
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      token: refreshToken,
+      token_type_hint: REFRESH_TOKEN_GRANT_TYPE,
+    }).toString(),
+  });
+  return response.status === 200;
 }
 
 export async function refreshWithRefreshToken(
