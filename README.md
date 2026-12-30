@@ -324,9 +324,9 @@ Use a JSON definition like this for `workflow.json`:
 
 `steps` lists step types, settings and branch names offline. `edit` reads the
 saved definition first and keeps omitted fields. If you supply `nodes` or
-`edges`, include the **whole list**. Saving requires confirmation (`--yes`
-in scripts) and switches the workflow off, even on edits. An owner or admin
-must review and turn it on in the dashboard before it can run.
+`edges`, include the **whole list**. Confirm with `--yes` when using `--json`
+or piping input or output. Saving switches the workflow off, even on edits.
+An owner or admin must review and turn it on in the dashboard before it can run.
 
 ### Autopilot settings
 

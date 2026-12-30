@@ -34,7 +34,8 @@ export function workflowSaveCommand(id: 'createAutopilotWorkflow' | 'updateAutop
       const input = await readJsonFromFileOrStdin(flags['body-file'], 'Expected a JSON workflow definition.');
       const label = 'Invalid workflow definition';
       const changes = parseApiRequest(editing ? nonEmptyBody(definition.partial()) : definition, input, label);
-      if (!await confirmAction(getOperationConfirmation(spec.operation)!, { yes: flags.yes })) {
+      const canPrompt = process.stdin.isTTY && !this.emitJson();
+      if (!flags.yes && (!canPrompt || !await confirmAction(getOperationConfirmation(spec.operation)!))) {
         this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
       }
       const client = this.authenticatedApi();

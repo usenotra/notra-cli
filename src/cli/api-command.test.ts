@@ -659,6 +659,25 @@ describe('curated API commands end to end', () => {
     expect(edited.stderr).toContain('dashboard');
   });
 
+  test('workflow saves with --json require --yes even on a terminal', async () => {
+    const before = requests;
+    const path = join(directory, 'terminal-workflow.json');
+    await Bun.write(path, JSON.stringify(workflow));
+    const child = Bun.spawn([
+      'node', '--import', 'data:text/javascript,process.stdout.isTTY=true;process.stdin.isTTY=true',
+      'dist/run.js', 'autopilot', 'workflows', 'create', '--body-file', path, '--json', '--base-url', server.url.href,
+    ], {
+      cwd: root, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+      env: { ...process.env, HOME: directory, XDG_CONFIG_HOME: directory, NOTRA_API_KEY: 'test_key', NOTRA_BASE_URL: undefined, NOTRA_ORGANIZATION_ID: undefined },
+    });
+    child.stdin.write('n\n');
+    child.stdin.end();
+    const result = await readCliProcess(child);
+    expect(result.code).toBe(2);
+    expect(JSON.parse(result.stdout).error).toContain('Confirmation required');
+    expect(requests).toBe(before);
+  });
+
   test('workflow writes require confirmation, reject activation fields and stop after a failed read', async () => {
     const before = requests;
     for (const args of [
