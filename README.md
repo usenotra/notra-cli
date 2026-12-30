@@ -219,6 +219,10 @@ complete settings document. The API does not support atomic partial updates.
 |---|---|
 | `posts` | Manage posts and credited authors, generate from activity or a single pull request, open a draft pull request, read agent reach, and manage publishing schedules |
 | `sites` | Inspect and deploy remote sites, manage authors and sections, change settings, publish design changes to production, or publish a saved post through a pull request |
+| `sites branding get`, `sites branding update` | Read live, base and draft branding, and stage logos, favicons, the logo link, colors, fonts and the theme. `update` needs the `--revision` from `get`; an empty value clears a field |
+| `sites upload-image` | Stage a Site image from `--file`, `--url` or `--base64` (`--kind logo`, `favicon`, `background` or `share`, up to 3 MB) and print its path. Read the branding again before using it |
+| `posts upload-image` | Upload a post image from `--file`, `--url` or `--base64` (up to 20 MB, no SVG) and print its public URL |
+| `sites publish-design` | Publish staged Design changes; `--revision` is required for blogs hosted without GitHub |
 | `sites settings` | Change only the settings you pass: repository, branch, previews, branding, analytics or headless mode (`--headless-enabled`, `--no-hosted-site-enabled`, `--frontend-origin`). Owners and admins only; preview passwords, domains and content keys stay in the dashboard |
 | `sites preview`, `sites preview-status` | Preview a saved post on a Notra Site without a branch or pull request; rerun to rebuild it; `preview-status --watch` waits until the latest build is live |
 | `sites publish-post`, `sites publication-status` | `publish-post` queues the job that opens or updates a saved post's pull request on a Notra Site, waits until it succeeded or failed, and exits with 1 on failure (`--no-wait` prints the queued job, whose pull request fields are `null` until known); `publication-status` reads that job, and `--watch` follows it |

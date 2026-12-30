@@ -29,6 +29,7 @@ export type ApiCommandOptions = {
   flags?: Record<string, FlagDefinition>;
   // Old flag names that keep working, with a warning, keyed by the new flag.
   flagAliases?: Record<string, readonly string[]>;
+  form?: (flags: Record<string, unknown>) => FormData | undefined;
   // Runs on the body from --body-file and field flags, before validation.
   body?: (body: Record<string, unknown>, flags: Record<string, unknown>) => void;
   // A message when the result means the entity does not exist; exits 5.

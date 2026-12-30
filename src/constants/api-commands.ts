@@ -28,7 +28,7 @@ export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   sendOutreachPitch: 'Send this pitch? It emails a real person from your connected mailbox, now or at --send-at.',
   deleteOutreachPitch: 'Delete this pitch? It will not be sent, and the page will not be pitched again.',
   disconnectOutreachMailbox: 'Disconnect the outreach mailbox? Scheduled pitches go back to drafts.',
-  publishSite: 'Publish this site design? It commits to the production branch and deploys the live site.',
+  publishSite: 'Publish this site design? It deploys the live site, and on GitHub Sites commits to the production branch.',
   startSiteDeployment: 'Deploy this site? The build can go live on production.',
   redeploySiteDeployment: 'Rebuild this deployment? A production deployment can go live.',
   createChat: 'Start this chat? It uses AI credits, and agent tools may modify data or external services.',
