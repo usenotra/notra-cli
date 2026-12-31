@@ -101,8 +101,9 @@ async function printTopicHelp(topic: string): Promise<void> {
     .map(([name, nested]) => `${prefix}${name}${nested ? ' <command>' : ''}`);
   console.log(topic ? `Usage: ${CLI} ${topic} <command> [flags]\n` : `Usage: ${CLI} <command> [flags]\n`);
   if (!topic || topic === 'posts') {
-    console.log(`Write from GitHub or Linear: ${CLI} posts generate --content-type blog_post --brief "What shipped" --wait`);
-    console.log(`Start with your own text:   ${CLI} posts create --help\n`);
+    console.log(`Write from GitHub: ${CLI} posts generate --content-type blog_post --brief "What shipped" --wait`);
+    console.log(`Write from Linear: ${CLI} posts generate --content-type blog_post --linear-integration LINEAR_ID --data-points '{"includeLinearData":true}' --wait`);
+    console.log(`Use your own text: ${CLI} posts create --help\n`);
   }
   console.log('Commands:');
   for (const command of commands) console.log(`  ${command}`);

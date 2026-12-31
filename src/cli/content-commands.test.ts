@@ -115,10 +115,16 @@ describe('content commands through the generic API path', () => {
   });
 
   test('help points to the writer and explains its source requirement', async () => {
-    expect((await run(['--help'])).stdout).toContain('posts generate --content-type blog_post');
+    const rootHelp = (await run(['--help'])).stdout;
+    expect(rootHelp).toContain('posts generate --content-type blog_post');
+    expect(rootHelp).toContain('Write from GitHub:');
+    expect(rootHelp).toContain(`--linear-integration LINEAR_ID --data-points '{"includeLinearData":true}'`);
     const help = await run(['posts', 'generate', '--help']);
     expect(help.stdout).toContain('cannot replace a source');
     expect(help.stdout).toContain('--project-id PROJECT_ID --wait');
+    const linear = await run(['posts', 'generate', '--content-type', 'blog_post', '--linear-integration', 'linear_1', '--data-points', '{"includeLinearData":true}']);
+    expect(linear.code, linear.stdout + linear.stderr).toBe(0);
+    expect(last?.body).toMatchObject({ integrations: { linear: ['linear_1'] }, dataPoints: { includeLinearData: true } });
   });
 
   test('wait and watch stop on skipped activity or exhausted credits and keep the reason', async () => {
