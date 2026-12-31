@@ -100,6 +100,10 @@ async function printTopicHelp(topic: string): Promise<void> {
   const commands = [...children].sort(([left], [right]) => left.localeCompare(right))
     .map(([name, nested]) => `${prefix}${name}${nested ? ' <command>' : ''}`);
   console.log(topic ? `Usage: ${CLI} ${topic} <command> [flags]\n` : `Usage: ${CLI} <command> [flags]\n`);
+  if (!topic || topic === 'posts') {
+    console.log(`Write from GitHub or Linear: ${CLI} posts generate --content-type blog_post --brief "What shipped" --wait`);
+    console.log(`Start with your own text:   ${CLI} posts create --help\n`);
+  }
   console.log('Commands:');
   for (const command of commands) console.log(`  ${command}`);
   console.log('\nGlobal flags:');

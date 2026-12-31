@@ -11,6 +11,7 @@ describe('content commands through the generic API path', () => {
   const root = join(import.meta.dir, '../..');
   const organization = { id: 'org_1', slug: 'acme', name: 'Acme', logo: null };
   const job = { id: 'job_1', status: 'queued', postId: null, error: null };
+  let outcome: { status: string; postId: string | null; error: string | null } = { status: 'completed', postId: 'post_9', error: null };
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'notra-cli-content-test-'));
@@ -23,7 +24,7 @@ describe('content commands through the generic API path', () => {
         if (url.pathname === '/v1/posts/missing') return Response.json({ organization, post: null });
         if (url.pathname === '/v1/brand-identities/missing') return Response.json({ organization, brandIdentity: null });
         if (url.pathname === '/v1/posts/generate') return Response.json({ organization, job });
-        if (url.pathname === '/v1/posts/generate/job_1') return Response.json({ job: { ...job, status: 'completed', postId: 'post_9' }, events: [] });
+        if (url.pathname === '/v1/posts/generate/job_1') return Response.json({ job: { ...job, ...outcome }, events: [] });
         return Response.json({ organization, schedule: { id: 'schedule_1', name: 'Daily' } });
       },
     });
@@ -87,6 +88,20 @@ describe('content commands through the generic API path', () => {
     expect(help.stdout).not.toContain('publish-destination');
   });
 
+  test('post commands send the project in the query for reads and body for writes', async () => {
+    for (const [args, expected] of [
+      [['posts', 'list'], { path: '/v1/posts', query: { projectId: 'project_1' } }],
+      [['posts', 'create', '--title', 'News', '--content-type', 'blog_post', '--markdown', 'Hello'], { path: '/v1/posts', body: { projectId: 'project_1' } }],
+      [['posts', 'generate', '--content-type', 'changelog', '--brief', 'Explain the release'], { path: '/v1/posts/generate', body: { projectId: 'project_1', brief: 'Explain the release' } }],
+      [['api', 'call', 'listPostSummaries', '--param', 'projectId=project_1'], { path: '/v1/post-summaries', query: { projectId: 'project_1' } }],
+      [['api', 'call', 'listPostCollections', '--param', 'projectId=project_1'], { path: '/v1/post-collections', query: { projectId: 'project_1' } }],
+    ] as const) {
+      const result = await run(args[0] === 'posts' ? [...args, '--project-id', 'project_1'] : [...args]);
+      expect(result.code, result.stdout + result.stderr).toBe(0);
+      expect(last).toMatchObject(expected);
+    }
+  });
+
   test('posts generate prints the queued job, or follows it with --wait', async () => {
     const queued = await run(['posts', 'generate', '--content-type', 'changelog', '--brand', 'brand_1', '--lookback', 'last_14_days']);
     expect(queued.code, queued.stdout + queued.stderr).toBe(0);
@@ -97,6 +112,27 @@ describe('content commands through the generic API path', () => {
     const waited = await run(['posts', 'generate', '--content-type', 'changelog', '--wait', '--poll-interval', '1']);
     expect(waited.code, waited.stdout + waited.stderr).toBe(0);
     expect(JSON.parse(waited.stdout).job).toMatchObject({ status: 'completed', postId: 'post_9' });
+  });
+
+  test('help points to the writer and explains its source requirement', async () => {
+    expect((await run(['--help'])).stdout).toContain('posts generate --content-type blog_post');
+    const help = await run(['posts', 'generate', '--help']);
+    expect(help.stdout).toContain('cannot replace a source');
+    expect(help.stdout).toContain('--project-id PROJECT_ID --wait');
+  });
+
+  test('wait and watch stop on skipped activity or exhausted credits and keep the reason', async () => {
+    const original = outcome;
+    try {
+      for (const [status, error] of [['skipped', 'No activity in this period'], ['failed', 'Add AI credits']] as const) {
+        outcome = { status, postId: null, error };
+        for (const args of [['generate', '--content-type', 'image', '--wait'], ['status', 'job_1', '--watch']]) {
+          const result = await run(['posts', ...args]);
+          expect(result.code, result.stdout + result.stderr).toBe(1);
+          expect(JSON.parse(result.stdout).job).toMatchObject(outcome);
+        }
+      }
+    } finally { outcome = original; }
   });
 
   test('terminal generation renderers keep their detailed output and failure fallback', async () => {
