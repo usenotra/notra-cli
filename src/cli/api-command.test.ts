@@ -232,7 +232,12 @@ describe('curated API commands end to end', () => {
       const input = { scheduledAt: '2027-01-01T08:00:00.123-07:00', timeZone: 'America/Los_Angeles' };
       const json = await run(['posts', 'schedule', 'post_1', '--body-file', '-'], built, JSON.stringify(input));
       expect(json.code, json.stdout).toBe(0);
-      expect(JSON.parse(json.stdout).body).toEqual({ ...input, destinations: [] });
+      expect(JSON.parse(json.stdout).body).toEqual(input);
+
+      const clear = { ...input, destinations: [] };
+      const cleared = await run(['posts', 'schedule', 'post_1', '--body-file', '-'], built, JSON.stringify(clear));
+      expect(cleared.code, cleared.stdout).toBe(0);
+      expect(JSON.parse(cleared.stdout).body).toEqual(clear);
     }
   });
 
