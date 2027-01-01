@@ -13,3 +13,8 @@ export const updateSiteSettingsRequestSchema = operationBodySchema('updateSiteSe
       ? { ...body, confirm: true as const }
       : body,
   );
+
+export const updateSiteBrandingBodySchema = operationBodySchema('updateSiteBranding').refine(
+  ({ revision: _revision, ...body }) => Object.keys(body).length > 0,
+  'Provide at least one branding change.',
+);

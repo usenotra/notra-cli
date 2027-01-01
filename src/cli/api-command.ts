@@ -61,7 +61,8 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
 
     public async run(): Promise<void> {
       const { args, flags } = await this.parse(ApiCommand);
-      const body = bodyValidator ? await readOperationBody(spec, flags, bodyValidator, options.body) : undefined;
+      const body = options.form?.(flags)
+        ?? (bodyValidator ? await readOperationBody(spec, flags, bodyValidator, options.body) : undefined);
       const prepared = prepareOperation(spec, args, flags, body);
       const confirmation = options.confirmMessage?.(args, flags, body) ?? getOperationConfirmation(spec.operation, options.confirm);
       if (confirmation) {

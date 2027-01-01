@@ -106,9 +106,10 @@ export class HttpClient {
     if (this.options.apiKey) headers.set('Authorization', `Bearer ${this.options.apiKey}`);
     if (this.options.userAgent) headers.set('User-Agent', this.options.userAgent);
     if (this.options.organizationId) headers.set(ORGANIZATION_ID_HEADER, this.options.organizationId);
-    if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+    const form = options.body instanceof FormData ? options.body : undefined;
+    if (options.body !== undefined && !form) headers.set('Content-Type', 'application/json');
 
-    const body = options.body === undefined ? undefined : JSON.stringify(options.body);
+    const body = form ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
     const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     return this.transfer(() => fetch(url, {
       method,
