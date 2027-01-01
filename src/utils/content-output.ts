@@ -138,11 +138,14 @@ export function generationJob(result: unknown): GenerationJob {
 
 export function generationStatus(result: unknown): WatchStatus {
   const { status } = generationJob(result);
+  if (status === 'skipped') return 'failed';
   return status === 'completed' || status === 'failed' ? status : 'running';
 }
 
 export function generationFailure(result: unknown): string {
-  return generationJob(result).error ?? 'Generation failed.';
+  const { status, error } = generationJob(result);
+  if (status === 'skipped') return error || 'Generation skipped. Check the selected sources and lookback window.';
+  return error ?? 'Generation failed.';
 }
 
 export function renderPostGenerationStatus(result: unknown): string {
@@ -190,7 +193,7 @@ export function renderPostGenerate(result: unknown, flags: Record<string, unknow
   if (!flags.wait) {
     return `${success(`Queued generation job ${job.id}.`)}\nTrack progress: ${CLI} posts status ${job.id}`;
   }
-  if (job.status === 'failed') return undefined;
+  if (generationStatus(result) === 'failed') return undefined;
   if (job.status === 'completed' && job.postId) return success(`Created post ${job.postId}.`);
   return `Final status: ${job.status}`;
 }

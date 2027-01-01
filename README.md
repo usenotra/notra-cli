@@ -158,15 +158,18 @@ Sessions from the old AuthKit device flow require signing in again.
 Credential updates are serialized across CLI processes so parallel commands
 cannot reuse the same rotating refresh token, and a delayed refresh cannot restore
 credentials after logout.
-`notra auth logout` only clears local credentials; it does not revoke server-side
-access. Connect's current revocation endpoint requires a client secret even for
-public clients, which the CLI must not embed.
+`notra auth logout` revokes this device's refresh token before clearing local
+credentials. If the server can't confirm logout, the CLI still clears local
+credentials and exits with an error. Issued access tokens can work until they
+expire. Other devices and API keys are not revoked. Disconnect the CLI in
+Settings > Account to stop refreshes across devices and workspaces.
 
 ## Commands
 
 ```bash
 notra posts list
-notra posts generate --content-type changelog --brand-identity-id <id> --wait
+notra posts generate --content-type changelog --brand-identity-id <id> --project-id <project> --wait
+notra posts list --project-id <project> --status draft
 notra geo visibility overview <projectId> --days 30
 notra api operations --tag GEO
 ```

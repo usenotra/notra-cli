@@ -52,6 +52,7 @@ export function createApiCommand(id: string, options: ApiCommandOptions = {}): t
   }
   return class ApiCommand extends NotraCommand {
     static override description = options.description ?? spec.operation.summary;
+    static override examples = options.examples;
     static override args = operationArgs(spec);
     static override flags = definitions;
 
