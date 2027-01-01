@@ -1,9 +1,10 @@
 import { resolve } from 'node:path';
-import { Command, Flags } from '../../cli/core';
+import { Flags } from '../../cli/core';
+import { LocalCommand } from '../../cli/local-command';
 import { resolveSiteSource } from '../../utils/site-source';
 import { assertSitesNode, mountArgs, runSitesRuntime } from '../../utils/sites-runtime';
 
-export default class SitesBuild extends Command {
+export default class SitesBuild extends LocalCommand {
   static override description = 'Build a local Notra Sites folder into the static output a hosted deployment serves. No login required.';
   static override examples = [
     '<%= config.bin %> <%= command.id %>',

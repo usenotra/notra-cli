@@ -1,8 +1,9 @@
-import { Command, Flags } from '../../cli/core';
+import { Flags } from '../../cli/core';
+import { LocalCommand } from '../../cli/local-command';
 import { resolveSiteSource } from '../../utils/site-source';
 import { assertSitesNode, mountArgs, runSitesRuntime } from '../../utils/sites-runtime';
 
-export default class SitesValidate extends Command {
+export default class SitesValidate extends LocalCommand {
   static override description = 'Check a local Notra Sites folder: blog.json, MDX, snippets, and links. No login required.';
   static override examples = [
     '<%= config.bin %> <%= command.id %>',

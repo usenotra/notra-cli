@@ -2,6 +2,8 @@ import { Flags } from '@oclif/core';
 import { input, password } from '@inquirer/prompts';
 import { NotraCommand } from '../base-command';
 import { DEFAULT_BASE_URL } from '../constants/config';
+import { ExitCode } from '../constants/exit';
+import { assertBaseUrl } from '../utils/base-url';
 import { getConfigPath, setConfigValue } from '../lib/config';
 
 export default class Init extends NotraCommand {
@@ -25,6 +27,12 @@ export default class Init extends NotraCommand {
   public async run(): Promise<void> {
     const { flags } = await this.parse(Init);
 
+    const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+    if (!interactive && !flags['api-key']) {
+      this.error('Pass --api-key when there is no terminal to ask in.', { exit: ExitCode.Usage });
+    }
+    if (flags['base-url']) assertBaseUrl(flags['base-url'], '--base-url');
+
     const apiKey =
       flags['api-key'] ??
       (await password({
@@ -32,14 +40,14 @@ export default class Init extends NotraCommand {
         mask: '*',
         validate: (v) => (v.length > 0 ? true : 'API key is required.'),
       }));
-    setConfigValue('api-key', apiKey);
-
     const baseUrlInput =
       flags['base-url'] ??
-      (await input({
+      (interactive ? await input({
         message: `Base URL (press enter for ${DEFAULT_BASE_URL}):`,
         default: DEFAULT_BASE_URL,
-      }));
+      }) : undefined);
+    if (baseUrlInput) assertBaseUrl(baseUrlInput, 'The base URL');
+    setConfigValue('api-key', apiKey);
     if (baseUrlInput && baseUrlInput !== DEFAULT_BASE_URL) {
       setConfigValue('base-url', baseUrlInput);
     }

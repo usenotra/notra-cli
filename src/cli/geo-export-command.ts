@@ -1,4 +1,4 @@
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, rmSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -67,6 +67,12 @@ export function createGeoExportCommand(dataset: GeoExportDataset): typeof NotraC
         if (text && !out.write(text)) await once(out, 'drain');
       };
 
+      const onInterrupt = () => {
+        if (temporary) rmSync(temporary, { force: true });
+        process.exit(130);
+      };
+      process.once('SIGINT', onInterrupt);
+
       let cursor = flags.cursor;
       let total = 0;
       let pages = 0;
@@ -100,6 +106,8 @@ export function createGeoExportCommand(dataset: GeoExportDataset): typeof NotraC
           await rm(temporary, { force: true });
         }
         throw error;
+      } finally {
+        process.removeListener('SIGINT', onInterrupt);
       }
     }
 

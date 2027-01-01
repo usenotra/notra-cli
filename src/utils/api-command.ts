@@ -21,9 +21,12 @@ export function apiFlagName(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
 
-export function operationArgs({ operation }: OperationWithSchema): Record<string, ArgDefinition> {
-  return Object.fromEntries(operation.parameters.filter((parameter) => parameter.in === 'path')
-    .map((parameter) => [parameter.name, { required: true, description: parameter.name }]));
+export function operationArgs(spec: OperationWithSchema): Record<string, ArgDefinition> {
+  return Object.fromEntries(spec.operation.parameters.filter((parameter) => parameter.in === 'path')
+    .map((parameter) => [parameter.name, {
+      required: true,
+      description: describe(spec.schema.parameters[parameter.name], parameter.name),
+    }]));
 }
 
 export function operationFlags(spec: OperationWithSchema): Record<string, FlagDefinition> {
@@ -66,15 +69,23 @@ function bodyFlagName(spec: OperationWithSchema, name: string): string {
 export function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition {
   const schema = typeof input === 'boolean' ? {} : input;
   const type = schemaType(schema);
-  const description = withChoices(
-    schema.description ?? schema.anyOf?.find((entry) => entry.description)?.description ?? name, schema,
-  );
+  const description = withChoices(describe(schema, name), schema);
   if (type === 'boolean') return Flags.boolean({ description, allowNo: true });
   if (type === 'integer') return Flags.integer({ description, min: schema.minimum, max: schema.maximum });
   if (type === 'array' && isRecord(schema.items) && schema.items.type === 'string') {
     return Flags.string({ description: `${description} Repeatable.`, multiple: true });
   }
   return Flags.string({ description: type === 'object' || type === 'array' ? `${description} Pass JSON.` : description });
+}
+
+// The API's own description, or the field name in words: projectId is "Project ID."
+function describe(input: JSONSchema._JSONSchema | undefined, name: string): string {
+  const schema = typeof input === 'object' ? input : {};
+  const written = schema.description ?? schema.anyOf?.find((entry) => entry.description)?.description;
+  if (written) return written;
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+    .replace(/\b(id|url|api|zdr)(s?)\b/g, (_, term: string, plural: string) => term.toUpperCase() + plural);
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 }
 
 // Lists the accepted values in help unless the description already names them.

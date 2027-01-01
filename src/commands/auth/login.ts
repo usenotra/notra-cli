@@ -13,6 +13,7 @@ import {
   getOAuthIssuer,
   persistAuthentication,
 } from '../../lib/workos';
+import { canShowSpinner } from '../../utils/spinner';
 import { openInBrowser } from '../../utils/browser';
 import { startOAuthCallback } from '../../utils/oauth-callback';
 import { withAuthLock } from '../../utils/auth-lock';
@@ -65,7 +66,7 @@ export default class AuthLogin extends NotraCommand {
     const expiresIn = timeoutMs / MILLISECONDS_PER_SECOND;
     const callback = await startOAuthCallback(state, getOAuthRedirectUri(issuer));
     const json = this.emitJson();
-    const useSpinner = !json && context !== 'agent' && Boolean(process.stderr.isTTY);
+    const useSpinner = !json && context !== 'agent' && canShowSpinner();
     let spinner: ReturnType<typeof ora> | undefined;
     try {
       const clientId = await getWorkosClientId(callback.redirectUri);

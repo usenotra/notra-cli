@@ -1,10 +1,11 @@
-import { Command, Flags } from '../../cli/core';
+import { Flags } from '../../cli/core';
+import { LocalCommand } from '../../cli/local-command';
 import { DEFAULT_THEME_REGISTRY } from '../../constants/themes';
 import { renderJson, renderTable } from '../../utils/output';
 import { fetchThemeIndex } from '../../utils/themes';
 import { CLI } from '../../utils/cli-command';
 
-export default class ThemesList extends Command {
+export default class ThemesList extends LocalCommand {
   static override description = 'List the themes in a themes registry. No login required.';
   static override examples = [
     '<%= config.bin %> <%= command.id %>',

@@ -1,8 +1,13 @@
+import { Errors } from '../cli/core';
+import { ExitCode } from '../constants/exit';
+
 export function parseKeyValuePairs(values: ReadonlyArray<string>): Map<string, string[]> {
   const pairs = new Map<string, string[]>();
   for (const value of values) {
     const separator = value.indexOf('=');
-    if (separator <= 0) throw new Error(`Expected NAME=VALUE, received ${JSON.stringify(value)}.`);
+    if (separator <= 0) {
+      throw new Errors.CLIError(`Expected NAME=VALUE, received ${JSON.stringify(value)}.`, { exit: ExitCode.Usage });
+    }
     const name = value.slice(0, separator);
     const item = value.slice(separator + 1);
     pairs.set(name, [...(pairs.get(name) ?? []), item]);

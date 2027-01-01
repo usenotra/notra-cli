@@ -1,5 +1,7 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { Errors } from '../cli/core';
+import { ExitCode } from '../constants/exit';
 
 export async function writeTextFileAtomically(filePath: URL, contents: string): Promise<void> {
   const temporary = new URL(filePath);
@@ -17,10 +19,13 @@ export async function readTextFromFileOrStdin(
   stdinError: string,
 ): Promise<string> {
   if (filePath && filePath !== '-') {
-    return readFile(filePath, 'utf8');
+    return readFile(filePath, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      const reason = error.code === 'ENOENT' ? 'there is no such file' : error.code === 'EISDIR' ? 'it is a folder' : error.message;
+      throw new Errors.CLIError(`Could not read ${filePath}: ${reason}.`, { exit: ExitCode.Usage });
+    });
   }
   if (process.stdin.isTTY) {
-    throw new Error(stdinError);
+    throw new Errors.CLIError(stdinError, { exit: ExitCode.Usage });
   }
   let data = '';
   for await (const chunk of process.stdin) data += chunk;
@@ -32,5 +37,10 @@ export async function readJsonFromFileOrStdin(
   stdinError: string,
 ): Promise<unknown> {
   const raw = await readTextFromFileOrStdin(filePath, stdinError);
-  return JSON.parse(raw);
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    const source = filePath === '-' ? 'The input on stdin' : filePath;
+    throw new Errors.CLIError(`${source} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, { exit: ExitCode.Usage });
+  }
 }
