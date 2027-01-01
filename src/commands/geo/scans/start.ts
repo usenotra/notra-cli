@@ -1,7 +1,7 @@
 import { Args, Flags } from '@oclif/core';
 import { NotraCommand } from '../../../base-command';
 import { ExitCode } from '../../../constants/exit';
-import { getOperation, prepareOperation } from '../../../utils/api-command';
+import { getOperation, idempotencyKeyFlag, prepareOperation } from '../../../utils/api-command';
 import { getOperationConfirmation } from '../../../utils/api-confirmation';
 import { confirmAction } from '../../../utils/confirm';
 import { pollJob } from '../../../utils/poll';
@@ -32,6 +32,15 @@ export default class GeoScansStart extends NotraCommand {
         `Run only this answer engine ID, from \`${CLI} geo engines\`. Repeat for several. Omit to run every tracked engine.`,
       multiple: true,
     }),
+    'one-shot': Flags.boolean({
+      description: 'Run once even while brand tracking is paused, without turning it on, moving the schedule or retrying.',
+    }),
+    'include-sequences': Flags.boolean({
+      description: 'Run multi-step sequences too, which is the default. --no-include-sequences skips them for this scan.',
+      allowNo: true,
+      exclusive: ['prompt'],
+    }),
+    'idempotency-key': idempotencyKeyFlag,
     wait: Flags.boolean({ description: 'Wait for the scan to finish before returning.' }),
     'poll-interval': Flags.integer({
       description: 'Polling interval in seconds when --wait is set.',
@@ -60,11 +69,20 @@ export default class GeoScansStart extends NotraCommand {
     if (!confirmed) {
       this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
     }
-    const created = await this.authenticatedApi().request(
-      'POST',
-      prepareOperation(operation, { projectId: args.projectId, promptId: flags.prompt }, {}).path,
-      engines?.length ? { body: { engines } } : {},
+    const body = {
+      ...(engines?.length ? { engines } : {}),
+      ...(flags['one-shot'] === undefined ? {} : { oneShot: flags['one-shot'] }),
+      ...(flags['include-sequences'] === undefined ? {} : { includeSequences: flags['include-sequences'] }),
+    };
+    const { path: startPath, headers } = prepareOperation(
+      operation,
+      { projectId: args.projectId, promptId: flags.prompt },
+      { 'idempotency-key': flags['idempotency-key'] },
     );
+    const created = await this.authenticatedApi().request('POST', startPath, {
+      headers,
+      ...(Object.keys(body).length > 0 ? { body } : {}),
+    });
     if (!flags.wait) {
       this.printJson(created);
       return;

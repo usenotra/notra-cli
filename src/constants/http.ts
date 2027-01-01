@@ -18,3 +18,7 @@ export const STREAM_TAIL_INDEX_HEADER = 'x-eve-stream-tail-index';
 
 // GEO exports in CSV or NDJSON return the next page's cursor here instead of in the body.
 export const GEO_EXPORT_NEXT_CURSOR_HEADER = 'Notra-Next-Cursor';
+
+// Lets the API replay the first result of a write instead of running it again.
+export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+export const IDEMPOTENCY_KEY_FLAG = 'idempotency-key';
