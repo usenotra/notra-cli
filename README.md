@@ -216,8 +216,8 @@ GEO commands cover projects and settings, prompts, sequences, personas,
 competitors and brand-name collisions, scans, visibility, sentiment, content
 gaps, briefs and claims, agent readiness, and AI, MCP and website analytics.
 Rescan a single prompt with `notra geo scans start <projectId> --prompt <promptId>`.
-`--one-shot` skips conversations in a full scan, and `--no-include-sequences`
-leaves them out of this scan only.
+`--one-shot` runs a scan once while brand tracking is paused, without turning it
+on, and `--no-include-sequences` leaves multi-step conversations out of this scan.
 Rank citation and outreach targets with `notra geo shelf scores <projectId>`,
 or use `notra geo visibility competitor-share <projectId> --summary` for
 each leading brand's share of all mentions. Run `notra geo --help` to browse
