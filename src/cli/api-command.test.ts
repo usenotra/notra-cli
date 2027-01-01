@@ -145,6 +145,19 @@ describe('curated API commands end to end', () => {
     }
   }
 
+  test('built help uses the current runner in usage, flags and examples', async () => {
+    const child = Bun.spawn(['node', 'dist/run.js', 'geo', 'scans', 'start', '-h'], {
+      cwd: root, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+      env: { ...process.env, npm_command: 'exec', npm_config_user_agent: 'npm/11' },
+    });
+    const result = await readCliProcess(child);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain('Usage: npx notra geo scans start');
+    expect(result.stdout).toContain('`npx notra geo engines`');
+    expect(result.stdout).toContain('npx notra geo scans start project_1');
+    expect(result.stdout).not.toContain('<%=');
+  });
+
   test('generated help shows body overrides, scheduling and stream options', async () => {
     for (const [command, flag] of [
       ['skills update', '--new-name'],

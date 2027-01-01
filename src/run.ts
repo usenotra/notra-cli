@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import * as nodeModule from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Command, Errors } from './cli/core';
 import { VERSION } from './constants/version';
 import { isCommandTopic, resolveCommand } from './utils/command-resolution';
+import { commandHelp } from './utils/command-help';
 import { CLI } from './utils/cli-command';
 import { editDistance } from './utils/edit-distance';
 
@@ -49,16 +50,18 @@ if (!resolved) {
   process.exit(2);
 }
 
-const module = await import(pathToFileURL(resolved.file).href) as { default: typeof Command };
-const CommandClass = module.default;
+const loadCommand = async (): Promise<typeof Command> => (await import(pathToFileURL(resolved.file).href)).default;
 if (helpIndex !== -1) {
-  printCommandHelp(resolved.name, CommandClass);
+  const help = extension() === '.ts'
+    ? commandHelp(resolved.name, await loadCommand())
+    : JSON.parse(await readFile(join(root, 'help.json'), 'utf8'))[resolved.name];
+  console.log(help.replaceAll('<%= config.bin %>', CLI));
   process.exit(0);
 }
 
 const commandIndices = new Set(resolved.commandIndices);
 const commandArgv = argv.filter((_, index) => !commandIndices.has(index));
-const command = Reflect.construct(CommandClass, [commandArgv]) as Command;
+const command = Reflect.construct(await loadCommand(), [commandArgv]) as Command;
 try {
   await command.init();
   await command.run();
@@ -128,38 +131,6 @@ async function suggestCommand(attempted: string): Promise<string | undefined> {
   return best && best.distance <= Math.max(2, Math.floor(attempted.length / 3))
     ? best.command
     : undefined;
-}
-
-function printCommandHelp(name: string, command: typeof Command): void {
-  const args = Object.entries(command.args ?? {});
-  const baseFlags = (Object.getPrototypeOf(command) as typeof Command).baseFlags ?? {};
-  const flags = { ...baseFlags, ...(command.flags ?? {}) };
-  const usageArgs = args.map(([arg, definition]) => definition.required ? `<${arg}>` : `[${arg}]`).join(' ');
-  console.log(`Usage: ${CLI} ${name}${usageArgs ? ` ${usageArgs}` : ''} [flags]\n`);
-  if (command.description) console.log(`${command.description}\n`);
-  if (args.length > 0) {
-    console.log('Arguments:');
-    for (const [arg, definition] of args) console.log(`  ${arg.padEnd(20)} ${definition.description ?? ''}`);
-    console.log();
-  }
-  if (Object.keys(flags).length > 0) {
-    console.log('Flags:');
-    for (const [flag, definition] of Object.entries(flags)) {
-      if (definition.hidden) continue;
-      const short = definition.char ? `-${definition.char}, ` : '    ';
-      const value = definition.kind === 'boolean' ? '' : ` ${definition.helpValue ?? '<value>'}`;
-      console.log(`${`  ${short}--${flag}${value}`.padEnd(31)} ${definition.description ?? ''}`);
-    }
-  }
-  if (command.examples?.length) {
-    console.log('\nExamples:');
-    for (const example of command.examples) {
-      const rendered = example
-        .replaceAll('<%= config.bin %>', CLI)
-        .replaceAll('<%= command.id %>', name);
-      console.log(`  ${rendered}`);
-    }
-  }
 }
 
 async function commandFiles(directory: string): Promise<string[]> {
