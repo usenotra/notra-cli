@@ -168,7 +168,8 @@ Settings > Account to stop refreshes across devices and workspaces.
 
 ```bash
 notra posts list
-notra posts generate --content-type changelog --brand-identity-id <id> --wait
+notra posts generate --content-type changelog --brand-identity-id <id> --project-id <project> --wait
+notra posts list --project-id <project> --status draft
 notra geo visibility overview <projectId> --days 30
 notra api operations --tag GEO
 ```

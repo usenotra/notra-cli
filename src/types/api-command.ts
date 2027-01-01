@@ -11,6 +11,7 @@ export type OperationRequestSchema = {
 
 export type ApiCommandOptions = {
   description?: string;
+  examples?: readonly string[];
   defaults?: Record<string, QueryValue>;
   public?: boolean;
   // Skip the selected-workspace header, e.g. so a stale selection cannot block discovery.

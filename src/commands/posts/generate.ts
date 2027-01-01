@@ -12,7 +12,13 @@ import {
 import { isRecord } from '../../utils/records';
 
 export default createApiCommand('createPostGeneration', {
-  description: 'Queue an asynchronous post-generation job. --wait follows it until it is done.',
+  description: 'Write a blog post, changelog, LinkedIn post, X post or image from connected GitHub or Linear activity. Uses AI credits. A brief guides the writer but cannot replace a source. For a topic without activity see geo briefs create, or use posts create for your own text. Find --project-id with geo projects list. Without a unique match, the draft lands in No project.',
+  examples: [
+    '<%= config.bin %> posts generate --content-type blog_post --brief "What shipped" --project-id PROJECT_ID --wait',
+    `<%= config.bin %> posts generate --content-type blog_post --linear-integration LINEAR_ID --data-points '{"includeLinearData":true}' --wait`,
+    '<%= config.bin %> posts generate --content-type changelog --lookback-window last_14_days',
+    '<%= config.bin %> posts status JOB_ID --watch',
+  ],
   bodySchema: createPostGenerationRequestSchema,
   flags: {
     'github-integration': Flags.string({ description: 'GitHub integration ID. Repeatable. Replaces other GitHub selectors.', multiple: true }),
