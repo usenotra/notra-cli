@@ -48,7 +48,9 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
     for (const [name, schema] of Object.entries(spec.schema.body.properties ?? {})) {
       const flag = bodyFlagName(spec, name);
       flags[flag] = schemaFlag(schema, name);
-      if (spec.schema.body.required?.includes(name)) flags[flag]!.description += ' Required unless set in --body-file.';
+      if (spec.schema.body.required?.includes(name)) {
+        flags[flag]!.description = sentences(flags[flag]!.description, 'Required unless set in --body-file.');
+      }
       if (['content', 'markdown', 'message'].includes(name)) {
         flags[`${flag}-file`] = Flags.string({ description: `Read ${name} from a UTF-8 file, or "-" for stdin.`, exclusive: [flag] });
         flags[flag]!.exclusive = [`${flag}-file`];
@@ -73,9 +75,9 @@ export function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDef
   if (type === 'boolean') return Flags.boolean({ description, allowNo: true });
   if (type === 'integer') return Flags.integer({ description, min: schema.minimum, max: schema.maximum });
   if (type === 'array' && isRecord(schema.items) && schema.items.type === 'string') {
-    return Flags.string({ description: `${description} Repeatable.`, multiple: true });
+    return Flags.string({ description: sentences(description, 'Repeatable.'), multiple: true });
   }
-  return Flags.string({ description: type === 'object' || type === 'array' ? `${description} Pass JSON.` : description });
+  return Flags.string({ description: type === 'object' || type === 'array' ? sentences(description, 'Pass JSON.') : description });
 }
 
 // The API's own description, or the field name in words: projectId is "Project ID."
@@ -88,11 +90,15 @@ function describe(input: JSONSchema._JSONSchema | undefined, name: string): stri
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 }
 
+function sentences(first = '', second: string): string {
+  return `${first}${/[.!?]$/.test(first) ? '' : '.'} ${second}`;
+}
+
 // Lists the accepted values in help unless the description already names them.
 function withChoices(description: string, schema: JSONSchema.JSONSchema): string {
   const values = (schema.enum ?? schema.anyOf?.find((entry) => entry.enum)?.enum ?? []).filter((value) => value !== null);
   if (values.length < 2 || values.every((value) => description.includes(String(value)))) return description;
-  return `${description}${/[.!?]$/.test(description) ? '' : '.'} One of: ${values.join(', ')}.`;
+  return sentences(description, `One of: ${values.join(', ')}.`);
 }
 
 export function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
