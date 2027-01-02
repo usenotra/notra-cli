@@ -27,7 +27,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 writeFileSync(process.env.RUNTIME_RECORD, JSON.stringify({ args: process.argv.slice(2), pid: process.pid }));
 if (process.env.RUNTIME_EXIT) process.exit(Number(process.env.RUNTIME_EXIT));
-const worker = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+const worker = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'ignore', process.env.WORKER_STDERR ?? 'ignore'], detached: process.env.WORKER_DETACHED === '1' });
 writeFileSync(process.env.WORKER_RECORD, String(worker.pid));
 if (process.env.WORKER_EXIT) process.exit(Number(process.env.WORKER_EXIT));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
@@ -114,6 +114,25 @@ test('Node passes a failed build or validation exit code through without extra o
     expect(await stderr).toBe('');
   }
 });
+
+test.skipIf(process.platform === 'win32')('Node reports a crashed build or validation as JSON, also when a descendant is left', async () => {
+  for (const command of ['build', 'validate']) {
+    const child = startDev(join(root, `${command}-crash`), { WORKER_EXIT: '7', WORKER_STDERR: 'inherit' }, ['--json'], ['sites', command]);
+    const stdout = new Response(child.stdout).text();
+    expect(await child.exited).toBe(7);
+    expect(JSON.parse(await stdout).error).toBe('The Notra Sites renderer exited with code 7.');
+  }
+});
+
+test('Node finishes a JSON report while a descendant it cannot stop holds stderr', async () => {
+  const record = join(root, 'escaped');
+  const child = startDev(record, { WORKER_EXIT: '7', WORKER_STDERR: 'inherit', WORKER_DETACHED: '1' }, ['--json'], ['sites', 'build']);
+  const stdout = new Response(child.stdout).text();
+  const code = await Promise.race([child.exited, Bun.sleep(10_000).then(() => 'still running')]);
+  process.kill(Number(await readFile(`${record}-worker`, 'utf8')), 'SIGKILL');
+  expect(code).toBe(7);
+  expect(JSON.parse(await stdout).error).toBe('The Notra Sites renderer exited with code 7.');
+}, 15_000);
 
 test('Node preserves unsuccessful runtime exit codes', async () => {
   const child = startDev(join(root, 'failure'), { RUNTIME_EXIT: '7' });

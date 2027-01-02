@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import ora, { type Ora } from 'ora';
 import { TERMINAL_GENERATION_STATUSES } from '../constants/generation';
 import type { PollOptions } from '../types/poll';
+import { canShowSpinner } from './spinner';
 
 class PollTimeoutError extends Error {
   constructor(message: string) {
@@ -13,7 +14,7 @@ class PollTimeoutError extends Error {
 export async function pollJob<T>(opts: PollOptions<T>): Promise<T> {
   const interval = opts.intervalMs ?? 2000;
   const timeout = opts.timeoutMs ?? 5 * 60 * 1000;
-  const useSpinner = opts.spinner ?? Boolean(process.stdout.isTTY);
+  const useSpinner = (opts.spinner ?? Boolean(process.stdout.isTTY)) && canShowSpinner();
   const start = Date.now();
   const deadline = start + timeout;
   const timeoutError = () => {

@@ -1,8 +1,9 @@
 import { Flags } from '@oclif/core';
 import { NotraCommand } from '../base-command';
 import { ExitCode } from '../constants/exit';
+import { IDEMPOTENCY_KEY_FLAG } from '../constants/http';
 import { nonEmptyBody, operationBodySchema } from '../schemas/api-command';
-import { getOperation, operationArgs, prepareOperation } from '../utils/api-command';
+import { getOperation, idempotencyKeyFlag, operationArgs, prepareOperation } from '../utils/api-command';
 import { getOperationConfirmation } from '../utils/api-confirmation';
 import { CLI } from '../utils/cli-command';
 import { confirmAction } from '../utils/confirm';
@@ -24,13 +25,14 @@ export function workflowSaveCommand(id: 'createAutopilotWorkflow' | 'updateAutop
     static override flags = {
       'body-file': Flags.string({ required: true, description: 'Workflow definition JSON file, or "-" for stdin.' }),
       'project-id': Flags.string({ description: `Project ID from \`${CLI} geo projects list\`. Required with several Autopilots.` }),
+      ...(editing ? {} : { [IDEMPOTENCY_KEY_FLAG]: idempotencyKeyFlag }),
       timeout: Flags.integer({ default: 30, min: 1, description: 'Request timeout in seconds.' }),
       yes: Flags.boolean({ char: 'y', description: 'Confirm saving the workflow switched off.' }),
     };
 
     public async run(): Promise<void> {
       const { args, flags } = await this.parse(WorkflowSave);
-      const { path, query } = prepareOperation(spec, args, flags);
+      const { path, query, headers } = prepareOperation(spec, args, flags);
       const input = await readJsonFromFileOrStdin(flags['body-file'], 'Expected a JSON workflow definition.');
       const label = 'Invalid workflow definition';
       const changes = parseApiRequest(editing ? nonEmptyBody(definition.partial()) : definition, input, label);
@@ -39,7 +41,7 @@ export function workflowSaveCommand(id: 'createAutopilotWorkflow' | 'updateAutop
         this.error('Confirmation required. Re-run with --yes.', { exit: ExitCode.Usage });
       }
       const client = this.authenticatedApi();
-      const options = { query, timeoutMs: flags.timeout * 1000 };
+      const options = { query, headers, timeoutMs: flags.timeout * 1000 };
       let body = changes;
       if (editing) {
         const saved = await client.request('GET', path, options);

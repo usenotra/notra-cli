@@ -2,6 +2,7 @@ import { Args } from '@oclif/core';
 import { NotraCommand } from '../../base-command';
 import { CONFIG_KEYS } from '../../constants/config';
 import { setConfigValue } from '../../lib/config';
+import { assertBaseUrl } from '../../utils/base-url';
 import { withAuthLock } from '../../utils/auth-lock';
 
 export default class ConfigSet extends NotraCommand {
@@ -25,6 +26,7 @@ export default class ConfigSet extends NotraCommand {
 
   public async run(): Promise<void> {
     const { args } = await this.parse(ConfigSet);
+    if (args.key === 'base-url') assertBaseUrl(args.value, 'base-url');
     await withAuthLock(() => setConfigValue(args.key, args.value));
     if (this.emitJson()) {
       this.printJson({ status: 'set', key: args.key });

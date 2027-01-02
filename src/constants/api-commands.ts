@@ -13,6 +13,9 @@ export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   runGeoPersona: 'Run this GEO persona now? It uses AI credits.',
   runSchedule: 'Run this schedule now? Generation uses AI credits, and auto-publish schedules publish the result.',
   startAutopilotRun: 'Run Autopilot now? It uses AI credits and can open pull requests under your current approval settings.',
+  setupAutopilot: 'Set up Autopilot for this project? Unless you turn them off, scheduled runs start on their own and can use AI credits.',
+  approveAutopilotItem: 'Approve this item? Depending on its action, that merges, publishes, opens a pull request, writes with AI credits or emails a real person.',
+  declineAutopilotItem: 'Decline this item? That drops the idea or closes its pull request or pitch, and a reason that states a preference becomes a standing rule.',
   stopAutopilotRun: 'Stop this Autopilot run? Changes it already made will remain.',
   updateAutopilotSettings: 'Change Autopilot settings? Automatic approvals can publish without review. Slack "me" sends a welcome DM. Resetting setup pauses Autopilot.',
   createAutopilotWorkflow: 'Save this workflow switched off for dashboard review?',
@@ -46,4 +49,19 @@ export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   deleteAlert: 'Delete this alert? It stops sending and cannot be restored.',
   deleteGeoProduct: 'Delete this product? Its prompts stay tracked.',
   resetGeoPromptTranslation: "Drop your edited translation? Scans go back to Notra's translation.",
+  rotateGeoIngestToken: 'Rotate the tracking token? Every existing token of this organization stops working.',
+  deletePostCollections: 'Delete these collections and every post in them? They cannot be restored.',
+  restorePostVersion: 'Restore this version? It replaces the current text of the post.',
+  sendSiteNewsletterEmail: 'Send this newsletter? It emails every subscriber of the Site.',
+  createInvitation: 'Send this invitation? It emails the person and gives them access to the workspace.',
+  resendInvitation: 'Send this invitation again? It emails the person.',
+  updateMember: "Change this member's role or projects?",
+};
+
+export const AUTOPILOT_APPROVAL_CONFIRMATIONS: Readonly<Record<string, string>> = {
+  merge: 'Merge this pull request? That publishes it on the live site.',
+  write: 'Write this idea now? It uses AI credits.',
+  publish: 'Publish this draft?',
+  open_pull_request: 'Open a pull request from this draft?',
+  send: "Send this pitch? It emails a real person from your connected mailbox on the recipient's next weekday morning.",
 };

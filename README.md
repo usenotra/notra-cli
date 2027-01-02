@@ -181,6 +181,16 @@ Most commands are generated from the bundled OpenAPI catalog: each body or
 query field is a flag named after it (`brandIdentityId` becomes
 `--brand-identity-id`), and `--body-file` takes the whole JSON body.
 
+Commands that create or start something take `--idempotency-key`. Run the same
+command again with the same key within 24 hours, for example after a timeout,
+and you get the first answer instead of a second post or scan. Create the key
+once and keep it for the retry:
+
+```bash
+key=$(uuidgen)
+notra geo scans start <projectId> --yes --idempotency-key "$key"
+```
+
 #### Renamed flags
 
 These old flag names still work for one more release and print a warning on
@@ -208,6 +218,8 @@ GEO commands cover projects and settings, prompts, sequences, personas,
 competitors and brand-name collisions, scans, visibility, sentiment, content
 gaps, briefs and claims, agent readiness, and AI, MCP and website analytics.
 Rescan a single prompt with `notra geo scans start <projectId> --prompt <promptId>`.
+`--one-shot` runs a scan once while brand tracking is paused, without turning it
+on, and `--no-include-sequences` leaves multi-step conversations out of this scan.
 Rank citation and outreach targets with `notra geo shelf scores <projectId>`,
 or use `notra geo visibility competitor-share <projectId> --summary` for
 each leading brand's share of all mentions. Run `notra geo --help` to browse
@@ -220,7 +232,7 @@ complete settings document. The API does not support atomic partial updates.
 
 | Command group | Available workflows |
 |---|---|
-| `posts` | Manage posts and credited authors, generate from activity or a single pull request, open a draft pull request, read agent reach, and manage publishing schedules |
+| `posts` | Manage posts and credited authors, generate from activity or a single pull request, open a draft pull request, read agent reach, and manage publishing schedules. `posts summaries` lists posts without their text, `posts authors` the people you can credit |
 | `sites` | Inspect and deploy remote sites, manage authors and sections, change settings, publish design changes to production, or publish a saved post through a pull request |
 | `sites branding get`, `sites branding update` | Read live, base and draft branding, and stage logos, favicons, the logo link, colors, fonts and the theme. `update` needs the `--revision` from `get`; an empty value clears a field |
 | `sites upload-image` | Stage a Site image from `--file`, `--url` or `--base64` (`--kind logo`, `favicon`, `background` or `share`, up to 3 MB) and print its path. Read the branding again before using it |
@@ -244,6 +256,8 @@ complete settings document. The API does not support atomic partial updates.
 | `agents` | List durable sessions, create, send messages or input responses, stream events |
 | `members list`, `members invitations` | Read members, their roles and project access, and pending invitations. Inviting, role changes and removals stay in the dashboard |
 | `alerts` | List GEO and feedback alerts, check `destinations` (Slack channel, members who can get emails), create, replace (`--no-enabled` pauses) or delete them. Writes need a member who sees every project |
+| `credits` | Show the workspace's AI credit balance |
+| `notifications show`, `notifications update` | Read or change which emails you get for a workspace. `update` needs `--expected-workspace-id`, so it can't change the wrong one |
 | `whoami`, `workspaces list`, `workspaces use` | Inspect the current workspace, discover accepted or pending memberships, pick the workspace for an account API key |
 
 Workspace discovery does not switch an OAuth session or an organization API
@@ -292,6 +306,21 @@ Use `autopilot findings list` and `autopilot findings get <findingId>` to
 review findings. To merge a finding's pull request, pass the reviewed
 commit as `--head-sha <sha>` and confirm with `--yes`. If the branch moved,
 review the new commit before retrying.
+
+```bash
+notra autopilot setup --project-id project_123 --yes
+notra autopilot approvals list
+notra autopilot approvals approve <itemId> --action write --yes
+notra autopilot approvals decline <itemId> --action merge --reason "Wrong angle" --yes
+notra autopilot findings list --ready true
+notra autopilot findings claim <findingId> --agent "Claude Code"
+notra autopilot findings shipped <findingId> --url https://acme.com/blog/post
+```
+
+`approvals list` shows what waits for a yes, and each item's `action` is what
+`--action` takes. Merging also needs `--head-sha`, the commit you reviewed.
+Claim a ready finding before you work on it, so nobody else
+picks it up; `findings release` gives it back.
 
 Status and settings need `autopilot.read` and accept organization API keys.
 Changing settings and viewing Slack or publishing choices require a workspace
@@ -481,6 +510,8 @@ notra geo sentiment get <projectId> --days 30
 notra geo sentiment analysis <projectId> --days 30
 notra geo sentiment evidence <projectId> --cursor <cursor>
 notra geo shelf list <projectId> --offset 0 --limit 20
+notra geo visibility fan-outs <projectId>
+notra geo visibility prompt-fan-outs <projectId> <promptId>
 ```
 
 `geo whats-next` lists everything waiting on a person in the project, ranked
@@ -545,7 +576,17 @@ notra events list --types geo.scan.completed --limit 50
 notra events types
 ```
 
-These are read-only. `geo shelf list` and `geo shelf scores` read cited shelf
+These are read-only. To act on them, queue a keyword cluster's next step for
+Autopilot, refresh the clusters, or track a page on Shelf Space yourself:
+
+```bash
+notra geo keywords refresh <projectId>
+notra geo keywords queue <projectId> <clusterId>
+notra geo shelf add <projectId> --url https://www.g2.com/categories/seo
+notra geo shelf update <projectId> <entryId> --status in_progress --priority high
+```
+
+`geo shelf list` and `geo shelf scores` read cited shelf
 sources; `geo shelf pages`, `next` and `page` read Shelf Space pages with their
 next steps. `events list` returns the events webhooks deliver, oldest first;
 pass `nextCursor` back as `--cursor`.
@@ -692,7 +733,7 @@ notra config set organization-id acme
 |---|---|
 | 0 | Success |
 | 1 | Generic failure |
-| 2 | Usage error (bad flag, missing required) |
+| 2 | Usage error (bad flag, missing required, unreadable input file) |
 | 3 | Auth failure (no key, 401, 403) |
 | 4 | Rate-limited (429) |
 | 5 | Not found (404, missing resource) |

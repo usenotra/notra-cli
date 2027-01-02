@@ -8,6 +8,7 @@ import { parseApiRequest } from './parse-api-request';
 import { readJsonFromFileOrStdin, readTextFromFileOrStdin } from './files';
 import { ExitCode } from '../constants/exit';
 import { isRecord } from './records';
+import { IDEMPOTENCY_KEY_FLAG, IDEMPOTENCY_KEY_HEADER } from '../constants/http';
 
 export function getOperation(id: string): OperationWithSchema {
   const operation = OPENAPI_OPERATIONS.find((candidate) => candidate.id === id);
@@ -20,9 +21,12 @@ export function apiFlagName(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
 
-export function operationArgs({ operation }: OperationWithSchema): Record<string, ArgDefinition> {
-  return Object.fromEntries(operation.parameters.filter((parameter) => parameter.in === 'path')
-    .map((parameter) => [parameter.name, { required: true, description: parameter.name }]));
+export function operationArgs(spec: OperationWithSchema): Record<string, ArgDefinition> {
+  return Object.fromEntries(spec.operation.parameters.filter((parameter) => parameter.in === 'path')
+    .map((parameter) => [parameter.name, {
+      required: true,
+      description: describe(spec.schema.parameters[parameter.name], parameter.name),
+    }]));
 }
 
 export function operationFlags(spec: OperationWithSchema): Record<string, FlagDefinition> {
@@ -30,6 +34,9 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
     timeout: Flags.integer({ min: 1, default: 30, description: 'Request timeout in seconds.' }),
     yes: Flags.boolean({ char: 'y', description: 'Confirm destructive or billable actions.' }),
   };
+  // Every POST takes the Idempotency-Key header, except feedback routes, which
+  // have the key in the body. PUT, PATCH and DELETE are safe to repeat as is.
+  if (takesIdempotencyKey(spec)) flags[IDEMPOTENCY_KEY_FLAG] = idempotencyKeyFlag;
   for (const parameter of spec.operation.parameters) {
     if (parameter.in === 'path') continue;
     const flag = schemaFlag(spec.schema.parameters[parameter.name] ?? {}, parameter.name);
@@ -41,7 +48,9 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
     for (const [name, schema] of Object.entries(spec.schema.body.properties ?? {})) {
       const flag = bodyFlagName(spec, name);
       flags[flag] = schemaFlag(schema, name);
-      if (spec.schema.body.required?.includes(name)) flags[flag]!.description += ' Required unless set in --body-file.';
+      if (spec.schema.body.required?.includes(name)) {
+        flags[flag]!.description = sentences(flags[flag]!.description, 'Required unless set in --body-file.');
+      }
       if (['content', 'markdown', 'message'].includes(name)) {
         flags[`${flag}-file`] = Flags.string({ description: `Read ${name} from a UTF-8 file, or "-" for stdin.`, exclusive: [flag] });
         flags[flag]!.exclusive = [`${flag}-file`];
@@ -52,21 +61,44 @@ export function operationFlags(spec: OperationWithSchema): Record<string, FlagDe
 }
 
 function bodyFlagName(spec: OperationWithSchema, name: string): string {
+  // `--version` prints the CLI version in every command, so it can't be a field.
+  if (name === 'version') return 'item-version';
   // Updating a skill can rename it; its current name is already a positional argument.
   return spec.operation.parameters.some((parameter) => parameter.in === 'path' && parameter.name === name)
     ? `new-${apiFlagName(name)}` : apiFlagName(name);
 }
 
-function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition {
+export function schemaFlag(input: JSONSchema._JSONSchema, name: string): FlagDefinition {
   const schema = typeof input === 'boolean' ? {} : input;
   const type = schemaType(schema);
-  const description = schema.description ?? schema.anyOf?.find((entry) => entry.description)?.description ?? name;
+  const description = withChoices(describe(schema, name), schema);
   if (type === 'boolean') return Flags.boolean({ description, allowNo: true });
   if (type === 'integer') return Flags.integer({ description, min: schema.minimum, max: schema.maximum });
   if (type === 'array' && isRecord(schema.items) && schema.items.type === 'string') {
-    return Flags.string({ description: `${description} Repeatable.`, multiple: true });
+    return Flags.string({ description: sentences(description, 'Repeatable.'), multiple: true });
   }
-  return Flags.string({ description: type === 'object' || type === 'array' ? `${description} Pass JSON.` : description });
+  return Flags.string({ description: type === 'object' || type === 'array' ? sentences(description, 'Pass JSON.') : description });
+}
+
+// The API's own description, or the field name in words: projectId is "Project ID."
+function describe(input: JSONSchema._JSONSchema | undefined, name: string): string {
+  const schema = typeof input === 'object' ? input : {};
+  const written = schema.description ?? schema.anyOf?.find((entry) => entry.description)?.description;
+  if (written) return written;
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+    .replace(/\b(id|url|api|zdr)(s?)\b/g, (_, term: string, plural: string) => term.toUpperCase() + plural);
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+}
+
+function sentences(first = '', second: string): string {
+  return `${first}${/[.!?]$/.test(first) ? '' : '.'} ${second}`;
+}
+
+// Lists the accepted values in help unless the description already names them.
+function withChoices(description: string, schema: JSONSchema.JSONSchema): string {
+  const values = (schema.enum ?? schema.anyOf?.find((entry) => entry.enum)?.enum ?? []).filter((value) => value !== null);
+  if (values.length < 2 || values.every((value) => description.includes(String(value)))) return description;
+  return sentences(description, `One of: ${values.join(', ')}.`);
 }
 
 export function schemaType(schema: JSONSchema.JSONSchema): string | undefined {
@@ -112,7 +144,24 @@ export function prepareOperation(
     else if (parameter.in === 'header') headers[parameter.name] = String(validated);
     else query[parameter.name] = validated as PreparedOperation['query'][string];
   }
+  const idempotencyKey = flags[IDEMPOTENCY_KEY_FLAG];
+  if (idempotencyKey !== undefined && takesIdempotencyKey(spec)) {
+    headers[IDEMPOTENCY_KEY_HEADER] = parseIdempotencyKey(String(idempotencyKey));
+  }
   return { path, query, headers, body };
+}
+
+export const idempotencyKeyFlag = Flags.string({
+  description: 'Unique key for this request, such as a UUID. Repeat it with the same arguments to retry within 24 hours without doing it twice.',
+});
+
+function takesIdempotencyKey({ operation, schema }: OperationWithSchema): boolean {
+  return operation.method === 'POST' && schema.body?.properties?.idempotencyKey === undefined;
+}
+
+function parseIdempotencyKey(value: string): string {
+  if (/^[!-~]{1,255}$/.test(value)) return value;
+  throw new Errors.CLIError('--idempotency-key must be 1 to 255 visible ASCII characters without spaces.', { exit: ExitCode.Usage });
 }
 
 export async function readOperationBody(

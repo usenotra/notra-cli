@@ -1,8 +1,9 @@
-import { Command, Flags } from '../../cli/core';
+import { Flags } from '../../cli/core';
+import { LocalCommand } from '../../cli/local-command';
 import { resolveSiteSource } from '../../utils/site-source';
-import { assertSitesNode, mountArgs, runSitesRuntime } from '../../utils/sites-runtime';
+import { assertSitesNode, mountArgs, runSitesReport } from '../../utils/sites-runtime';
 
-export default class SitesValidate extends Command {
+export default class SitesValidate extends LocalCommand {
   static override description = 'Check a local Notra Sites folder: blog.json, MDX, snippets, and links. No login required.';
   static override examples = [
     '<%= config.bin %> <%= command.id %>',
@@ -28,12 +29,10 @@ export default class SitesValidate extends Command {
     const { flags } = await this.parse(SitesValidate);
     assertSitesNode('sites validate');
     const source = await resolveSiteSource(flags.source);
-    const { code } = await runSitesRuntime([
+    process.exitCode = await runSitesReport([
       'validate', '--source', source,
       ...mountArgs(flags.mount),
       ...(flags.origin === undefined ? [] : ['--origin', flags.origin]),
-      ...(flags.json ? ['--json'] : []),
-    ]);
-    process.exitCode = code ?? 1;
+    ], flags.json === true);
   }
 }

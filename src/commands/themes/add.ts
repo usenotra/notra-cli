@@ -1,6 +1,7 @@
 import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
-import { Args, Command, Errors, Flags } from '../../cli/core';
+import { Args, Errors, Flags } from '../../cli/core';
+import { LocalCommand } from '../../cli/local-command';
 import { ExitCode } from '../../constants/exit';
 import { DEFAULT_THEME_REGISTRY } from '../../constants/themes';
 import type { ThemeInstallPlan } from '../../types/themes';
@@ -10,7 +11,7 @@ import { resolveSiteSource } from '../../utils/site-source';
 import { fetchThemeIndex, fetchThemeItem, planThemeInstall, writeThemeInstall } from '../../utils/themes';
 import { CLI } from '../../utils/cli-command';
 
-export default class ThemesAdd extends Command {
+export default class ThemesAdd extends LocalCommand {
   static override description = 'Add a theme from a themes registry to a local Notra Sites folder and select it in blog.json. No login required.';
   static override examples = [
     '<%= config.bin %> <%= command.id %>',
