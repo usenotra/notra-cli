@@ -47,25 +47,26 @@ const hasActions = copy || menu.length > 0;
         >
           {menu.map((item, index) => (
             <>
-              {index > 0 && menu[index - 1]?.kind !== item.kind && <div class="my-1 h-px bg-border" />}
+              {index > 0 && menu[index - 1]?.kind !== item.kind && <div class="page-actions-menu-separator my-1 h-px bg-border" />}
               <a
                 href={item.href}
                 target={item.external ? "_blank" : undefined}
                 rel={item.external ? "noopener noreferrer" : undefined}
-                class="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-foreground transition-colors duration-150 hover:bg-muted"
+                data-page-action={item.action}
+                class="page-actions-menu-item flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm text-foreground transition-colors duration-150 hover:bg-muted"
               >
                 {item.logo ? (
-                  <span class="flex size-5 shrink-0 items-center justify-center [&>svg]:size-4" set:html={item.logo} />
+                  <span class="page-actions-menu-icon flex size-5 shrink-0 items-center justify-center [&>svg]:size-4" set:html={item.logo} />
                 ) : (
-                  <span class="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+                  <span class="page-actions-menu-icon flex size-5 shrink-0 items-center justify-center text-muted-foreground">
                     <LinkIcon icon={item.icon} size={16} />
                   </span>
                 )}
                 <span class="flex min-w-0 flex-col">
-                  <span>{item.label}</span>
-                  {item.description && <span class="text-xs leading-snug text-muted-foreground">{item.description}</span>}
+                  <span class="page-actions-menu-label">{item.label}</span>
+                  {item.description && <span class="page-actions-menu-description text-xs leading-snug text-muted-foreground">{item.description}</span>}
                 </span>
-                {item.external && <Icon name="arrow-up-right" size={13} class="ml-auto shrink-0 text-muted-foreground" />}
+                {item.external && <Icon name="arrow-up-right" size={13} class="page-actions-menu-external ml-auto shrink-0 text-muted-foreground" />}
               </a>
             </>
           ))}

@@ -19,6 +19,7 @@ export interface ContextualActions {
 }
 
 export interface ContextualMenuItem {
+  action: string;
   kind: "view" | "assistant" | "custom";
   label: string;
   description?: string;

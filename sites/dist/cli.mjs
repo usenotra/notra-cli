@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 var TEXT_SOURCE_FILE = /\.(?:mdx?|jsx?|json|txt|css|svg)$/i;
 var MDX_FILE = /\.mdx$/i;
 var SCRIPT_FILE = /\.jsx?$/i;
+var SKIPPED_SCRIPT_MAX_WARNINGS = 50;
 var MARKDOWN_CACHE_MAX_FILES = 512;
 var MARKDOWN_CACHE_MAX_CHARS = 16384;
 var MARKDOWN_CACHE_MAX_RESULTS = 128;
@@ -21,6 +22,7 @@ var COLLAPSED_WARNING_CODES = new Set([
   "frontmatter_unknown_key"
 ]);
 var COLLAPSED_WARNING_EXAMPLES = 3;
+var REDIRECT_LOOP_EXAMPLES = 5;
 var ANY_SCHEME_AUTHOR_LINK_FIELDS = [
   "url",
   "x",
@@ -79,6 +81,7 @@ function collapseRepeatedWarnings(diagnostics) {
 }
 
 // ../../packages/sites-core/src/constants/entries.ts
+var SITE_ENTRY_ID_PATTERN = String.raw`sent\_%`;
 var SITE_ENTRY_FILE = /^(blog|changelog)\/(.+)\.(mdx?)$/;
 var SITE_ENTRY_SLUG = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
 var SITE_ENTRY_INDEX_SUFFIX = "/index";
@@ -233,6 +236,9 @@ var SITE_AUTHOR_PAGE_LAYOUTS = ["inline", "stacked"];
 var SITE_AREAS = ["blog", "changelog"];
 var SITE_CONFIG_FILENAME = "blog.json";
 var SITE_ASSETS_DIR = "_notra/assets";
+var SITE_IMAGE_COPIES_DIR = `${SITE_ASSETS_DIR}/images`;
+var SITE_IMAGE_COPY_PATH = new RegExp(`/${SITE_IMAGE_COPIES_DIR}/([a-z0-9-]+-[0-9a-f]{10}-\\d+\\.webp)$`);
+var SITE_IMAGE_CACHE_DIR = "image-cache";
 var SITE_PREVIEW_HOST_SEPARATOR = "--";
 var SITE_SLUG_MIN_LENGTH = 3;
 var SITE_SLUG_MAX_LENGTH = 40;
@@ -421,6 +427,11 @@ var SITE_IGNORE_FILENAME = ".notraignore";
 var SITE_IGNORE_MAX_BYTES = 512 * 1024;
 var SITE_GIT_ATTRIBUTES_MAX_BYTES = 64 * 1024;
 var SITE_SOURCE_ALLOWED_EXTENSIONS = new Set(SITE_SOURCE_EXTENSIONS);
+var SITE_ARD_SOURCE_DIRECTORY = "public/.well-known";
+var SITE_ARD_SOURCE_PATHS = new Set([
+  `${SITE_ARD_SOURCE_DIRECTORY}/ard.json`,
+  `${SITE_ARD_SOURCE_DIRECTORY}/ai-catalog.json`
+]);
 var SITE_SOURCE_SAFE_SEGMENT = /^[A-Za-z0-9._@()+ -]+$/;
 var SITE_SOURCE_BYTE_ORDER_MARK = "\uFEFF";
 
@@ -430,6 +441,16 @@ var SITE_LINK_HREF = /^(?:\/(?!\/)|https?:\/\/|mailto:)/;
 var SITE_REDIRECT_PLACEHOLDER = /^:[A-Za-z_]\w*$/;
 var SITE_REDIRECT_PLACEHOLDER_IN_TEXT = /:([A-Za-z_]\w*)/;
 var SITE_REDIRECT_DESTINATION_ORIGIN = /^[a-z][a-z\d+.-]*:(?:\/\/[^/?#]*)?/i;
+var SITE_BY_MODE_SETTINGS = new Set([
+  "logo",
+  "favicon",
+  "background.image",
+  "banner.color"
+]);
+var SITE_REDIRECT_MAX_HOPS = 20;
+var SITE_REDIRECT_RELATIVE_ORIGIN = "https://site.invalid";
+var SITE_REDIRECT_ANY_VALUE = "";
+var SITE_REDIRECT_SAMPLE_SEGMENT = "example";
 var SITE_ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var SITE_META_TAG_NAME = /^[a-z][a-z0-9:_.-]*$/i;
 var SITE_AUTHOR_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -1392,6 +1413,7 @@ var imageByModeSchema = z4.object({
   light: sitePathSchema,
   dark: sitePathSchema
 });
+var logoHrefSchema = z4.string().trim().regex(SITE_LINK_HREF);
 var fontWeightSchema = z4.number().int().min(100).max(900);
 var fontFormatSchema = z4.enum(["woff", "woff2"]);
 var fontFileSchema = z4.strictObject({
@@ -1489,8 +1511,11 @@ var siteConfigSchema = z4.object({
   sections: siteSectionsSchema.optional(),
   logo: z4.union([
     sitePathSchema,
-    imageByModeSchema.extend({
-      href: z4.string().trim().regex(SITE_LINK_HREF).optional()
+    imageByModeSchema.extend({ href: logoHrefSchema.optional() }),
+    z4.object({
+      light: z4.never().optional(),
+      dark: z4.never().optional(),
+      href: logoHrefSchema
     })
   ]).optional(),
   favicon: z4.union([sitePathSchema, imageByModeSchema]).optional(),
@@ -1601,8 +1626,7 @@ function isCustomScriptPath(path) {
   if (!/\.js$/i.test(path)) {
     return false;
   }
-  const root = path.split("/")[0] ?? "";
-  return path === SITE_CUSTOM_SCRIPT_FILENAME || root === SITE_CUSTOM_SCRIPTS_DIR || !SITE_SOURCE_ROOTS.has(root);
+  return path === SITE_CUSTOM_SCRIPT_FILENAME || path.startsWith(`${SITE_CUSTOM_SCRIPTS_DIR}/`);
 }
 function sortCustomScriptPaths(paths) {
   return [...paths].filter(isCustomScriptPath).sort((a, b) => {
@@ -1662,14 +1686,22 @@ function isSiteStylesheet(path) {
   return path.toLowerCase().endsWith(".css");
 }
 function isSiteSourcePath(path) {
-  return path === SITE_IGNORE_FILENAME || isSiteContentPath(path) || isSiteStylesheet(path) || SITE_THEME_MANIFEST_PATH.test(path) || isCustomScriptPath(path);
+  return path === SITE_IGNORE_FILENAME || isSiteContentPath(path) || isSiteStylesheet(path) || SITE_THEME_MANIFEST_PATH.test(path);
+}
+function isTraversedSourcePath(path) {
+  return path.split("/").every((segment) => segment !== "" && !segment.startsWith(".") && segment !== "node_modules" && SITE_SOURCE_SAFE_SEGMENT.test(segment));
+}
+function isSkippedScriptPath(path) {
+  return /\.js$/i.test(path) && !isSiteContentPath(path) && isTraversedSourcePath(path);
 }
 function isCollectedSiteSourcePath(path) {
-  const segments = path.split("/");
-  if (segments.some((segment) => !segment || segment.startsWith(".") || segment === "node_modules" || !SITE_SOURCE_SAFE_SEGMENT.test(segment))) {
+  if (SITE_ARD_SOURCE_PATHS.has(path)) {
+    return true;
+  }
+  if (!isTraversedSourcePath(path)) {
     return false;
   }
-  const name = segments.at(-1) ?? "";
+  const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");
   return dot >= 0 && SITE_SOURCE_ALLOWED_EXTENSIONS.has(name.slice(dot).toLowerCase()) && isSiteSourcePath(path);
 }
@@ -1738,25 +1770,58 @@ var SLOT_PAGES = {
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 // ../../packages/sites-compiler/src/utils/closest-name.ts
-function editDistance(a, b) {
-  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1;i <= a.length; i += 1) {
-    let previous = row[0] ?? 0;
+function editDistance(a, b, limit = Infinity) {
+  if (Math.abs(a.length - b.length) > limit) {
+    return limit + 1;
+  }
+  let start = 0;
+  while (start < a.length && a[start] === b[start]) {
+    start += 1;
+  }
+  const width = b.length - start;
+  const height = a.length - start;
+  if (!width || !height) {
+    return width + height;
+  }
+  const row = [];
+  for (let j = 0;j <= Math.min(width, limit); j += 1) {
+    row.push(j);
+  }
+  for (let i = 1;i <= height; i += 1) {
+    const first = Math.max(1, i - limit);
+    const last = Math.min(width, i + limit);
+    let previous = row[first - 1] ?? Infinity;
+    let left = first === 1 ? i : Infinity;
     row[0] = i;
-    for (let j = 1;j <= b.length; j += 1) {
-      const current = row[j] ?? 0;
-      row[j] = Math.min(current + 1, (row[j - 1] ?? 0) + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+    let minimum = left;
+    for (let j = first;j <= last; j += 1) {
+      const current = row[j] ?? Infinity;
+      left = Math.min(current + 1, left + 1, previous + (a[start + i - 1] === b[start + j - 1] ? 0 : 1));
+      minimum = Math.min(minimum, left);
+      row[j] = left;
       previous = current;
     }
+    if (minimum > limit) {
+      return minimum;
+    }
   }
-  return row[b.length] ?? 0;
+  return row[width] ?? Infinity;
 }
 function closestName(name, candidates) {
-  const best = candidates.map((candidate) => ({
-    candidate,
-    score: editDistance(name.toLowerCase(), candidate.toLowerCase())
-  })).sort((a, b) => a.score - b.score)[0];
-  return best && best.score <= 2 ? best.candidate : undefined;
+  const target = name.toLowerCase();
+  let best;
+  let limit = 2;
+  for (const candidate of candidates) {
+    const score = editDistance(target, candidate.toLowerCase(), limit);
+    if (score === 0) {
+      return candidate;
+    }
+    if (score <= limit) {
+      best = candidate;
+      limit = score - 1;
+    }
+  }
+  return best;
 }
 
 // ../../packages/sites-compiler/src/constants/errors.ts
@@ -3069,6 +3134,250 @@ function analyzeMdxFile(path, source, context) {
   };
 }
 
+// ../../packages/sites-core/src/constants/request-paths.ts
+var LLMS_LINKS = [
+  { file: "llms.txt", rel: "llms-txt" },
+  { file: "llms-full.txt", rel: "llms-full-txt" }
+];
+
+// ../../packages/sites-core/src/utils/request-paths.ts
+function normalizeRequestPath(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\x00") || decoded.includes("\\")) {
+    return null;
+  }
+  const segments = [];
+  for (const segment of decoded.split("/")) {
+    if (segment === "" || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      return null;
+    }
+    segments.push(segment);
+  }
+  const normalized = `/${segments.join("/")}`;
+  return decoded.endsWith("/") && normalized !== "/" ? `${normalized}/` : normalized;
+}
+function resolveFile(files, path) {
+  const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
+  const candidates = path.endsWith("/") ? [`${trimmed}/index.html`] : [path, `${path}/index.html`, `${path}.html`];
+  if (path === "/") {
+    candidates.unshift("/index.html");
+  }
+  for (const candidate of candidates) {
+    const file = files.get(candidate);
+    if (file) {
+      return file;
+    }
+  }
+  return null;
+}
+function resolveMarkdownFile(files, path) {
+  if (!path.endsWith(".md")) {
+    return null;
+  }
+  return files.get(path) ?? files.get(`${path.slice(0, -3)}/index.md`) ?? null;
+}
+function wellKnownLlmsTxtTarget(files, path) {
+  const resource = LLMS_LINKS.find(({ file }) => path.endsWith(`/.well-known/${file}`));
+  if (!resource) {
+    return null;
+  }
+  const target = `${path.slice(0, -`/.well-known/${resource.file}`.length)}/${resource.file}`;
+  return files.has(target) ? target : null;
+}
+
+// ../../packages/sites-core/src/utils/redirects.ts
+var compiled = new WeakMap;
+function siteRedirectRules(redirects) {
+  return redirects.map((rule) => ({
+    source: rule.source,
+    destination: rule.destination,
+    status: rule.permanent ? 308 : 307
+  }));
+}
+function withoutTrailingSlash(path) {
+  return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+}
+function headerSafeLocation(location) {
+  return location.replace(/[^\u0021-\u007E]/gu, encodeURIComponent);
+}
+function sameHostLocation(location) {
+  return location.replace(/^[/\\]{2,}/u, "/");
+}
+function matchRedirect(redirects, path, ...origins) {
+  if (redirects.length === 0) {
+    return null;
+  }
+  const rules = compiledRedirects(redirects);
+  const bare = withoutTrailingSlash(path);
+  const rule = findRule(rules, bare);
+  if (!rule) {
+    return null;
+  }
+  const match = { location: locationFor(rule, bare), status: rule.status };
+  const trail = followRedirects(rules, bare, rule, origins);
+  if (trail.ends || !trail.rules.includes(rule, 1)) {
+    return match;
+  }
+  return [...new Set(trail.rules)].some((used) => isDestinationOf(used, bare, origins)) ? null : { ...match, loops: true };
+}
+function redirectLoops(redirects, ...origins) {
+  const rules = compiledRedirects(redirects);
+  const steps = new Map;
+  return rules.ordered.flatMap((rule) => {
+    const path = [
+      ...rule.segments.map((segment) => segment ?? SITE_REDIRECT_SAMPLE_SEGMENT),
+      ...rule.prefix ? [SITE_REDIRECT_SAMPLE_SEGMENT] : []
+    ].join("/");
+    const trail = followRedirects(rules, path, rule, origins, steps);
+    const again = trail.rules.indexOf(rule, 1);
+    return trail.ends || again === -1 ? [] : [{ index: rule.index, paths: trail.paths.slice(0, again + 1) }];
+  });
+}
+function followRedirects(rules, path, first, origins, steps = new Map) {
+  const trail = { rules: [], paths: [path], ends: false };
+  const used = new Set;
+  const seen = new Set;
+  let current = path;
+  let step = stepWith(first, path, origins);
+  let repeats = 0;
+  while (true) {
+    trail.rules.push(step.rule);
+    repeats += used.has(step.rule) ? 1 : 0;
+    if (seen.has(current) || repeats === SITE_REDIRECT_MAX_HOPS) {
+      return trail;
+    }
+    used.add(step.rule);
+    seen.add(current);
+    const { next } = step;
+    if (next === null) {
+      return { ...trail, ends: true };
+    }
+    let following = steps.get(next);
+    if (!following) {
+      const rule = findRule(rules, next);
+      if (!rule) {
+        return { ...trail, ends: true };
+      }
+      following = stepWith(rule, next, origins);
+      steps.set(next, following);
+    }
+    trail.paths.push(next);
+    current = next;
+    step = following;
+  }
+}
+function stepWith(rule, path, origins) {
+  return { rule, next: pathOnSite(locationFor(rule, path), origins) };
+}
+function pathOnSite(location, origins) {
+  const [base = SITE_REDIRECT_RELATIVE_ORIGIN, ...others] = origins;
+  if (!URL.canParse(location, base)) {
+    return null;
+  }
+  const url = new URL(location, base);
+  const path = [base, ...others].some((origin) => url.origin === new URL(origin).origin) ? normalizeRequestPath(url.pathname) : null;
+  return path === null ? null : withoutTrailingSlash(path);
+}
+function isDestinationOf(rule, path, origins) {
+  const destination = pathOnSite(locationFor(rule, rule.segments.map(() => SITE_REDIRECT_ANY_VALUE).join("/")), origins);
+  if (destination === null) {
+    return false;
+  }
+  const expected = destination === "/" ? [""] : destination.split("/");
+  const segments = path === "/" ? [""] : path.split("/");
+  return (rule.carriesRest ? segments.length >= expected.length : segments.length === expected.length) && expected.every((part, index) => segmentFits(part, segments[index] ?? ""));
+}
+function segmentFits(expected, segment) {
+  const literals = expected.split(SITE_REDIRECT_ANY_VALUE);
+  const [start = ""] = literals;
+  const end = literals.at(-1) ?? "";
+  return literals.length === 1 ? segment === expected : segment.length > start.length + end.length && segment.startsWith(start) && segment.endsWith(end);
+}
+function compiledRedirects(redirects) {
+  const cached = compiled.get(redirects);
+  if (cached) {
+    return cached;
+  }
+  const ordered = redirects.map(compileRedirect);
+  const exact = new Map;
+  const patterns = [];
+  for (const rule of ordered) {
+    if (rule.prefix || rule.segments.includes(null)) {
+      patterns.push(rule);
+      continue;
+    }
+    const source = rule.segments.join("/");
+    if (!exact.has(source)) {
+      exact.set(source, rule);
+    }
+  }
+  const rules = { ordered, exact, patterns };
+  compiled.set(redirects, rules);
+  return rules;
+}
+function compileRedirect(rule, index) {
+  const prefix = rule.source.endsWith("/*");
+  const source = prefix ? rule.source.slice(0, -2) : withoutTrailingSlash(rule.source);
+  const carriesRest = prefix && rule.destination.endsWith("/*");
+  const placeholders = new Map;
+  const segments = source.split("/").map((segment, index) => {
+    if (!SITE_REDIRECT_PLACEHOLDER.test(segment)) {
+      return segment;
+    }
+    const name = segment.slice(1);
+    if (!placeholders.has(name)) {
+      placeholders.set(name, index);
+    }
+    return null;
+  });
+  const destination = redirectDestinationParts(carriesRest ? rule.destination.slice(0, -2) : rule.destination).map((part, index) => index % 2 === 1 ? placeholders.get(part) ?? `:${part}` : part);
+  return {
+    index,
+    segments,
+    prefix,
+    destination,
+    carriesRest,
+    status: rule.status
+  };
+}
+function findRule(rules, bare) {
+  const exact = rules.exact.get(bare);
+  let path;
+  for (const rule of rules.patterns) {
+    if (exact && rule.index > exact.index) {
+      break;
+    }
+    path ??= bare.split("/");
+    if (matchesSource(rule, path)) {
+      return rule;
+    }
+  }
+  return exact;
+}
+function locationFor(rule, bare) {
+  return headerSafeLocation(sameHostLocation(destinationFor(rule, bare.split("/"))));
+}
+function matchesSource(rule, path) {
+  const { segments } = rule;
+  if (rule.prefix ? path.length < segments.length : path.length !== segments.length) {
+    return false;
+  }
+  return segments.every((segment, index) => segment === null ? path[index] !== "" : segment === path[index]);
+}
+function destinationFor(rule, path) {
+  const location = rule.destination.map((part) => typeof part === "number" ? encodeURIComponent(path[part] ?? "") : part).join("");
+  const rest = rule.carriesRest ? path.slice(rule.segments.length) : [];
+  return rest.length > 0 ? `${location}/${rest.map(encodeURIComponent).join("/")}` : location;
+}
+
 // ../../packages/sites-core/src/utils/web-links.ts
 function isWebLink(value) {
   const protocol = URL.parse(value)?.protocol;
@@ -3187,6 +3496,15 @@ function redirectPatternWarnings(config) {
     message: `redirects.${index}.${issue.path}: ${issue.message}`
   })));
 }
+function redirectLoopWarnings(config, publicOrigin) {
+  const origins = publicOrigin ? [publicOrigin] : [];
+  return redirectLoops(siteRedirectRules(config.redirects), ...origins).map(({ index, paths }) => ({
+    severity: "warning",
+    file: SITE_CONFIG_FILENAME,
+    code: "redirect_loop",
+    message: `redirects.${index}: "${config.redirects[index]?.source}" leads back to itself (${paths.slice(0, REDIRECT_LOOP_EXAMPLES).join(" → ")} → …). Pages that exist at these addresses stay online instead of redirecting. Change the source or destination so the new address doesn't match again, or remove the rule.`
+  }));
+}
 function authorLinkSchemeWarnings(config) {
   return Object.entries(config.authors).flatMap(([id, author]) => ANY_SCHEME_AUTHOR_LINK_FIELDS.flatMap((field) => {
     const value = author[field];
@@ -3251,68 +3569,6 @@ function importCycleDiagnostics(paths, importsOf) {
     }
   }
   return diagnostics;
-}
-
-// ../../packages/sites-compiler/src/utils/language-code.ts
-function isLanguageCode(code) {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "language", fallback: "none" }).of(code) !== undefined;
-  } catch {
-    return false;
-  }
-}
-
-// ../../packages/sites-compiler/src/utils/link-pages.ts
-var CONTENT_IMPORT = /\.mdx?$/i;
-function chromePages(path, entryPages) {
-  if (SITE_CHROME_FILES.includes(path)) {
-    return CHROME_AREAS.map((area) => ({ area }));
-  }
-  const name = path.startsWith(`${SITE_SLOTS_DIR}/`) ? path.slice(SITE_SLOTS_DIR.length + 1).replace(/\.mdx$/, "") : "";
-  const slot = Object.hasOwn(SLOT_PAGES, name) ? SLOT_PAGES[name] : undefined;
-  if (slot === undefined) {
-    return null;
-  }
-  if (slot === "every") {
-    return CHROME_AREAS.map((area) => ({ area }));
-  }
-  if (slot.on === "authors") {
-    return [{ area: slot.area, under: AUTHOR_PAGES_PATH }];
-  }
-  return slot.on === "index" ? [{ area: slot.area }] : [...entryPages.get(slot.area) ?? []];
-}
-function sharedFilePages(paths, entries, imports) {
-  const entryPages = new Map;
-  for (const page of entries.values()) {
-    entryPages.set(page.area, [...entryPages.get(page.area) ?? [], page]);
-  }
-  const shared = new Map;
-  const roots = [...entries].map(([path, page]) => [
-    path,
-    [page]
-  ]);
-  for (const path of paths) {
-    const pages = chromePages(path, entryPages);
-    if (pages) {
-      shared.set(path, [...pages]);
-      roots.push([path, pages]);
-    }
-  }
-  for (const [root, pages] of roots) {
-    const seen = new Set([root]);
-    const pending = [...imports(root)];
-    for (let path = pending.pop();path !== undefined; path = pending.pop()) {
-      if (seen.has(path) || !CONTENT_IMPORT.test(path)) {
-        continue;
-      }
-      seen.add(path);
-      const known = shared.get(path) ?? [];
-      known.push(...pages);
-      shared.set(path, known);
-      pending.push(...imports(path));
-    }
-  }
-  return shared;
 }
 
 // ../../packages/sites-compiler/src/utils/markdown-analysis.ts
@@ -3432,6 +3688,134 @@ function sharedRelativeImageDiagnostic(file, url, location, files) {
     code: "image_relative",
     message: `Image ${written} is relative to ${file}, and ${beside} doesn't exist. ${fix}`
   };
+}
+
+// ../../packages/sites-compiler/src/utils/imported-posts.ts
+var originalKey = ({ area, slug }) => `${area}:${slug}`;
+function pageProblem(path, entry, source, input) {
+  if (!SITE_ENTRY_SLUG.test(entry.slug)) {
+    return `the URL "${entry.slug}" comes from the file name and may only use lowercase letters, digits and dashes.`;
+  }
+  const [folder = ""] = entry.slug.split("/");
+  if (input.languages.has(folder) || RESERVED_ENTRY_SLUGS.some(({ pattern, areas }) => pattern.test(entry.slug) && (!areas || areas.includes(entry.area)))) {
+    return `Notra builds other pages at the URL "${entry.slug}".`;
+  }
+  const analysis = entry.format === "md" ? markdownAnalysis(path, source, input.markdownCacheScope) : input.analyses.get(path);
+  const error = [
+    ...entry.language ? [] : parseEntryFrontmatter(path, entry.area, source).diagnostics,
+    ...analysis?.diagnostics ?? []
+  ].find((diagnostic) => diagnostic.severity === "error");
+  if (error) {
+    return error.message;
+  }
+  const image = analysis?.links.find(isEntryRelativeImage);
+  return image ? `its image ${image.url.trim()} is relative to the file, and pages only show images from public/.` : null;
+}
+function importedSnippets(input) {
+  const snippets = new Set;
+  const diagnostics = [];
+  const originals = new Set;
+  const imported = [];
+  for (const path of input.sources.keys()) {
+    const entry = parseSiteEntryFile(path);
+    if (entry && input.importedPaths.has(path)) {
+      imported.push([path, entry]);
+    } else if (entry && !entry.language) {
+      originals.add(originalKey(entry));
+    }
+  }
+  imported.sort(([, a], [, b]) => Number(Boolean(a.language)) - Number(Boolean(b.language)));
+  for (const [path, entry] of imported) {
+    const source = input.sources.get(path) ?? null;
+    if (source === null) {
+      if (!entry.language) {
+        originals.add(originalKey(entry));
+      }
+      continue;
+    }
+    const fields = readFrontmatterFields(source);
+    const yamlError = frontmatterYamlError(path, source);
+    const isPage = entry.language ? input.languages.has(entry.language) && originals.has(originalKey(entry)) && typeof fields?.title === "string" && fields.title.trim() !== "" : fields?.title !== undefined && fields.date !== undefined && !originals.has(originalKey(entry));
+    const problem = yamlError?.message ?? (isPage ? pageProblem(path, entry, source, input) : null);
+    if (isPage && !problem) {
+      if (!entry.language) {
+        originals.add(originalKey(entry));
+      }
+      continue;
+    }
+    snippets.add(path);
+    if (problem) {
+      diagnostics.push({
+        severity: "warning",
+        file: path,
+        code: "post_imported",
+        message: `This post isn't published. Another file imports it, so it's only used as a snippet there, because it can't be a page: ${problem} Fix that to publish it, or move it to snippets/ if it isn't a post.`
+      });
+    }
+  }
+  return { snippets, diagnostics };
+}
+
+// ../../packages/sites-compiler/src/utils/language-code.ts
+function isLanguageCode(code) {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language", fallback: "none" }).of(code) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+// ../../packages/sites-compiler/src/utils/link-pages.ts
+var CONTENT_IMPORT = /\.mdx?$/i;
+function chromePages(path, entryPages) {
+  if (SITE_CHROME_FILES.includes(path)) {
+    return CHROME_AREAS.map((area) => ({ area }));
+  }
+  const name = path.startsWith(`${SITE_SLOTS_DIR}/`) ? path.slice(SITE_SLOTS_DIR.length + 1).replace(/\.mdx$/, "") : "";
+  const slot = Object.hasOwn(SLOT_PAGES, name) ? SLOT_PAGES[name] : undefined;
+  if (slot === undefined) {
+    return null;
+  }
+  if (slot === "every") {
+    return CHROME_AREAS.map((area) => ({ area }));
+  }
+  if (slot.on === "authors") {
+    return [{ area: slot.area, under: AUTHOR_PAGES_PATH }];
+  }
+  return slot.on === "index" ? [{ area: slot.area }] : [...entryPages.get(slot.area) ?? []];
+}
+function sharedFilePages(paths, entries, imports) {
+  const entryPages = new Map;
+  for (const page of entries.values()) {
+    entryPages.set(page.area, [...entryPages.get(page.area) ?? [], page]);
+  }
+  const shared = new Map;
+  const roots = [...entries].map(([path, page]) => [
+    path,
+    [page]
+  ]);
+  for (const path of paths) {
+    const pages = chromePages(path, entryPages);
+    if (pages) {
+      shared.set(path, [...pages]);
+      roots.push([path, pages]);
+    }
+  }
+  for (const [root, pages] of roots) {
+    const seen = new Set([root]);
+    const pending = [...imports(root)];
+    for (let path = pending.pop();path !== undefined; path = pending.pop()) {
+      if (seen.has(path) || !CONTENT_IMPORT.test(path)) {
+        continue;
+      }
+      seen.add(path);
+      const known = shared.get(path) ?? [];
+      known.push(...pages);
+      shared.set(path, known);
+      pending.push(...imports(path));
+    }
+  }
+  return shared;
 }
 
 // ../../packages/sites-core/src/schemas/site-themes.ts
@@ -3850,7 +4234,7 @@ function substituteSettingVariables(config) {
 function configError(code, message) {
   return { severity: "error", file: SITE_CONFIG_FILENAME, code, message };
 }
-function parseSiteConfig(raw, files) {
+function parseSiteConfig(raw, files, publicOrigin) {
   if (raw === undefined || raw === null) {
     return {
       config: null,
@@ -3890,6 +4274,7 @@ function parseSiteConfig(raw, files) {
   }
   diagnostics.push(...unknownIconWarnings(parsed.data, raw));
   diagnostics.push(...redirectPatternWarnings(parsed.data));
+  diagnostics.push(...redirectLoopWarnings(parsed.data, publicOrigin));
   diagnostics.push(...authorLinkSchemeWarnings(parsed.data));
   const settings = substituteSettingVariables(parsed.data);
   diagnostics.push(...settings.diagnostics);
@@ -3941,6 +4326,24 @@ function validateCustomScript(path, source) {
     ];
   }
 }
+function skippedScriptWarnings(paths) {
+  const warnings = paths.slice(0, SKIPPED_SCRIPT_MAX_WARNINGS).map((path) => ({
+    severity: "warning",
+    file: path,
+    code: "script_skipped",
+    message: `Not published: only script.js and scripts/ run on your site. Move it to scripts/ if it should run, or list it in ${SITE_IGNORE_FILENAME} to hide this warning.`
+  }));
+  const rest = paths.length - warnings.length;
+  if (rest > 0) {
+    warnings.push({
+      severity: "warning",
+      file: null,
+      code: "script_skipped",
+      message: `${rest} more .js file${rest === 1 ? " isn't" : "s aren't"} published, for the same reason.`
+    });
+  }
+  return warnings;
+}
 function validateSite(input) {
   const ignoreContent = input.files.get(SITE_IGNORE_FILENAME);
   if (ignoreContent === null || ignoreContent !== undefined && new TextEncoder().encode(ignoreContent).length > SITE_IGNORE_MAX_BYTES) {
@@ -3963,6 +4366,10 @@ function validateSite(input) {
     };
   }
   const files = filterSiteFiles(input.files);
+  const skippedScripts = [...files.keys()].filter(isSkippedScriptPath).sort();
+  for (const path of skippedScripts) {
+    files.delete(path);
+  }
   const outputs = new Map;
   for (const [path, content] of files) {
     if (content !== null && BYTE_ORDER_MARK_FILE.test(path) && !path.startsWith("public/") && !isCustomScriptPath(path)) {
@@ -3975,12 +4382,13 @@ function validateSite(input) {
   }
   const paths = new Set([...files.keys()].filter((path) => !isCustomScriptPath(path)));
   const usesDefaultConfig = !files.has(SITE_CONFIG_FILENAME) && input.defaultConfig !== undefined;
-  const { config, theme, diagnostics } = parseSiteConfig(usesDefaultConfig ? JSON.stringify(input.defaultConfig) : files.get(SITE_CONFIG_FILENAME), files);
+  const { config, theme, diagnostics } = parseSiteConfig(usesDefaultConfig ? JSON.stringify(input.defaultConfig) : files.get(SITE_CONFIG_FILENAME), files, input.publicOrigin);
   if (usesDefaultConfig && config) {
     outputs.set(SITE_CONFIG_FILENAME, JSON.stringify(config));
   }
   const { sources, diagnostics: variableDiagnostics } = config ? applyVariables(files, config.variables) : { sources: new Map(files), diagnostics: [] };
   diagnostics.push(...variableDiagnostics);
+  diagnostics.push(...skippedScriptWarnings(skippedScripts));
   for (const path of files.keys()) {
     diagnostics.push(...validateSlotFile(path));
   }
@@ -4013,8 +4421,17 @@ function validateSite(input) {
     analyze(path, parseSiteEntryFile(path) !== null);
   }
   const importedPaths = new Set([...analyses.values()].flatMap((analysis) => analysis.imports));
+  const siteLanguage = (config?.language ?? "en").toLowerCase();
+  const { snippets, diagnostics: importedPostWarnings } = importedSnippets({
+    sources,
+    importedPaths,
+    analyses,
+    languages: new Set((config?.translations ?? []).map((language) => language.toLowerCase()).filter((language) => language !== siteLanguage)),
+    markdownCacheScope: input.markdownCacheScope
+  });
+  diagnostics.push(...importedPostWarnings);
   for (const path of mdxPaths) {
-    if (importedPaths.has(path) && parseSiteEntryFile(path) !== null) {
+    if (snippets.has(path)) {
       analyze(path, false);
     }
   }
@@ -4043,7 +4460,6 @@ function validateSite(input) {
     language.toLowerCase(),
     language
   ]));
-  const siteLanguage = (config?.language ?? "en").toLowerCase();
   if (translationLanguages.has(siteLanguage)) {
     diagnostics.push({
       severity: "error",
@@ -4086,7 +4502,7 @@ function validateSite(input) {
   };
   for (const [path, content] of files) {
     const candidate = parseSiteEntryFile(path);
-    if (!candidate || importedPaths.has(path)) {
+    if (!candidate || snippets.has(path)) {
       continue;
     }
     if (content === null) {
@@ -4333,6 +4749,9 @@ function validateSite(input) {
     translations.push({ ...entry, language, segment });
   }
   for (const [path, pages] of sharedFilePages(files.keys(), entryPages, (path) => analyses.get(path)?.imports ?? [])) {
+    if (entryPages.get(path)?.draft === false) {
+      continue;
+    }
     const source = sources.get(path) ?? "";
     const fileLinks = analyses.get(path)?.links ?? (path.endsWith(".md") ? contentLinks(fromMarkdown4(blankFrontmatter(source).text)) : []);
     for (const link of fileLinks) {
@@ -4382,143 +4801,11 @@ function validateSite(input) {
   };
 }
 
-// ../../packages/sites-core/src/utils/redirects.ts
-var compiled = new WeakMap;
-function siteRedirectRules(redirects) {
-  return redirects.map((rule) => ({
-    source: rule.source,
-    destination: rule.destination,
-    status: rule.permanent ? 308 : 307
-  }));
-}
-function withoutTrailingSlash(path) {
-  return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
-}
-function headerSafeLocation(location) {
-  return location.replace(/[^\u0021-\u007E]/gu, encodeURIComponent);
-}
-function sameHostLocation(location) {
-  return location.replace(/^[/\\]{2,}/u, "/");
-}
-function matchRedirect(redirects, path) {
-  const match = findRedirect(compiledRedirects(redirects), withoutTrailingSlash(path));
-  return match && {
-    ...match,
-    location: headerSafeLocation(sameHostLocation(match.location))
-  };
-}
-function compiledRedirects(redirects) {
-  let rules = compiled.get(redirects);
-  if (!rules) {
-    rules = redirects.map(compileRedirect);
-    compiled.set(redirects, rules);
-  }
-  return rules;
-}
-function compileRedirect(rule) {
-  const prefix = rule.source.endsWith("/*");
-  const source = prefix ? rule.source.slice(0, -2) : withoutTrailingSlash(rule.source);
-  const carriesRest = prefix && rule.destination.endsWith("/*");
-  const placeholders = new Map;
-  const segments = source.split("/").map((segment, index) => {
-    if (!SITE_REDIRECT_PLACEHOLDER.test(segment)) {
-      return segment;
-    }
-    const name = segment.slice(1);
-    if (!placeholders.has(name)) {
-      placeholders.set(name, index);
-    }
-    return null;
-  });
-  const destination = redirectDestinationParts(carriesRest ? rule.destination.slice(0, -2) : rule.destination).map((part, index) => index % 2 === 1 ? placeholders.get(part) ?? `:${part}` : part);
-  return { segments, prefix, destination, carriesRest, status: rule.status };
-}
-function findRedirect(rules, bare) {
-  const path = bare.split("/");
-  for (const rule of rules) {
-    if (matchesSource(rule, path)) {
-      return { location: destinationFor(rule, path), status: rule.status };
-    }
-  }
-  return null;
-}
-function matchesSource(rule, path) {
-  const { segments } = rule;
-  if (rule.prefix ? path.length < segments.length : path.length !== segments.length) {
-    return false;
-  }
-  return segments.every((segment, index) => segment === null ? path[index] !== "" : segment === path[index]);
-}
-function destinationFor(rule, path) {
-  const location = rule.destination.map((part) => typeof part === "number" ? encodeURIComponent(path[part] ?? "") : part).join("");
-  const rest = rule.carriesRest ? path.slice(rule.segments.length) : [];
-  return rest.length > 0 ? `${location}/${rest.map(encodeURIComponent).join("/")}` : location;
-}
-
 // compiler/build.ts
 import { spawn } from "node:child_process";
 import { cp as cp3, mkdir as mkdir7, readFile as readFile8, rm as rm4, stat as stat3, writeFile as writeFile5 } from "node:fs/promises";
 import { createRequire as createRequire2 } from "node:module";
 import { dirname as dirname6, join as join12, relative as relative2, resolve as resolve2 } from "node:path";
-
-// ../../packages/sites-core/src/constants/request-paths.ts
-var LLMS_LINKS = [
-  { file: "llms.txt", rel: "llms-txt" },
-  { file: "llms-full.txt", rel: "llms-full-txt" }
-];
-
-// ../../packages/sites-core/src/utils/request-paths.ts
-function normalizeRequestPath(pathname) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-  if (decoded.includes("\x00") || decoded.includes("\\")) {
-    return null;
-  }
-  const segments = [];
-  for (const segment of decoded.split("/")) {
-    if (segment === "" || segment === ".") {
-      continue;
-    }
-    if (segment === "..") {
-      return null;
-    }
-    segments.push(segment);
-  }
-  const normalized = `/${segments.join("/")}`;
-  return decoded.endsWith("/") && normalized !== "/" ? `${normalized}/` : normalized;
-}
-function resolveFile(files, path) {
-  const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
-  const candidates = path.endsWith("/") ? [`${trimmed}/index.html`] : [path, `${path}/index.html`, `${path}.html`];
-  if (path === "/") {
-    candidates.unshift("/index.html");
-  }
-  for (const candidate of candidates) {
-    const file = files.get(candidate);
-    if (file) {
-      return file;
-    }
-  }
-  return null;
-}
-function resolveMarkdownFile(files, path) {
-  if (!path.endsWith(".md")) {
-    return null;
-  }
-  return files.get(path) ?? files.get(`${path.slice(0, -3)}/index.md`) ?? null;
-}
-function wellKnownLlmsTxtTarget(files, path) {
-  const resource = LLMS_LINKS.find(({ file }) => path.endsWith(`/.well-known/${file}`));
-  if (!resource) {
-    return null;
-  }
-  const target = `${path.slice(0, -`/.well-known/${resource.file}`.length)}/${resource.file}`;
-  return files.has(target) ? target : null;
-}
 
 // ../../packages/sites-compiler/src/links.ts
 function isServed(files, mounts, path) {
@@ -6850,7 +7137,6 @@ var CONTENT_IMAGE_RGB_SPACES = new Set([
   "rgb16",
   "scrgb"
 ]);
-var CONTENT_IMAGES_DIR = "_notra/assets/images";
 var CONTENT_IMAGE_SETTINGS_VERSION = "2";
 var CONTENT_IMAGE_ENCODE_TIMEOUT_SECONDS = 30;
 var CONTENT_IMAGE_BUDGET = {
@@ -7018,15 +7304,15 @@ function sourceKey(src, avatar) {
   return avatar ? `avatar:${src}` : src;
 }
 function assetsUrl(src, mounts) {
-  return joinMountPath(mountOf(decodeURI(src), mounts) ?? "/", CONTENT_IMAGES_DIR);
+  return joinMountPath(mountOf(decodeURI(src), mounts) ?? "/", SITE_IMAGE_COPIES_DIR);
 }
-async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, encoded, avatar) {
+async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, encoded, avatar, cacheDir) {
   const data = await readFile2(file);
   const metadata = await sharp(data).metadata();
   const width = metadata.autoOrient?.width ?? metadata.width;
   const height = metadata.autoOrient?.height ?? metadata.pageHeight ?? metadata.height;
   const size = width && height ? { width, height } : null;
-  const none = { variants: null, size, created: 0 };
+  const none = { variants: null, size, created: 0, reused: 0 };
   if (!(width && CONTENT_IMAGE_EXTENSIONS.has(extname(file).toLowerCase())) || (metadata.pages ?? 1) > 1 || isAnimatedPng(data)) {
     return none;
   }
@@ -7034,14 +7320,21 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, enc
   if (widths.length === 0) {
     return none;
   }
-  const hash = createHash("sha256").update(CONTENT_IMAGE_SETTINGS_VERSION).update(data).digest("hex");
   const stem = basename(file, extname(file)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "image";
   const encoding = !avatar && CONTENT_IMAGE_LOSSLESS_FORMATS.has(metadata.format ?? "") ? CONTENT_IMAGE_WEBP.lossless : CONTENT_IMAGE_WEBP.lossy;
   const keepProfile = Boolean(metadata.icc && CONTENT_IMAGE_RGB_SPACES.has(metadata.space ?? ""));
+  const hash = createHash("sha256").update(JSON.stringify([
+    CONTENT_IMAGE_SETTINGS_VERSION,
+    sharp.versions,
+    encoding,
+    keepProfile,
+    avatar
+  ])).update(data).digest("hex");
   const baseUrl = assetsUrl(src, mounts);
   const directory = join4(outDir, `.${baseUrl}`);
   await mkdir2(directory, { recursive: true });
   const candidates = [];
+  const reused = new Set;
   for (const target of widths) {
     if (now() > deadline) {
       if (candidates.length === 0) {
@@ -7053,6 +7346,12 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, enc
     const destination = join4(directory, name);
     const key = `${hash}-${target}`;
     const encode = async () => {
+      const cached = cacheDir ? await readFile2(join4(cacheDir, name)).catch(() => null) : null;
+      if (cached) {
+        await writeFile2(destination, cached);
+        reused.add(name);
+        return destination;
+      }
       const pipeline = sharp(data).timeout({ seconds: CONTENT_IMAGE_ENCODE_TIMEOUT_SECONDS }).autoOrient().resize(avatar ? { width: target, height: target, fit: "cover" } : { width: target, withoutEnlargement: true });
       const output = await (keepProfile ? pipeline.keepIccProfile() : pipeline).webp(encoding).toBuffer();
       if (output.byteLength >= data.byteLength) {
@@ -7091,7 +7390,8 @@ async function makeVariants(sharp, outDir, mounts, src, file, deadline, now, enc
   return {
     variants: [...candidates, { url: src, width }],
     size,
-    created: candidates.length
+    created: candidates.length,
+    reused: reused.size
   };
 }
 async function optimizeContentImages(params) {
@@ -7102,6 +7402,7 @@ async function optimizeContentImages(params) {
     diagnostics: [],
     images: 0,
     variants: 0,
+    reused: 0,
     durationMs: 0
   };
   const tagsByPage = new Map;
@@ -7152,7 +7453,7 @@ async function optimizeContentImages(params) {
         if (!(await stat(file).catch(() => null))?.isFile()) {
           continue;
         }
-        const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now, encoded, avatar);
+        const made = await makeVariants(sharp, params.outDir, params.mounts, src, file, started + budget.maxDurationMs, now, encoded, avatar, params.cacheDir);
         if (made.outOfTime) {
           infos.set(key, { variants: null, size: made.size });
           skippedForBudget += 1;
@@ -7162,6 +7463,7 @@ async function optimizeContentImages(params) {
         if (made.variants) {
           result.images += 1;
           result.variants += made.created;
+          result.reused += made.reused;
         }
       } catch {
         failed.push(src);
@@ -7913,7 +8215,7 @@ async function publicImage(params, path) {
   const bytes = await readFile3(join6(params.workDir, "site", "public", normalized));
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
-async function resolveAuthor(params, authors, ref) {
+async function resolveAuthor(loadAvatar, authors, ref) {
   const id = typeof ref === "string" ? ref : ref.id;
   const configured = id && Object.hasOwn(authors, id) ? authors[id] : undefined;
   const inline = typeof ref === "string" ? undefined : ref;
@@ -7921,15 +8223,16 @@ async function resolveAuthor(params, authors, ref) {
   if (!name) {
     return;
   }
+  const avatar = configured?.avatar ?? inline?.avatar;
   return {
     name,
     title: configured?.title ?? inline?.title,
-    avatar: await publicImage(params, configured?.avatar ?? inline?.avatar)
+    avatar: avatar ? await loadAvatar(avatar) : undefined
   };
 }
-async function resolveAuthors(params, config, value) {
+async function resolveAuthors(loadAvatar, config, value) {
   const refs = value === undefined ? [] : [value].flat();
-  const authors = await Promise.all(refs.map((ref) => resolveAuthor(params, config.authors, ref)));
+  const authors = await Promise.all(refs.map((ref) => resolveAuthor(loadAvatar, config.authors, ref)));
   return authors.filter((author) => author !== undefined);
 }
 async function loadCustomFont(params) {
@@ -8002,6 +8305,15 @@ async function writeOgImages(params) {
       await writeCard(params, card, fonts, urlPath);
       manifest[`${segment}${area}`] = urlPath;
     }));
+    const avatars = new Map;
+    const loadAvatar = (path) => {
+      let image = avatars.get(path);
+      if (!image) {
+        image = publicImage(params, path);
+        avatars.set(path, image);
+      }
+      return image;
+    };
     const entryCards = [
       ...params.entries.map((entry) => ({ entry, segment: "", config })),
       ...(params.translations ?? []).map((entry) => ({
@@ -8026,7 +8338,7 @@ async function writeOgImages(params) {
           date: data.date,
           version: "version" in data ? data.version : undefined,
           tags: localizedTagNames(cardConfig, data.tags),
-          authors: config.thumbnails.layout !== "default" && "author" in data ? await resolveAuthors(params, cardConfig, data.author) : []
+          authors: config.thumbnails.layout !== "default" && "author" in data ? await resolveAuthors(loadAvatar, cardConfig, data.author) : []
         },
         style,
         now
@@ -8053,6 +8365,7 @@ import { lstat, open, opendir } from "node:fs/promises";
 import { join as join7 } from "node:path";
 async function collectSiteSource(siteRoot) {
   const files = [];
+  const skippedScripts = [];
   const diagnostics = [];
   let totalBytes = 0;
   let ignoreContent = null;
@@ -8075,13 +8388,14 @@ async function collectSiteSource(siteRoot) {
         code: "ignore_file_invalid",
         message: `Cannot read ${SITE_IGNORE_FILENAME}: ${error instanceof Error ? error.message : String(error)}`
       });
-      return { files, totalBytes, diagnostics, ignoreContent };
+      return { files, skippedScripts, totalBytes, diagnostics, ignoreContent };
     }
   }
   const isIgnored = createSiteIgnore(ignoreContent ?? "");
   async function inspect(relativePath) {
     const name = relativePath.slice(relativePath.lastIndexOf("/") + 1);
-    if (name.startsWith(".") || name === "node_modules") {
+    const hidden = relativePath.startsWith(`${SITE_ARD_SOURCE_DIRECTORY}/`) ? !SITE_ARD_SOURCE_PATHS.has(relativePath) : name.startsWith(".") && relativePath !== SITE_ARD_SOURCE_DIRECTORY;
+    if (hidden || name === "node_modules") {
       return { kind: "skip" };
     }
     const content = isSiteContentPath(relativePath);
@@ -8117,6 +8431,9 @@ async function collectSiteSource(siteRoot) {
     if (stats.isDirectory()) {
       return { kind: "directory", path: relativePath };
     }
+    if (stats.isFile() && isSkippedScriptPath(relativePath)) {
+      return { kind: "skipped_script", path: relativePath };
+    }
     if (!stats.isFile() || !isCollectedSiteSourcePath(relativePath)) {
       return { kind: "skip" };
     }
@@ -8149,6 +8466,8 @@ async function collectSiteSource(siteRoot) {
         }
       } else if (result.kind === "directory") {
         directories.push(result.path);
+      } else if (result.kind === "skipped_script") {
+        skippedScripts.push(result.path);
       } else if (result.kind === "file") {
         if (files.length >= SITE_BUILD_LIMITS.maxSourceFiles) {
           diagnostics.push({
@@ -8176,7 +8495,7 @@ async function collectSiteSource(siteRoot) {
     }
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
-  return { files, totalBytes, diagnostics, ignoreContent };
+  return { files, skippedScripts, totalBytes, diagnostics, ignoreContent };
 }
 
 // compiler/utils/font-fallbacks.ts
@@ -8750,6 +9069,9 @@ async function readSiteFiles(siteRoot) {
   }
   const texts = await Promise.all(collected.files.map((file) => isTextSourceFile(file.path) ? readFile6(join11(siteRoot, file.path), "utf8") : null));
   const files = new Map(collected.files.map((file, index) => [file.path, texts[index] ?? null]));
+  for (const path of collected.skippedScripts) {
+    files.set(path, null);
+  }
   if (collected.ignoreContent !== null) {
     files.set(SITE_IGNORE_FILENAME, collected.ignoreContent);
   }
@@ -8776,7 +9098,8 @@ async function prepareSite(params) {
   }
   const validation = validateSite({
     files,
-    defaultConfig: params.defaultConfig
+    defaultConfig: params.defaultConfig,
+    publicOrigin: params.publicOrigin
   });
   const publicFiles = collected.files.filter((file) => file.path.startsWith("public/")).map((file) => file.path.slice("public".length));
   if (!(validation.ok && validation.config)) {
@@ -9234,7 +9557,7 @@ function consentDiagnostics(config, customScripts, publicOrigin, hostingDomain) 
     severity: "error",
     file: "blog.json",
     code: "consent_script_missing",
-    message: `integrations.c15t.scripts lists ${path}, but there is no custom script at that path.`
+    message: `integrations.c15t.scripts lists ${path}, but there is no custom script at that path. Only script.js and files in scripts/ are custom scripts.`
   }));
   if (config.integrations.c15t?.crossSubdomain && hostingDomain && parseSiteHost(new URL(publicOrigin).hostname, hostingDomain)?.kind === "alias") {
     diagnostics.push({
@@ -9268,7 +9591,10 @@ function item(page, fields) {
   };
 }
 function entryInventory(params) {
-  const pages = new Map([...params.areas, ...params.translatedAreas].flatMap((area) => area.entries.filter((page) => !matchRedirect(params.redirects, page.path)).map((page) => [page.path, page])));
+  const pages = new Map([...params.areas, ...params.translatedAreas].flatMap((area) => area.entries.filter((page) => {
+    const redirect = matchRedirect(params.redirects, page.path, params.origin);
+    return !redirect || redirect.loops;
+  }).map((page) => [page.path, page])));
   const items = [];
   for (const entry of params.entries) {
     const mount = params.mounts[entry.area];
@@ -9884,7 +10210,8 @@ async function buildInWorkDir(options, workDir) {
   const prepared = await prepareSite({
     siteRoot: options.siteRoot,
     workDir,
-    defaultConfig: options.target.defaultConfig
+    defaultConfig: options.target.defaultConfig,
+    publicOrigin: options.target.assetOrigin ?? options.target.publicOrigin
   });
   const diagnostics = [
     ...prepared.collectDiagnostics,
@@ -10017,7 +10344,6 @@ ${log.trim().split(`
       if (file.endsWith(".html")) {
         const html = rewritePublicAssetUrls(retargetPublicUrls(demoteThemeTitle(scopeChangelogIds(quoteImageAlts(unnestLinks(await readFile8(file, "utf8"))))), mount, assetMount, publicFiles), assetMount, publicFiles);
         pageHtml.set(urlPath, html);
-        await writeFile5(target, html);
       } else if (segment && TRANSLATED_TEXT_ASSET.test(file)) {
         await writeFile5(target, retargetPublicUrls(await readFile8(file, "utf8"), mount, assetMount, publicFiles));
       } else {
@@ -10039,15 +10365,18 @@ area=${area}
   const contentImages = await optimizeContentImages({
     outDir: options.outDir,
     pageHtml,
-    mounts: listMountedAreas(mounts).map(({ mount }) => mount)
+    mounts: listMountedAreas(mounts).map(({ mount }) => mount),
+    cacheDir: join12(workDir, SITE_IMAGE_CACHE_DIR)
   });
   diagnostics.push(...contentImages.diagnostics);
   for (const [urlPath, html] of contentImages.pages) {
     pageHtml.set(urlPath, html);
+  }
+  for (const [urlPath, html] of pageHtml) {
     await writeFile5(join12(options.outDir, urlPath), html);
   }
   if (contentImages.images > 0) {
-    process.stderr.write(`Made ${contentImages.variants} smaller copies of ${contentImages.images} ${contentImages.images === 1 ? "image" : "images"} in ${contentImages.durationMs} ms
+    process.stderr.write(`Made ${contentImages.variants} smaller copies of ${contentImages.images} ${contentImages.images === 1 ? "image" : "images"}${contentImages.reused > 0 ? ` (${contentImages.reused} reused)` : ""} in ${contentImages.durationMs} ms
 `);
   }
   const faviconHosts = [
@@ -10157,6 +10486,7 @@ area=${area}
       mounts,
       language: siteLanguage(config),
       redirects: siteRedirectRules(config.redirects),
+      origin: assetOrigin,
       areas: areaPages,
       translatedAreas: translatedAreaPages
     })
@@ -10674,7 +11004,7 @@ function startDevProxy(port, mounts, areas, waitForReady, siteErrors = () => [],
       return;
     }
     const redirect = matchRedirect(redirects(), pathname);
-    if (redirect) {
+    if (redirect && !redirect.loops) {
       outgoing.writeHead(redirect.status, {
         location: redirect.location,
         "Cache-Control": "no-store"
@@ -11403,7 +11733,8 @@ async function main() {
     const { collected, files } = await readSiteFiles(siteRoot);
     const result = validateSite({
       files,
-      defaultConfig: localDefaultConfig(siteRoot, target)
+      defaultConfig: localDefaultConfig(siteRoot, target),
+      publicOrigin: site.assetOrigin ?? site.publicOrigin
     });
     const diagnostics = [
       ...collected.diagnostics,
@@ -11420,7 +11751,7 @@ async function main() {
         process.stderr.write(`  ${line}
 `);
       }
-      process.stderr.write(ok ? `✔ ${result.entries.length} entries${result.translations.length > 0 ? `, ${result.translations.length} translations` : ""}, ${files.size} files look good
+      process.stderr.write(ok ? `✔ ${result.entries.length} entries${result.translations.length > 0 ? `, ${result.translations.length} translations` : ""}, ${files.size - collected.skippedScripts.length} files look good
 ` : `Validation failed
 `);
     }
