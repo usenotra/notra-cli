@@ -23,6 +23,7 @@ function getStore(): Conf<ConfigSchema> {
     store = new Conf<ConfigSchema>({
       projectName: 'notra-cli',
       schema: CONFIG_SCHEMA,
+      ajvOptions: { validateSchema: false },
       configFileMode: 0o600,
     });
     chmodConfigFile(store.path);

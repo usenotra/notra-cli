@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import * as nodeModule from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Command, Errors } from './cli/core';
 import { VERSION } from './constants/version';
-import { isCommandTopic, resolveCommand } from './utils/command-resolution';
+import { commandCandidates, hasVersionFlag, isCommandTopic, resolveCommand } from './utils/command-resolution';
+import { commandHelp } from './utils/command-help';
 import { CLI } from './utils/cli-command';
 import { editDistance } from './utils/edit-distance';
 
@@ -19,18 +20,17 @@ const root = dirname(fileURLToPath(import.meta.url));
 const commandsRoot = join(root, 'commands');
 const argv = process.argv.slice(2);
 
-if (argv.includes('--version') || argv.includes('-v')) {
-  console.log(VERSION);
-  process.exit(0);
-}
-
+const checkVersion = argv.includes('--version') || argv.includes('-v');
+if (checkVersion && argv.length === 1) printVersion();
 const helpIndex = argv.findIndex((value) => value === '--help' || value === '-h');
 const lookup = helpIndex === -1 ? argv : argv.slice(0, helpIndex);
 const resolved = resolveCommand(lookup, commandsRoot, extension());
 
 if (!resolved) {
-  const topic = lookup.filter((value) => !value.startsWith('-')).join(' ');
-  if (lookup.length === 0 || (helpIndex !== -1 && isCommandTopic(topic) && await hasTopic(topic))) {
+  const topic = commandCandidates(lookup).map(({ value }) => value).join(' ');
+  const knownTopic = isCommandTopic(topic) && (!topic || existsSync(join(commandsRoot, ...topic.split(' '))));
+  if (knownTopic && checkVersion && hasVersionFlag(argv)) printVersion();
+  if (knownTopic && (helpIndex !== -1 || topic === lookup.join(' '))) {
     await printTopicHelp(topic);
     process.exit(0);
   }
@@ -49,16 +49,22 @@ if (!resolved) {
   process.exit(2);
 }
 
-const module = await import(pathToFileURL(resolved.file).href) as { default: typeof Command };
-const CommandClass = module.default;
-if (helpIndex !== -1) {
-  printCommandHelp(resolved.name, CommandClass);
+if (helpIndex !== -1 && !checkVersion && extension() === '.js') {
+  const help = JSON.parse(await readFile(join(root, 'help.json'), 'utf8'));
+  console.log(help[resolved.name].replaceAll('<%= config.bin %>', CLI));
   process.exit(0);
 }
 
+const commandClass: typeof Command = (await import(pathToFileURL(resolved.file).href)).default;
 const commandIndices = new Set(resolved.commandIndices);
 const commandArgv = argv.filter((_, index) => !commandIndices.has(index));
-const command = Reflect.construct(CommandClass, [commandArgv]) as Command;
+if (checkVersion && hasVersionFlag(commandArgv, commandClass)) printVersion();
+if (helpIndex !== -1) {
+  console.log(commandHelp(resolved.name, commandClass).replaceAll('<%= config.bin %>', CLI));
+  process.exit(0);
+}
+
+const command = Reflect.construct(commandClass, [commandArgv]) as Command;
 try {
   await command.init();
   await command.run();
@@ -79,9 +85,9 @@ function extension(): '.ts' | '.js' {
   return import.meta.url.endsWith('.ts') ? '.ts' : '.js';
 }
 
-async function hasTopic(topic: string): Promise<boolean> {
-  if (!isCommandTopic(topic)) return false;
-  return existsSync(join(commandsRoot, ...topic.split(' ')));
+function printVersion(): never {
+  console.log(VERSION);
+  process.exit(0);
 }
 
 async function printTopicHelp(topic: string): Promise<void> {
@@ -128,38 +134,6 @@ async function suggestCommand(attempted: string): Promise<string | undefined> {
   return best && best.distance <= Math.max(2, Math.floor(attempted.length / 3))
     ? best.command
     : undefined;
-}
-
-function printCommandHelp(name: string, command: typeof Command): void {
-  const args = Object.entries(command.args ?? {});
-  const baseFlags = (Object.getPrototypeOf(command) as typeof Command).baseFlags ?? {};
-  const flags = { ...baseFlags, ...(command.flags ?? {}) };
-  const usageArgs = args.map(([arg, definition]) => definition.required ? `<${arg}>` : `[${arg}]`).join(' ');
-  console.log(`Usage: ${CLI} ${name}${usageArgs ? ` ${usageArgs}` : ''} [flags]\n`);
-  if (command.description) console.log(`${command.description}\n`);
-  if (args.length > 0) {
-    console.log('Arguments:');
-    for (const [arg, definition] of args) console.log(`  ${arg.padEnd(20)} ${definition.description ?? ''}`);
-    console.log();
-  }
-  if (Object.keys(flags).length > 0) {
-    console.log('Flags:');
-    for (const [flag, definition] of Object.entries(flags)) {
-      if (definition.hidden) continue;
-      const short = definition.char ? `-${definition.char}, ` : '    ';
-      const value = definition.kind === 'boolean' ? '' : ` ${definition.helpValue ?? '<value>'}`;
-      console.log(`${`  ${short}--${flag}${value}`.padEnd(31)} ${definition.description ?? ''}`);
-    }
-  }
-  if (command.examples?.length) {
-    console.log('\nExamples:');
-    for (const example of command.examples) {
-      const rendered = example
-        .replaceAll('<%= config.bin %>', CLI)
-        .replaceAll('<%= command.id %>', name);
-      console.log(`  ${rendered}`);
-    }
-  }
 }
 
 async function commandFiles(directory: string): Promise<string[]> {
