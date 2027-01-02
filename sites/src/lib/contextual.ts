@@ -49,6 +49,7 @@ export function contextualActions(page: ContextualPage): ContextualActions {
     }
     if (option === "view") {
       menu.push({
+        action: "view",
         kind: "view",
         label: t("viewAsMarkdown"),
         href: page.markdownHref,
@@ -61,6 +62,7 @@ export function contextualActions(page: ContextualPage): ContextualActions {
       const assistant = AI_ASSISTANTS.find((item) => item.id === option);
       if (assistant) {
         menu.push({
+          action: assistant.id,
           kind: "assistant",
           label: t("openInAssistant", { name: assistant.name }),
           href: `${assistant.url}${prompt}`,
@@ -73,6 +75,7 @@ export function contextualActions(page: ContextualPage): ContextualActions {
     const target = fillTemplate(option.href, values);
     if (SAFE_CUSTOM_HREF.test(target)) {
       menu.push({
+        action: "custom",
         kind: "custom",
         label: option.title,
         description: option.description,

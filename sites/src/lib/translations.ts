@@ -1,3 +1,4 @@
+import type { BuildTranslatedPage } from "../types/build-params";
 import type { SitePageKind } from "../types/site-files";
 import type { PageLanguage } from "../types/translations";
 import { mountPath } from "../utils/paths";
@@ -10,6 +11,22 @@ const translations = params.translations ?? { units: [], pages: [] };
 const sectionUnits = translations.units.filter(
   (unit) => unit.area === params.area
 );
+
+// Each entry and each sitemap listing looks up the same section's translations.
+// Hidden pages have alternates, but don't make their language's home visible.
+const pagesBySlug = new Map<string, BuildTranslatedPage[]>();
+const listedSegments = new Set<string>();
+for (const page of translations.pages) {
+  if (page.area !== params.area) {
+    continue;
+  }
+  const pages = pagesBySlug.get(page.slug) ?? [];
+  pages.push(page);
+  pagesBySlug.set(page.slug, pages);
+  if (!page.hidden) {
+    listedSegments.add(page.segment);
+  }
+}
 
 const baseLanguage = (tag: string) => new Intl.Locale(tag).language;
 
@@ -25,6 +42,10 @@ function unitName(tag: string): string {
   return languageName(shared.length > 1 ? tag : base);
 }
 
+const names = new Map(
+  sectionUnits.map(({ language }) => [language, unitName(language)])
+);
+
 /** The path of another section in this build's language, else in the site's. */
 export function sectionMount(area: "blog" | "changelog"): string | undefined {
   const units = translations.units.filter((unit) => unit.area === area);
@@ -37,24 +58,13 @@ export function sectionMount(area: "blog" | "changelog"): string | undefined {
 
 /** A language's home lists something: the site's own, or one with a listed translation. */
 function hasListedPages(segment: string | undefined): boolean {
-  return (
-    segment === undefined ||
-    translations.pages.some(
-      (page) =>
-        page.area === params.area && page.segment === segment && !page.hidden
-    )
-  );
+  return segment === undefined || listedSegments.has(segment);
 }
 
 function translatedIn(slug: string, segment: string | undefined): boolean {
   return (
     segment === undefined ||
-    translations.pages.some(
-      (page) =>
-        page.area === params.area &&
-        page.slug === slug &&
-        page.segment === segment
-    )
+    (pagesBySlug.get(slug)?.some((page) => page.segment === segment) ?? false)
   );
 }
 
@@ -91,7 +101,7 @@ export function pageLanguages(
       page === "index" || (slug !== null && translatedIn(slug, unit.segment));
     return {
       language: unit.language,
-      name: unitName(unit.language),
+      name: names.get(unit.language) ?? unit.language,
       href: translated && slug ? mountPath(unit.mount, slug) : unit.mount,
       current: unit.segment === params.segment,
       translated,
@@ -113,12 +123,10 @@ export function listedTranslations() {
 
 /** Translations of an entry of this section, for the sitemap. */
 export function entryTranslations(slug: string) {
-  return translations.pages.flatMap((page) => {
+  return (pagesBySlug.get(slug) ?? []).flatMap((page) => {
     const unit = sectionUnits.find(
       (candidate) => candidate.segment === page.segment
     );
-    return page.area === params.area && page.slug === slug && unit
-      ? [{ ...page, href: mountPath(unit.mount, slug) }]
-      : [];
+    return unit ? [{ ...page, href: mountPath(unit.mount, slug) }] : [];
   });
 }
