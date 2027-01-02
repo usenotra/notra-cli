@@ -31,7 +31,7 @@ export default class Init extends NotraCommand {
     if (!interactive && !flags['api-key']) {
       this.error('Pass --api-key when there is no terminal to ask in.', { exit: ExitCode.Usage });
     }
-    if (flags['base-url']) assertBaseUrl(flags['base-url'], '--base-url');
+    if (flags['base-url'] !== undefined) assertBaseUrl(flags['base-url'], '--base-url');
 
     const apiKey =
       flags['api-key'] ??
@@ -46,7 +46,7 @@ export default class Init extends NotraCommand {
         message: `Base URL (press enter for ${DEFAULT_BASE_URL}):`,
         default: DEFAULT_BASE_URL,
       }) : undefined);
-    if (baseUrlInput) assertBaseUrl(baseUrlInput, 'The base URL');
+    if (baseUrlInput !== undefined) assertBaseUrl(baseUrlInput, 'The base URL');
     setConfigValue('api-key', apiKey);
     if (baseUrlInput && baseUrlInput !== DEFAULT_BASE_URL) {
       setConfigValue('base-url', baseUrlInput);

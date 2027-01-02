@@ -12,6 +12,10 @@ export const approveAutopilotItemRequestSchema = operationBodySchema('approveAut
     message: "Sending a pitch needs --item-version, the pitch's version from `autopilot approvals list`.",
     path: ['version'],
   })
+  .refine((body) => body.action !== 'merge' || body.headSha !== undefined, {
+    message: 'Merging needs --head-sha, the commit you reviewed. `autopilot approvals list` shows it as headSha.',
+    path: ['headSha'],
+  })
   .refine((body) => !body.draftOnly || body.action === 'write', {
     message: '--draft-only only works with --action write.',
     path: ['draftOnly'],

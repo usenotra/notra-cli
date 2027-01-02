@@ -6,6 +6,14 @@ import { readCliProcess } from '../utils/cli-test';
 
 describe('retry keys, approvals and notification toggles', () => {
   const root = join(import.meta.dir, '../..');
+  const workflow = {
+    name: 'Monday report', description: 'Check visibility', schedule: { frequency: 'weekly', dayOfWeek: 1 },
+    nodes: [
+      { id: 'start', type: 'core.trigger', title: 'Start' },
+      { id: 'compare', type: 'autopilot.compare-visibility', title: 'Compare', config: { days: 7 } },
+    ],
+    edges: [{ source: 'start', target: 'compare' }],
+  };
   let directory: string;
   let server: ReturnType<typeof Bun.serve>;
   let calls: Array<{ method: string; path: string; key: string | null; body: unknown }> = [];
@@ -51,6 +59,17 @@ describe('retry keys, approvals and notification toggles', () => {
     }
   });
 
+  test('creating a workflow sends the retry key, and editing one has none', async () => {
+    const file = join(directory, 'workflow.json');
+    await Bun.write(file, JSON.stringify(workflow));
+    const created = await run('autopilot', 'workflows', 'create', '--body-file', file, '--yes', '--idempotency-key', 'retry-1');
+    expect(created.code, created.stdout + created.stderr).toBe(0);
+    expect(calls.map(({ method, key }) => [method, key])).toEqual([['POST', 'retry-1']]);
+    const edited = await run('autopilot', 'workflows', 'edit', 'wf', '--body-file', file, '--yes', '--idempotency-key', 'retry-1');
+    expect(edited.code).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
   test('a retry key with a space is refused before any request', async () => {
     const result = await run('autopilot', 'run', '--yes', '--idempotency-key', 'two words');
     expect(result.code).toBe(2);
@@ -65,13 +84,18 @@ describe('retry keys, approvals and notification toggles', () => {
   });
 
   test('approving asks first, and needs the version to send a pitch', async () => {
-    const unconfirmed = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'merge');
+    const unconfirmed = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'merge', '--head-sha', 'abcdef1');
     expect(unconfirmed.code).toBe(2);
+    expect(JSON.parse(unconfirmed.stdout).error).toContain('--yes');
+    const noCommit = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'merge', '--yes');
+    expect(noCommit.code).toBe(2);
+    expect(JSON.parse(noCommit.stdout).error).toContain('--head-sha');
     const noVersion = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'send', '--yes');
     expect(noVersion.code).toBe(2);
     expect(JSON.parse(noVersion.stdout).error).toContain('--item-version');
-    const notWrite = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'merge', '--draft-only', '--yes');
+    const notWrite = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'merge', '--head-sha', 'abcdef1', '--draft-only', '--yes');
     expect(notWrite.code).toBe(2);
+    expect(JSON.parse(notWrite.stdout).error).toContain('--draft-only');
     expect(calls).toEqual([]);
     const sent = await run('autopilot', 'approvals', 'approve', 'item_1', '--action', 'send', '--item-version', 'v1', '--yes');
     expect(sent.code, sent.stdout).toBe(0);

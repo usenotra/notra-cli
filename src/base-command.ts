@@ -17,6 +17,7 @@ import { getBaseUrl } from './lib/config';
 import { ApiError, HttpClient } from './lib/http-client';
 import { ensureFreshAccessToken } from './lib/workos';
 import { assertBaseUrl } from './utils/base-url';
+import { hasJsonFlag } from './utils/json-flag';
 import { renderJson, renderNdjson, sanitizeTerminalText } from './utils/output';
 import { toFriendlyError } from './utils/errors';
 import type { ClientOverrides } from './types/client';
@@ -155,7 +156,7 @@ function createHttpClient(overrides: ClientOverrides, scoped: boolean): HttpClie
 
 function readGlobalArgv(): ClientOverrides & { json: boolean } {
   const argv = process.argv.slice(2);
-  const json = argv.includes('--json');
+  const json = hasJsonFlag(argv);
   return {
     json,
     apiKey: extractFlag(argv, '--api-key'),

@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { Flags } from '../../cli/core';
 import { LocalCommand } from '../../cli/local-command';
 import { resolveSiteSource } from '../../utils/site-source';
-import { assertSitesNode, mountArgs, runSitesRuntime } from '../../utils/sites-runtime';
+import { assertSitesNode, mountArgs, runSitesReport } from '../../utils/sites-runtime';
 
 export default class SitesBuild extends LocalCommand {
   static override description = 'Build a local Notra Sites folder into the static output a hosted deployment serves. No login required.';
@@ -31,12 +31,10 @@ export default class SitesBuild extends LocalCommand {
     const { flags } = await this.parse(SitesBuild);
     assertSitesNode('sites build');
     const source = await resolveSiteSource(flags.source);
-    const { code } = await runSitesRuntime([
+    process.exitCode = await runSitesReport([
       'build', '--source', source, '--out', resolve(flags.out),
       ...mountArgs(flags.mount),
       ...(flags.origin === undefined ? [] : ['--origin', flags.origin]),
-      ...(flags.json ? ['--json'] : []),
-    ]);
-    process.exitCode = code ?? 1;
+    ], flags.json === true);
   }
 }

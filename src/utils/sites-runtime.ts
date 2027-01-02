@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
+import { spawn, type StdioOptions } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { cp, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import packageJson from '../../package.json' with { type: 'json' };
@@ -10,6 +10,7 @@ import { Errors } from '../cli/core';
 import {
   NOTRA_SITES_CACHE_DIR_ENV_VAR,
   NOTRA_SITES_RUNTIME_ENV_VAR,
+  SITES_ERROR_MAX_LENGTH,
   SITES_READY_FILE,
 } from '../constants/sites';
 import type { SitesRuntimeResult } from '../types/sites';
@@ -166,12 +167,47 @@ export function mountArgs(mounts: ReadonlyArray<string> | undefined): string[] {
   return (mounts ?? []).flatMap((mount) => ['--mount', mount]);
 }
 
-export async function runSitesRuntime(args: ReadonlyArray<string>): Promise<SitesRuntimeResult> {
+/**
+ * Runs a build or validation and returns its exit code. With `json`, a crash
+ * that printed no result is thrown, so the command reports it as JSON.
+ */
+export async function runSitesReport(args: ReadonlyArray<string>, json: boolean): Promise<number> {
+  if (!json) return (await runSitesRuntime(args)).code ?? 1;
+  const directory = await mkdtemp(join(tmpdir(), 'notra-sites-'));
+  // A file, because a renderer that exits right after writing can cut off a pipe.
+  const path = join(directory, 'result.json');
+  const output = await open(path, 'w');
+  let errors = '';
+  try {
+    const { code, interrupted } = await runSitesRuntime([...args, '--json'], ['inherit', output.fd, 'pipe'], (text) => {
+      process.stderr.write(text);
+      errors = (errors + text).slice(-SITES_ERROR_MAX_LENGTH);
+    });
+    const result = await readFile(path, 'utf8');
+    if (!result && code !== 0 && !interrupted) {
+      throw new Errors.CLIError(errors.trim() || `The Notra Sites renderer exited with code ${code ?? 1}.`, { exit: code ?? 1 });
+    }
+    process.stdout.write(result);
+    return code ?? 1;
+  } finally {
+    await output.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+export async function runSitesRuntime(
+  args: ReadonlyArray<string>,
+  stdio: StdioOptions = 'inherit',
+  onStderr?: (text: string) => void,
+): Promise<SitesRuntimeResult> {
   const runtime = await sitesRuntimePath();
   const child = spawn(process.execPath, [runtime, ...args], {
-    stdio: 'inherit',
+    stdio,
     detached: process.platform !== 'win32',
   });
+  const stderrClosed = child.stderr && onStderr
+    ? new Promise<void>((done) => child.stderr!.setEncoding('utf8').on('data', onStderr).once('close', done))
+    : undefined;
   let interrupted = false;
   const stop = (signal: NodeJS.Signals) => {
     if (interrupted) return;
@@ -210,5 +246,7 @@ export async function runSitesRuntime(args: ReadonlyArray<string>): Promise<Site
         if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
       }
     }
+    // After the cleanup: a leftover descendant would keep stderr open.
+    await stderrClosed;
   }
 }

@@ -53,8 +53,10 @@ describe('input errors name the input and exit 2 before any request', () => {
     ['a base URL flag', () => ['posts', 'list', '--base-url', 'nope'], 'must be a full address'],
     ['a base URL variable', () => ['posts', 'list'], 'NOTRA_BASE_URL', { NOTRA_BASE_URL: 'nope' }],
     ['a saved base URL', () => ['config', 'set', 'base-url', 'nope'], 'base-url must be a full address'],
+    ['an empty base URL in init', () => ['init', '--api-key', 'made_up_key', '--base-url='], '--base-url must be a full address'],
     ['init without a key or terminal', () => ['init'], '--api-key'],
     ['a missing site folder with --json', () => ['sites', 'validate', '--source', join(directory, 'none'), '--json'], 'none'],
+    ['a missing site folder with --json=true', () => ['sites', 'validate', '--source', join(directory, 'none'), '--json=true'], 'none'],
     ['themes add outside a site with --json', () => ['themes', 'add', '--source', directory, '--json'], 'No Notra site found'],
   ];
   for (const [name, args, message, overrides] of cases) {

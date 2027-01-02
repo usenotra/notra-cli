@@ -14,7 +14,7 @@ export const API_ACTION_CONFIRMATIONS: Readonly<Record<string, string>> = {
   runSchedule: 'Run this schedule now? Generation uses AI credits, and auto-publish schedules publish the result.',
   startAutopilotRun: 'Run Autopilot now? It uses AI credits and can open pull requests under your current approval settings.',
   setupAutopilot: 'Set up Autopilot for this project? Unless you turn them off, scheduled runs start on their own and can use AI credits.',
-  approveAutopilotItem: 'Approve this item? Depending on its action, that merges, publishes, writes with AI credits or emails a real person.',
+  approveAutopilotItem: 'Approve this item? Depending on its action, that merges, publishes, opens a pull request, writes with AI credits or emails a real person.',
   declineAutopilotItem: 'Decline this item? That drops the idea or closes its pull request or pitch, and a reason that states a preference becomes a standing rule.',
   stopAutopilotRun: 'Stop this Autopilot run? Changes it already made will remain.',
   updateAutopilotSettings: 'Change Autopilot settings? Automatic approvals can publish without review. Slack "me" sends a welcome DM. Resetting setup pauses Autopilot.',

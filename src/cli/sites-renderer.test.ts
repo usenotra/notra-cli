@@ -63,4 +63,13 @@ test('sites validate and build fail on a broken site and an invalid mount', asyn
   const build = await run(['sites', 'build', '--mount', 'blog=newsroom'], source);
   expect(build.code).toBe(1);
   expect(build.stderr.trim()).toBe('--mount blog=newsroom: the path must start with /');
+
+  const invalid = await run(['sites', 'validate', '--json'], source);
+  expect(invalid.code).toBe(1);
+  expect(JSON.parse(invalid.stdout)).toMatchObject({ ok: false, diagnostics: [{ file: 'blog.json' }] });
+  for (const command of ['build', 'validate']) {
+    const refused = await run(['sites', command, '--mount', 'blog=newsroom', '--json'], source);
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout).error).toBe('--mount blog=newsroom: the path must start with /');
+  }
 }, 60_000);

@@ -183,10 +183,12 @@ query field is a flag named after it (`brandIdentityId` becomes
 
 Commands that create or start something take `--idempotency-key`. Run the same
 command again with the same key within 24 hours, for example after a timeout,
-and you get the first answer instead of a second post or scan:
+and you get the first answer instead of a second post or scan. Create the key
+once and keep it for the retry:
 
 ```bash
-notra geo scans start <projectId> --yes --idempotency-key "$(uuidgen)"
+key=$(uuidgen)
+notra geo scans start <projectId> --yes --idempotency-key "$key"
 ```
 
 #### Renamed flags
@@ -316,7 +318,8 @@ notra autopilot findings shipped <findingId> --url https://acme.com/blog/post
 ```
 
 `approvals list` shows what waits for a yes, and each item's `action` is what
-`--action` takes. Claim a ready finding before you work on it, so nobody else
+`--action` takes. Merging also needs `--head-sha`, the commit you reviewed.
+Claim a ready finding before you work on it, so nobody else
 picks it up; `findings release` gives it back.
 
 Status and settings need `autopilot.read` and accept organization API keys.
