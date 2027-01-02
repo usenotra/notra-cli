@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { cp, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import packageJson from '../../package.json' with { type: 'json' };
 import { Errors } from '../cli/core';
@@ -12,6 +13,7 @@ import {
   NOTRA_SITES_RUNTIME_ENV_VAR,
   SITES_ERROR_MAX_LENGTH,
   SITES_READY_FILE,
+  SITES_STDERR_GRACE_MS,
 } from '../constants/sites';
 import type { SitesRuntimeResult } from '../types/sites';
 import { satisfiesRange } from './version-range';
@@ -246,7 +248,10 @@ export async function runSitesRuntime(
         if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
       }
     }
-    // After the cleanup: a leftover descendant would keep stderr open.
-    await stderrClosed;
+    // A descendant that outlives the renderer can keep stderr open forever.
+    if (stderrClosed) {
+      await Promise.race([stderrClosed, sleep(SITES_STDERR_GRACE_MS, undefined, { ref: false })]);
+      child.stderr?.destroy();
+    }
   }
 }
